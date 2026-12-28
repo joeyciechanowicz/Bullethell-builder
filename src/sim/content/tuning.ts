@@ -30,3 +30,23 @@ export const SUITS = {
   mid: { weightCap: 80, idlePowerCap: 45, batteryCapacity: 120, recharge: 60 },
   late: { weightCap: 140, idlePowerCap: 90, batteryCapacity: 240, recharge: 120 },
 } as const satisfies Record<string, Suit>;
+
+/** World units are roughly pixels on a laptop screen. */
+export const PLAYER_RADIUS = 14;
+const UNLOADED_SPEED = 200;
+const SLOWEST_SPEED = 95;
+const SPEED_LOST_PER_WEIGHT = 0.7;
+
+/** Heavier loadouts move more slowly. */
+export function moveSpeed(weight: number): number {
+  return Math.max(SLOWEST_SPEED, UNLOADED_SPEED - weight * SPEED_LOST_PER_WEIGHT);
+}
+
+/** Travel per second, and in total, for a shot at velocity 1 from a barrel with range 1. */
+export const PROJECTILE_SPEED = 520;
+export const PROJECTILE_RANGE = 520;
+export const PROJECTILE_RADIUS = 4;
+export const PROJECTILE_LIMIT = { laptop: 3000, phone: 1000 } as const;
+
+/** A target burns off whatever burn it has over about this long. */
+export const BURN_SECONDS = 3;

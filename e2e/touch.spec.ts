@@ -1,39 +1,10 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
+import { Fingers } from './fingers.ts';
 import { cellAt, dps, module, openEmpty, palette } from './helpers.ts';
 
 /** Modules appear above the finger holding them; this undoes touchLift in Builder.tsx. */
 function fingerFor(y: number, screenHeight: number): number {
   return Math.min(y + 56, (2 * y + screenHeight) / 3);
-}
-
-interface Finger {
-  id: number;
-  x: number;
-  y: number;
-}
-
-/** Real touch input, which the browser also uses for scrolling and cancelling. */
-class Fingers {
-  private readonly cdp: CDPSession;
-  private constructor(cdp: CDPSession) {
-    this.cdp = cdp;
-  }
-  static async on(page: Page): Promise<Fingers> {
-    return new Fingers(await page.context().newCDPSession(page));
-  }
-  private send(type: 'touchStart' | 'touchMove' | 'touchEnd', touchPoints: Finger[]) {
-    return this.cdp.send('Input.dispatchTouchEvent', { type, touchPoints });
-  }
-  down = (...f: Finger[]) => this.send('touchStart', f);
-  move = (...f: Finger[]) => this.send('touchMove', f);
-  /** Lifts every finger not listed. An end event always lifts them all, so a move is used for some. */
-  up = (...staying: Finger[]) => this.send(staying.length > 0 ? 'touchMove' : 'touchEnd', staying);
-
-  async glide(id: number, from: { x: number; y: number }, to: { x: number; y: number }, steps = 8): Promise<void> {
-    for (let i = 1; i <= steps; i++) {
-      await this.move({ id, x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps });
-    }
-  }
 }
 
 async function middle(page: Page, name: string): Promise<{ x: number; y: number }> {
@@ -56,7 +27,7 @@ async function dragIn(page: Page, fingers: Fingers, name: string, x: number, y: 
     const second = { id: 2, x: button.x + button.width / 2, y: button.y + button.height / 2 };
     for (let i = 0; i < turns; i++) {
       await fingers.down({ id: 1, ...out }, second);
-      await fingers.up({ id: 1, ...out });
+      await fingers.lift(second);
     }
   }
   await fingers.glide(1, out, to);

@@ -154,7 +154,8 @@ freely switchable. Examples:
   its numbers match combat. Shorter tests missed guns that overheat later on.
 - **Pipeline debugger**: pause, step and slow motion, a heat overlay, and any packet's
   history through each module.
-- **Firing range**: static, moving and grouped dummies.
+- **Firing range**: static, moving and grouped dummies, one tap away from the builder. It
+  shows live damage beside the bench test's figure, plus battery and heat.
 - **Horde test**: three enemy types (swarmer, shooter, brute) with adjustable numbers
   and toughness.
 - **Suit sliders**: weight and power caps, with early, mid and late-game presets.
@@ -164,7 +165,7 @@ freely switchable. Examples:
 | Action | Keyboard and mouse | Touch |
 |---|---|---|
 | Move | WASD | Left thumbstick |
-| Aim and fire | Mouse, hold to fire | Right thumbstick, fires while held |
+| Aim and fire | Mouse, hold to fire | Right thumbstick, fires while pushed |
 | Place a module | Drag | Drag, with the module shown above the finger |
 | Rotate | R | On-screen button, or tap it with a second finger while dragging |
 | Inspect | Hover | Tap |

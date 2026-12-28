@@ -13,6 +13,7 @@ import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector } from './Panels.tsx';
+import { RangeScreen } from './RangeScreen.tsx';
 import { loadWork, saveWork } from './storage.ts';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
@@ -67,6 +68,7 @@ export function Builder() {
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [notice, setNotice] = useState('');
+  const [testing, setTesting] = useState(false);
   const [dialog, setDialog] = useState<'suit' | 'builds' | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
@@ -316,7 +318,7 @@ export function Builder() {
 
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
-    if (dialog || (e.target as Element).closest?.('input')) return;
+    if (dialog || testing || (e.target as Element).closest?.('input')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
       if (key === 'z') dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
@@ -355,81 +357,87 @@ export function Builder() {
   if (!hint && armed) hint = `Tap the grid to place ${MODULES[armed.module].name}`;
 
   return (
-    <div class={`builder ${held ? 'is-dragging' : ''}`}>
-      <header class="top">
-        <h1>Gun builder</h1>
-        <p class="hint" role="status">
-          {hint}
-        </p>
-        <Meter label="Weight" value={load.weight} cap={suit.weightCap} />
-        <Meter label="Power" value={load.idlePower} cap={suit.idlePowerCap} />
-        <button type="button" onClick={() => setDialog('suit')}>
-          Suit
-        </button>
-        <button type="button" onClick={() => setDialog('builds')}>
-          Builds
-        </button>
-      </header>
+    <>
+      <div inert={testing} class={`builder ${held ? 'is-dragging' : ''}`}>
+        <header class="top">
+          <h1>Gun builder</h1>
+          <p class="hint" role="status">
+            {hint}
+          </p>
+          <Meter label="Weight" value={load.weight} cap={suit.weightCap} />
+          <Meter label="Power" value={load.idlePower} cap={suit.idlePowerCap} />
+          <button type="button" onClick={() => setDialog('suit')}>
+            Suit
+          </button>
+          <button type="button" onClick={() => setDialog('builds')}>
+            Builds
+          </button>
+          <button type="button" class="primary" onClick={() => setTesting(true)}>
+            Test fire
+          </button>
+        </header>
 
-      <Palette
-        armed={armed?.module ?? null}
-        removing={held !== null && !held.isNew}
-        onPress={pressPalette}
-        onKeyboardAdd={addFromKeyboard}
-      />
-
-      <main>
-        <div
-          class="grid-frame"
-          onPointerMove={(e) => e.pointerType === 'mouse' && setHover({ x: e.clientX, y: e.clientY })}
-          onPointerLeave={() => setHover(null)}
-        >
-          <GridView
-            build={build}
-            selected={selected}
-            hidden={held && !held.isNew ? held.placement.id : null}
-            ghost={ghost}
-            zoom={zoom}
-            svgRef={svgRef}
-            contentRef={contentRef}
-            onPressGrid={pressGrid}
-            onPressModule={pressModule}
-            onFocusModule={(p) => !dragRef.current && !armed && dispatch({ type: 'select', id: p.id })}
-          />
-        </div>
-        <div class="tools" role="toolbar" aria-label="Edit">
-          <Tool label="Undo" icon="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" disabled={editor.past.length === 0} onPress={() => dispatch({ type: 'undo' })} />
-          <Tool label="Redo" icon="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" disabled={editor.future.length === 0} onPress={() => dispatch({ type: 'redo' })} />
-          <Tool label="Rotate" icon="M19 12a7 7 0 1 1-2-5M17 2v5h-5" disabled={!drag && !armed && !chosen} onPress={rotate} />
-          <Tool label="Remove" icon="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" disabled={!chosen} onPress={remove} />
-          {zoom.scale > 1 && <Tool label="Fit" icon="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" onPress={() => setZoom(NO_ZOOM)} />}
-        </div>
-      </main>
-
-      <aside>
-        {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
-        <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onSelect={(id) => dispatch({ type: 'select', id })} />
-      </aside>
-
-      {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
-
-      {dialog === 'suit' && <SuitDialog suit={suit} onChange={setSuit} onClose={() => setDialog(null)} />}
-      {dialog === 'builds' && (
-        <BuildsDialog
-          build={build}
-          onClose={() => setDialog(null)}
-          onLoad={(next: Build, name, suitId) => {
-            const needs = buildLoad(next, MODULES);
-            const tooSmall = needs.weight > suit.weightCap || needs.idlePower > suit.idlePowerCap;
-            if (suitId && tooSmall) setSuit({ ...SUITS[suitId] });
-            dispatch({ type: 'load', build: next });
-            setArmed(null);
-            setDialog(null);
-            setNotice(`Loaded ${name}${suitId && tooSmall ? ' and the suit it needs' : ''}. Undo brings your gun back.`);
-          }}
+        <Palette
+          armed={armed?.module ?? null}
+          removing={held !== null && !held.isNew}
+          onPress={pressPalette}
+          onKeyboardAdd={addFromKeyboard}
         />
-      )}
-    </div>
+
+        <main>
+          <div
+            class="grid-frame"
+            onPointerMove={(e) => e.pointerType === 'mouse' && setHover({ x: e.clientX, y: e.clientY })}
+            onPointerLeave={() => setHover(null)}
+          >
+            <GridView
+              build={build}
+              selected={selected}
+              hidden={held && !held.isNew ? held.placement.id : null}
+              ghost={ghost}
+              zoom={zoom}
+              svgRef={svgRef}
+              contentRef={contentRef}
+              onPressGrid={pressGrid}
+              onPressModule={pressModule}
+              onFocusModule={(p) => !dragRef.current && !armed && dispatch({ type: 'select', id: p.id })}
+            />
+          </div>
+          <div class="tools" role="toolbar" aria-label="Edit">
+            <Tool label="Undo" icon="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" disabled={editor.past.length === 0} onPress={() => dispatch({ type: 'undo' })} />
+            <Tool label="Redo" icon="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" disabled={editor.future.length === 0} onPress={() => dispatch({ type: 'redo' })} />
+            <Tool label="Rotate" icon="M19 12a7 7 0 1 1-2-5M17 2v5h-5" disabled={!drag && !armed && !chosen} onPress={rotate} />
+            <Tool label="Remove" icon="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" disabled={!chosen} onPress={remove} />
+            {zoom.scale > 1 && <Tool label="Fit" icon="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" onPress={() => setZoom(NO_ZOOM)} />}
+          </div>
+        </main>
+
+        <aside>
+          {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
+          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onSelect={(id) => dispatch({ type: 'select', id })} />
+        </aside>
+
+        {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
+
+        {dialog === 'suit' && <SuitDialog suit={suit} onChange={setSuit} onClose={() => setDialog(null)} />}
+        {dialog === 'builds' && (
+          <BuildsDialog
+            build={build}
+            onClose={() => setDialog(null)}
+            onLoad={(next: Build, name, suitId) => {
+              const needs = buildLoad(next, MODULES);
+              const tooSmall = needs.weight > suit.weightCap || needs.idlePower > suit.idlePowerCap;
+              if (suitId && tooSmall) setSuit({ ...SUITS[suitId] });
+              dispatch({ type: 'load', build: next });
+              setArmed(null);
+              setDialog(null);
+              setNotice(`Loaded ${name}${suitId && tooSmall ? ' and the suit it needs' : ''}. Undo brings your gun back.`);
+            }}
+          />
+        )}
+      </div>
+      {testing && <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setTesting(false)} />}
+    </>
   );
 }
 

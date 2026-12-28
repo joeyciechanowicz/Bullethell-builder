@@ -1,0 +1,141 @@
+import { describe, expect, it } from 'vitest';
+import { BENCH_SECONDS, benchTest } from '../src/sim/bench.ts';
+import { createDummies, FiringRange, PLAYER_START, RANGE_SIZE, type Commands, type Dummy } from '../src/sim/combat/firing-range.ts';
+import { Projectiles } from '../src/sim/combat/projectiles.ts';
+import { MODULES } from '../src/sim/content/modules.ts';
+import { STARTERS } from '../src/sim/content/starters.ts';
+import { PLAYER_RADIUS, SUITS } from '../src/sim/content/tuning.ts';
+import type { Build, Shot, Suit } from '../src/sim/pipeline/types.ts';
+import { layout } from './helpers.ts';
+
+const idle: Commands = { moveX: 0, moveY: 0, aim: 0, fire: false };
+const at = (x: number, y: number, radius = 24): Dummy => ({
+  x, y, radius, home: { x, y }, burning: 0, damageTaken: 0,
+});
+const range = (build: Build = STARTERS[0].build, dummies = createDummies(), suit: Suit = SUITS.mid) =>
+  new FiringRange(build, MODULES, suit, 3000, dummies);
+const shot = (over: Partial<Shot> = {}): Shot => ({
+  damage: 10, charge: 10, velocity: 1, burn: 0, pellets: 1, spread: 0, range: 1, ...over,
+});
+
+describe('damage', () => {
+  it.each(STARTERS)('$name deals exactly what the bench test promised', ({ build, suit }) => {
+    // Close and wide enough that no pellet can miss.
+    const r = range(build, [at(PLAYER_START.x + 130, PLAYER_START.y, 100)], SUITS[suit]);
+    const ticks = BENCH_SECONDS * 60;
+    for (let i = 0; i < ticks; i++) r.step({ ...idle, fire: true });
+    const fired = r.gun.totals.damageFired + r.gun.totals.burnFired;
+    const bench = benchTest(build, MODULES, SUITS[suit]);
+    expect(fired / BENCH_SECONDS).toBeCloseTo(bench.damagePerSecond + bench.burnPerSecond);
+
+    // Let the last shots land and the fires burn out.
+    for (let i = 0; i < 60 * 40; i++) r.step(idle);
+    expect(r.projectiles.count).toBe(0);
+    expect(r.totalDamage).toBeCloseTo(r.gun.totals.damageFired + r.gun.totals.burnFired);
+  });
+
+  it('shows a live rate that agrees with the bench test', () => {
+    const { build } = STARTERS[2];
+    const r = range(build, [at(PLAYER_START.x + 130, PLAYER_START.y, 100)], SUITS.early);
+    for (let i = 0; i < 60 * 25; i++) r.step({ ...idle, fire: true });
+    const bench = benchTest(build, MODULES, SUITS.early);
+    expect(r.damagePerSecond / (bench.damagePerSecond + bench.burnPerSecond)).toBeCloseTo(1, 1);
+    for (let i = 0; i < 60 * 40; i++) r.step(idle);
+    expect(r.damagePerSecond).toBe(0);
+  });
+});
+
+describe('projectiles', () => {
+  it('hits the nearest target in its path, even when very fast', () => {
+    const p = new Projectiles(10);
+    // 100 times normal speed crosses about 870 units per step.
+    p.fire(shot({ velocity: 100 }), 0, 100, 0, () => 0.5);
+    const hits = p.step([at(600, 100), at(300, 100), at(300, 300)], 2000, 1200);
+    expect(hits).toHaveLength(1);
+    expect(hits[0].target).toBe(1);
+    expect(hits[0].x).toBeCloseTo(300 - 28);
+  });
+
+  it('fades out at its range, which grows with velocity', () => {
+    const reachOf = (s: Shot) => {
+      const p = new Projectiles(10);
+      p.fire(s, 0, 100, 0, () => 0.5);
+      let far = 0;
+      while (p.count > 0) {
+        far = p.x[0];
+        p.step([], 5000, 1200);
+      }
+      return far;
+    };
+    expect(reachOf(shot())).toBeGreaterThan(500);
+    expect(reachOf(shot())).toBeLessThanOrEqual(520);
+    expect(reachOf(shot({ velocity: 2 }))).toBeGreaterThan(1000);
+    expect(reachOf(shot({ range: 0.45 }))).toBeLessThan(240);
+  });
+
+  it('fires fewer, stronger projectiles near the limit without losing damage', () => {
+    const p = new Projectiles(20);
+    for (let i = 0; i < 40; i++) p.fire(shot({ pellets: 5, burn: 2 }), 0, 0, 0, () => 0.5);
+    expect(p.count).toBe(20);
+    let damage = 0;
+    let burn = 0;
+    const collect = () => {
+      for (const hit of p.step([at(0, 0, 50)], 100, 100)) {
+        damage += hit.damage;
+        burn += hit.burn;
+      }
+    };
+    collect();
+    p.fire(shot({ burn: 2 }), 0, 0, 0, () => 0.5); // Carries everything that was waiting.
+    collect();
+    expect(damage).toBeCloseTo(41 * 10);
+    expect(burn).toBeCloseTo(41 * 2);
+  });
+
+  it('spreads a volley across its whole angle', () => {
+    const p = new Projectiles(10);
+    p.fire(shot({ pellets: 5, spread: 0.7 }), 0, 0, 0, () => 0.5);
+    const angles = [...p.vy.slice(0, 5)].map((vy, i) => Math.atan2(vy, p.vx[i]));
+    expect(Math.max(...angles)).toBeCloseTo(0.28);
+    expect(Math.min(...angles)).toBeCloseTo(-0.28);
+  });
+});
+
+describe('moving', () => {
+  const travel = (r: FiringRange, commands: Partial<Commands>) => {
+    const from = { ...r.player };
+    for (let i = 0; i < 60; i++) r.step({ ...idle, ...commands });
+    return Math.hypot(r.player.x - from.x, r.player.y - from.y);
+  };
+
+  it('is no faster diagonally, and follows a half-pushed stick', () => {
+    const straight = travel(range(undefined, []), { moveX: 1 });
+    expect(travel(range(undefined, []), { moveX: 1, moveY: 1 })).toBeCloseTo(straight);
+    expect(travel(range(undefined, []), { moveX: 0.5 })).toBeCloseTo(straight / 2);
+  });
+
+  it('is slower with a heavier gun', () => {
+    const light = layout([['feeder', 0, 0]], 8, 6);
+    expect(travel(range(STARTERS[3].build, []), { moveX: 1 })).toBeLessThan(travel(range(light, []), { moveX: 1 }) * 0.9);
+  });
+
+  it('stops at walls and dummies', () => {
+    const r = range(undefined, [at(PLAYER_START.x + 100, PLAYER_START.y)]);
+    for (let i = 0; i < 300; i++) r.step({ ...idle, moveX: 1 });
+    expect(Math.hypot(r.player.x - r.dummies[0].x, r.player.y - r.dummies[0].y)).toBeGreaterThanOrEqual(38 - 1e-6);
+    for (let i = 0; i < 1200; i++) r.step({ ...idle, moveX: -1, moveY: -1 });
+    expect(r.player).toMatchObject({ x: PLAYER_RADIUS, y: PLAYER_RADIUS });
+  });
+});
+
+it('dummies all start inside the range and clear of the player', () => {
+  for (const d of createDummies()) {
+    const reachX = d.radius + (d.path?.x ?? 0);
+    const reachY = d.radius + (d.path?.y ?? 0);
+    expect(d.x - reachX).toBeGreaterThan(0);
+    expect(d.x + reachX).toBeLessThan(RANGE_SIZE.width);
+    expect(d.y - reachY).toBeGreaterThan(0);
+    expect(d.y + reachY).toBeLessThan(RANGE_SIZE.height);
+    expect(Math.hypot(d.x - PLAYER_START.x, d.y - PLAYER_START.y)).toBeGreaterThan(d.radius + PLAYER_RADIUS);
+  }
+});

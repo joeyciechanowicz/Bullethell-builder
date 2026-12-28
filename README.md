@@ -3,8 +3,9 @@
 A top-down looter shooter for the browser where you engineer your own gun and shield
 from looted modules. See the [game plan](docs/PLAN.md).
 
-**Status:** steps 1 to 3 of the plan. You can build guns by mouse, touch or keyboard and
-bench test them. There is no combat yet. The horde stress test is at `/stress.html`.
+**Status:** steps 1 to 4 of the plan. You can build guns by mouse, touch or keyboard, bench
+test them, and shoot them at dummies in the firing range. There are no enemies yet. The
+horde stress test is at `/stress.html`.
 
 ## Commands
 
@@ -22,8 +23,10 @@ Needs Node 22 or later.
 
 - `src/sim/pipeline/`: how packets, heat and power move through a grid of modules
 - `src/sim/content/`: module definitions and all tuning numbers
-- `src/sim/combat/`: horde simulation, currently the stress test
-- `src/ui/`: the gun builder
-- `src/render/` and `src/stress/`: PixiJS view and the stress test page
+- `src/sim/combat/`: projectiles, the firing range and the stress test's horde
+- `src/app/`: the game clock, and controls for keyboard, mouse and touch
+- `src/ui/`: the gun builder and range screen
+- `src/render/`: PixiJS views
+- `src/stress/`: the stress test page
 
 `src/sim` must not use browser features. `npm run typecheck` enforces this.

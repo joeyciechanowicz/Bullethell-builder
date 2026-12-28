@@ -25,3 +25,18 @@ export async function cellAt(page: Page, x: number, y: number): Promise<{ x: num
   const box = (await page.locator('.grid-floor').boundingBox())!;
   return { x: box.x + (x / 8) * box.width, y: box.y + (y / 6) * box.height };
 }
+
+/** Opens the firing range and waits for it to be running. */
+export async function openRange(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Test fire' }).click();
+  await page.locator('[data-testid=arena][data-player]').waitFor();
+}
+
+export async function playerAt(page: Page): Promise<{ x: number; y: number }> {
+  const [x, y] = (await page.getByTestId('arena').getAttribute('data-player'))!.split(',').map(Number);
+  return { x, y };
+}
+
+export async function rangeDps(page: Page): Promise<number> {
+  return Number(await page.getByTestId('range-dps').textContent());
+}
