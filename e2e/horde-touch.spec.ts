@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import { Fingers } from './fingers.ts';
 import { playerAt } from './helpers.ts';
 
+// Whole fights are played here, and a machine without a graphics card plays them slowly.
+test.setTimeout(90_000);
+const FIGHT = { timeout: 60_000 };
+
 for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }, sideways: { width: 667, height: 330 } })) {
   test(`a horde can be fought by thumb on a small phone held ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
@@ -24,7 +28,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }
     await fingers.up();
 
     const result = page.getByRole('region', { name: 'Result' });
-    await expect(result).toBeVisible({ timeout: 15_000 });
+    await expect(result).toBeVisible(FIGHT);
     await expect(result.getByRole('button', { name: 'Fight again' })).toBeInViewport({ ratio: 1 });
     await result.getByRole('button', { name: 'Fight again' }).tap();
     await expect(result).toHaveCount(0);

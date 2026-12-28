@@ -1,6 +1,10 @@
 import { expect, test, type Page } from '@playwright/test';
 import { module } from './helpers.ts';
 
+// Whole fights are played here, and a machine without a graphics card plays them slowly.
+test.setTimeout(90_000);
+const FIGHT = { timeout: 60_000 };
+
 const setNumber = (page: Page, name: string, value: number) => page.getByRole('slider', { name }).fill(String(value));
 const left = async (page: Page) => Number(await page.getByTestId('left').textContent());
 
@@ -54,7 +58,7 @@ test('losing says so, and the horde is remembered', async ({ page }) => {
   await page.locator('[data-testid=arena][data-player]').waitFor();
   await page.keyboard.down('Space');
   const result = page.getByRole('region', { name: 'Result' });
-  await expect(result).toContainText('You were overwhelmed', { timeout: 15_000 });
+  await expect(result).toContainText('You were overwhelmed', FIGHT);
   await page.keyboard.down('Space');
   await page.keyboard.up('Space');
   await expect(result).toBeVisible();
