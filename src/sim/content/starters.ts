@@ -1,12 +1,12 @@
 import type { Build, ModuleConfig, Rotation } from '../pipeline/types.ts';
 import type { ModuleId } from './modules.ts';
-import { GUN_GRID } from './tuning.ts';
+import { STAGE_GRIDS, type SUITS } from './tuning.ts';
 
 type Entry = [module: ModuleId, x: number, y: number, rotation?: Rotation, config?: ModuleConfig];
 
-function gun(...entries: Entry[]): Build {
-  return {
-    ...GUN_GRID,
+function gun(stage: keyof typeof SUITS, ...entries: Entry[]): Pick<Starter, 'suit' | 'build'> {
+  const build = {
+    ...STAGE_GRIDS[stage],
     placements: entries.map(([module, x, y, rotation = 0, config], i) => ({
       id: `m${i + 1}`,
       module,
@@ -16,12 +16,13 @@ function gun(...entries: Entry[]): Build {
       ...(config && { config }),
     })),
   };
+  return { suit: stage, build };
 }
 
 export interface Starter {
   name: string;
   hint: string;
-  suit: 'early' | 'mid' | 'late';
+  suit: keyof typeof SUITS;
   build: Build;
 }
 
@@ -29,8 +30,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Simple repeater',
     hint: 'One line, no cooling. Watch it overheat, then fix it',
-    suit: 'early',
-    build: gun(
+    ...gun(
+      'early',
       ['feeder', 1, 5, 1],
       ['conduit-left', 3, 5, 1],
       ['generator', 3, 3],
@@ -41,8 +42,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Twin charge',
     hint: 'Splits each slug first, so the generator bonus applies twice',
-    suit: 'early',
-    build: gun(
+    ...gun(
+      'early',
       ['feeder', 1, 5, 1],
       ['conduit-left', 3, 5, 1],
       ['splitter', 2, 3],
@@ -55,8 +56,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Burner',
     hint: 'An igniter cools the generator and turns its heat into burn',
-    suit: 'early',
-    build: gun(
+    ...gun(
+      'early',
       ['feeder', 1, 5, 1],
       ['conduit-left', 3, 5, 1],
       ['generator', 3, 3],
@@ -67,8 +68,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Cooled loop',
     hint: 'Packets circle until the gate sees 60 charge',
-    suit: 'mid',
-    build: gun(
+    ...gun(
+      'mid',
       ['feeder', 0, 5, 1],
       ['conduit-left', 2, 5, 1],
       ['merger', 2, 3],

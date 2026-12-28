@@ -3,7 +3,7 @@ import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import {
   COOL_EFFICIENCY,
   ENERGY_PER_DAMAGE,
-  GUN_GRID,
+  GUN_GRIDS,
   JAM_TICKS,
   SUITS,
   TICKS_PER_SECOND,
@@ -36,7 +36,7 @@ const TEMPLATES = [
  */
 function randomGun(random: () => number): Build {
   const pick = <T>(items: readonly T[]): T => items[Math.floor(random() * items.length)];
-  const build: Build = { ...GUN_GRID, placements: [] };
+  const build: Build = { ...pick(GUN_GRIDS), placements: [] };
   const tryPlace = (module: ModuleId, x: number, y: number, rotation: Rotation): boolean => {
     const placement: Placement = { id: `m${build.placements.length}`, module, x, y, rotation };
     if (module === 'gate') placement.config = { threshold: pick([5, 30, 60, 150, 1e9]), swapped: random() < 0.5 };
@@ -51,6 +51,7 @@ function randomGun(random: () => number): Build {
     while (!anywhere('feeder'));
   } else {
     const kept = pick(TEMPLATES).placements.filter(() => random() < 0.97);
+    build.width = Math.max(8, build.width); // The templates need this much room.
     build.placements = kept.map((p, i) => ({ ...p, id: `m${i}`, config: { threshold: pick([5, 30, 100, 1e9]) } }));
   }
   for (let attempt = 0; attempt < 300; attempt++) {

@@ -1,8 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { STARTERS } from '../sim/content/starters.ts';
-import { SUITS } from '../sim/content/tuning.ts';
-import type { Build, Suit } from '../sim/pipeline/types.ts';
+import { MODULES } from '../sim/content/modules.ts';
+import { GUN_GRIDS, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
+import type { Build, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 import { loadSaved, storeSaved } from './storage.ts';
 
@@ -32,7 +34,25 @@ function Dialog({ title, onClose, children }: { title: string; onClose(): void; 
 const SUIT_NAMES = { early: 'Early game', mid: 'Mid game', late: 'Late game' };
 type SuitId = keyof typeof SUITS;
 
-export function SuitDialog({ suit, onChange, onClose }: { suit: Suit; onChange(suit: Suit): void; onClose(): void }) {
+const sizeText = ({ width, height }: GridSize) => `${width} × ${height}`;
+const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.height === b.height;
+
+interface UpgradesDialogProps {
+  suit: Suit;
+  build: Build;
+  onChange(suit: Suit): void;
+  /** Gets the gun in its new grid. */
+  onResize(build: Build): void;
+  onClose(): void;
+}
+
+/** Stands in for the upgrades you will earn while playing. */
+export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: UpgradesDialogProps) {
+  const resize = (size: GridSize) => {
+    const resized = sameSize(size, build) ? null : resizeGrid(build, size, MODULES);
+    if (resized) onResize(resized);
+  };
+  const tooSmall = GUN_GRIDS.some((size) => !resizeGrid(build, size, MODULES));
   const slider = (key: 'weightCap' | 'idlePowerCap', label: string, max: number) => (
     <label class="slider">
       <span>
@@ -48,19 +68,44 @@ export function SuitDialog({ suit, onChange, onClose }: { suit: Suit; onChange(s
     </label>
   );
   return (
-    <Dialog title="Suit" onClose={onClose}>
-      <p class="quiet">Your suit limits what you can place, and powers it.</p>
+    <Dialog title="Upgrades" onClose={onClose}>
+      <p class="quiet">Try out what you could have at each stage of the game.</p>
       <div class="row">
         {(Object.keys(SUITS) as SuitId[]).map((id) => {
           const preset = SUITS[id];
-          const active = (Object.keys(preset) as (keyof Suit)[]).every((key) => preset[key] === suit[key]);
+          const suitMatches = (Object.keys(preset) as (keyof Suit)[]).every((key) => preset[key] === suit[key]);
+          const active = suitMatches && sameSize(STAGE_GRIDS[id], build);
           return (
-            <button key={id} type="button" aria-pressed={active} onClick={() => onChange({ ...preset })}>
+            <button
+              key={id}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                onChange({ ...preset });
+                resize(STAGE_GRIDS[id]);
+              }}
+            >
               {SUIT_NAMES[id]}
             </button>
           );
         })}
       </div>
+      <h3>Gun grid</h3>
+      <div class="row" role="group" aria-label="Gun grid">
+        {GUN_GRIDS.map((size) => (
+          <button
+            key={sizeText(size)}
+            type="button"
+            aria-pressed={sameSize(size, build)}
+            disabled={!resizeGrid(build, size, MODULES)}
+            onClick={() => resize(size)}
+          >
+            {sizeText(size)}
+          </button>
+        ))}
+      </div>
+      {tooSmall && <p class="quiet">Your gun covers {sizeText(coveredSize(build, MODULES))}, so it won't fit a smaller grid.</p>}
+      <h3>Suit</h3>
       {slider('weightCap', 'Weight limit', 200)}
       {slider('idlePowerCap', 'Power limit', 120)}
       <p class="quiet">

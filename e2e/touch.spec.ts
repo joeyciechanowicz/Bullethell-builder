@@ -104,7 +104,7 @@ test('undo straight after a drag is not lost, and counts once', async ({ page })
   await openEmpty(page);
   const fingers = await Fingers.on(page);
   await dragIn(page, fingers, 'Explosion generator', 3, 4);
-  await dragIn(page, fingers, 'Accelerator', 6, 2);
+  await dragIn(page, fingers, 'Accelerator', 5, 2);
   await page.getByRole('button', { name: 'Undo' }).tap();
   await expect(module(page, 'Accelerator')).toHaveCount(0);
   await expect(module(page, 'Explosion generator')).toHaveCount(1);
@@ -117,5 +117,73 @@ test('everything you press is at least 44 pixels tall', async ({ page }) => {
   );
   expect(small).toEqual([]);
   const floor = (await page.locator('.grid-floor').boundingBox())!;
-  expect(floor.width / 8).toBeGreaterThanOrEqual(40);
+  expect(floor.width / 6).toBeGreaterThanOrEqual(40);
+});
+
+for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }, sideways: { width: 667, height: 330 } })) {
+  test(`the header stays readable on a small phone held ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    const gridHeight = async () => (await page.locator('.grid-floor').boundingBox())!.height;
+    const before = await gridHeight();
+    for (const label of [/^Weight/, /^Power/]) {
+      expect((await page.getByRole('group', { name: label }).boundingBox())!.width).toBeGreaterThan(90);
+    }
+    // Held sideways, the tools are icons with no visible label.
+    const labelled = name === 'upright' ? '.top button, .tools button' : '.top button';
+    const cutOff = await page.locator(labelled).evaluateAll((buttons) =>
+      buttons
+        .filter((b) => {
+          const text = document.createRange();
+          text.selectNodeContents(b);
+          const [inner, outer] = [text.getBoundingClientRect(), b.getBoundingClientRect()];
+          return inner.left < outer.left || inner.right > outer.right - 2 || outer.right > innerWidth;
+        })
+        .map((b) => b.textContent),
+    );
+    expect(cutOff).toEqual([]);
+    // Loading into the same grid size, so only the message could change the layout.
+    await page.getByRole('button', { name: 'Builds' }).tap();
+    await page.getByRole('button', { name: 'Load Twin charge' }).tap();
+    await expect(page.getByRole('status')).toContainText('Loaded Twin charge');
+    expect(await gridHeight()).toBeCloseTo(before, 0);
+  });
+}
+
+test('a module is selected once placed, so Rotate turns it straight away', async ({ page }) => {
+  await openEmpty(page);
+  const radiators = module(page, 'Radiator');
+  const rotate = page.getByRole('button', { name: 'Rotate' });
+  const lying = async (i: number) => {
+    const { width, height } = (await radiators.nth(i).boundingBox())!;
+    return width > height;
+  };
+
+  // Tapped into place. The next copy matches the one just turned.
+  await palette(page, 'Radiator').tap();
+  const first = await cellAt(page, 1.5, 1);
+  await page.touchscreen.tap(first.x, first.y);
+  await expect(radiators).toHaveAttribute('aria-pressed', 'true');
+  await rotate.tap();
+  await expect.poll(() => lying(0)).toBe(true);
+  const second = await cellAt(page, 2, 4.5);
+  await page.touchscreen.tap(second.x, second.y);
+  await expect(radiators).toHaveCount(2);
+  expect(await lying(1)).toBe(true);
+
+  // Dragged into place.
+  await dragIn(page, await Fingers.on(page), 'Accelerator', 4.5, 3);
+  const accelerator = module(page, 'Accelerator');
+  await expect(accelerator).toHaveAttribute('aria-pressed', 'true');
+  await rotate.tap();
+  const shape = async () => {
+    const { width, height } = (await accelerator.boundingBox())!;
+    return width > height ? 'lying' : 'upright';
+  };
+  await expect.poll(shape).toBe('lying');
+
+  // A double tap turns it once more.
+  await accelerator.tap();
+  await accelerator.tap();
+  await expect.poll(shape).toBe('upright');
 });

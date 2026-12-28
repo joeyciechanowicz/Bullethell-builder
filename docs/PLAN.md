@@ -88,8 +88,11 @@ touches, and a hot generator will cook its neighbours.
 - **Power**: idle draw is a hard cap on placement. Firing draws from a battery that
   recharges. When it is empty, modules run at half speed or slower, to match what the
   battery can supply. A flat half speed would have let huge packets grow for free.
+- **Build space**: the gun grid starts at 6 x 6 and can be upgraded to 8 x 6, 9 x 7 and
+  10 x 8. Early guns have to be compact, and big loops become possible later.
 
-Both are upgradeable. Sharing them forces a real choice between offence and defence.
+All of them are upgradeable. Sharing weight and power forces a real choice between
+offence and defence.
 
 ## 3. Sandbox modules
 
@@ -160,7 +163,7 @@ freely switchable. Examples:
   charges up or recovers from overheating, a ring around the player fills until it fires.
 - **Horde test**: three enemy types (swarmer, shooter, brute) with adjustable numbers
   and toughness.
-- **Suit sliders**: weight and power caps, with early, mid and late-game presets.
+- **Upgrades**: gun grid size, weight and power caps, with early, mid and late-game presets.
 
 ### Controls
 
@@ -169,7 +172,7 @@ freely switchable. Examples:
 | Move | WASD | Left thumbstick |
 | Aim and fire | Mouse, hold to fire | Right thumbstick, fires while pushed |
 | Place a module | Drag | Drag, with the module shown above the finger |
-| Rotate | R | On-screen button, or tap it with a second finger while dragging |
+| Rotate | R or double-click | Double tap, on-screen button, or tap the button with a second finger while dragging |
 | Inspect | Hover | Tap |
 | Move around the grid | Scroll and drag | Pinch and two-finger drag |
 
@@ -241,9 +244,8 @@ If these fail, change the pipeline rules before building expeditions.
 ## 7. After the sandbox
 
 **Phase 2: the full loop.** One expedition map, with rising danger the longer you stay
-and extraction points to bank your haul. Loot is modules, upgrade materials and suit
-parts. Carried loot counts
-against suit weight, so a lighter build can bring more home. A home base holds the
+and extraction points to bank your haul. Loot is modules, upgrade materials, suit
+parts and bigger gun grids. Carried loot counts against suit weight, so a lighter build can bring more home. A home base holds the
 workshop and storage, and is the only place to rebuild. Each run should bring back at least
 one thing worth redesigning around, which is what keeps the 50/50 split honest.
 

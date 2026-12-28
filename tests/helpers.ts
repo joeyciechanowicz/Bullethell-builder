@@ -1,5 +1,4 @@
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
-import { GUN_GRID } from '../src/sim/content/tuning.ts';
 import { Pipeline, type PipelineEvent, type PipelineOptions } from '../src/sim/pipeline/pipeline.ts';
 import type { Build, ModuleConfig, Rotation, Shot, Suit } from '../src/sim/pipeline/types.ts';
 
@@ -66,7 +65,7 @@ export function loopGun(threshold = 100): Build {
       ['conduit', 5, 5, LEFT],
       ['conduit-right', 4, 5, LEFT],
     ],
-    GUN_GRID.width,
-    GUN_GRID.height,
+    8,
+    6,
   );
 }

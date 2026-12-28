@@ -1,4 +1,4 @@
-import type { Suit } from '../pipeline/types.ts';
+import type { GridSize, Suit } from '../pipeline/types.ts';
 
 export const TICKS_PER_SECOND = 60;
 
@@ -23,13 +23,26 @@ export const BROWNOUT_SPEED = 0.5;
 export const JAM_TICKS = 2 * TICKS_PER_SECOND;
 export const BURST_HEAT_PER_DAMAGE = 0.5;
 
-export const GUN_GRID = { width: 8, height: 6 } as const;
+/** Room to build in, from the first upgrade level to the last. */
+export const GUN_GRIDS: readonly GridSize[] = [
+  { width: 6, height: 6 },
+  { width: 8, height: 6 },
+  { width: 9, height: 7 },
+  { width: 10, height: 8 },
+];
 
 export const SUITS = {
   early: { weightCap: 40, idlePowerCap: 20, batteryCapacity: 60, recharge: 30 },
   mid: { weightCap: 80, idlePowerCap: 45, batteryCapacity: 120, recharge: 60 },
   late: { weightCap: 140, idlePowerCap: 90, batteryCapacity: 240, recharge: 120 },
 } as const satisfies Record<string, Suit>;
+
+/** The gun grid you could expect to have alongside each suit. */
+export const STAGE_GRIDS: Readonly<Record<keyof typeof SUITS, GridSize>> = {
+  early: GUN_GRIDS[0],
+  mid: GUN_GRIDS[1],
+  late: GUN_GRIDS[3],
+};
 
 /** World units are roughly pixels on a laptop screen. */
 export const PLAYER_RADIUS = 14;

@@ -6,15 +6,16 @@ test('plays, pauses, and steps both ways', async ({ page }) => {
   await page.getByRole('button', { name: 'Watch it run' }).click();
   await expect.poll(() => debugTime(page)).toBeGreaterThan(0.1);
   await page.keyboard.press('Space');
-  const time = await debugTime(page);
+  const tick = async () => Math.round((await debugTime(page)) * 60);
+  await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
+  const paused = await tick();
   await page.waitForTimeout(200);
-  expect(await debugTime(page)).toBe(time);
+  expect(await tick()).toBe(paused);
 
   for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Step', exact: true }).click();
-  await expect.poll(() => debugTime(page)).toBeCloseTo(time + 0.05, 1);
-  const later = await debugTime(page);
+  await expect.poll(tick).toBe(paused + 3);
   await page.keyboard.press('ArrowLeft');
-  await expect.poll(() => debugTime(page)).toBeLessThan(later);
+  await expect.poll(tick).toBe(paused + 2);
 });
 
 test('leads from a problem to its cause', async ({ page }) => {
