@@ -1,0 +1,122 @@
+import { describe, expect, it } from 'vitest';
+import { BENCH_SECONDS, benchTest } from '../src/sim/bench.ts';
+import { MODULES } from '../src/sim/content/modules.ts';
+import { STARTERS } from '../src/sim/content/starters.ts';
+import { GUN_GRID, SUITS } from '../src/sim/content/tuning.ts';
+import { firstFreeSpot, rotateInPlace } from '../src/sim/pipeline/arrange.ts';
+import { buildLoad, layoutWarnings } from '../src/sim/pipeline/grid.ts';
+import { decodeBuild, encodeBuild } from '../src/ui/build-code.ts';
+import { createEditor, edit, freshId, type EditorAction } from '../src/ui/editor.ts';
+import { layout, run, TEST_SUIT } from './helpers.ts';
+
+const empty = { ...GUN_GRID, placements: [] };
+const feeder = { id: 'm1', module: 'feeder', x: 0, y: 0, rotation: 0 } as const;
+
+describe('starter guns', () => {
+  it.each(STARTERS)('$name is complete, fits its suit and fires', ({ build, suit }) => {
+    expect(layoutWarnings(build, MODULES)).toEqual([]);
+    const load = buildLoad(build, MODULES);
+    expect(load.weight).toBeLessThanOrEqual(SUITS[suit].weightCap);
+    expect(load.idlePower).toBeLessThanOrEqual(SUITS[suit].idlePowerCap);
+    expect(benchTest(build, MODULES, SUITS[suit]).damagePerSecond).toBeGreaterThan(50);
+  });
+});
+
+describe('bench test', () => {
+  it('reports what the real simulation does', () => {
+    const { build } = STARTERS[0];
+    const bench = benchTest(build, MODULES, SUITS.early);
+    const ticks = BENCH_SECONDS * 60;
+    const { sim, shots, events } = run(build, ticks, ticks, SUITS.early);
+    expect(bench.damagePerSecond).toBeCloseTo(sim.totals.damageFired / BENCH_SECONDS);
+    expect(bench.shotsPerSecond).toBeCloseTo(shots.length / BENCH_SECONDS);
+    expect(bench.overheats).toBe(events.filter((e) => e.type === 'overheated').length);
+    expect(bench.overheats).toBeGreaterThan(0);
+    expect(bench.hottest!.placementId).toBe('m3');
+    expect(bench.busiest!.placementId).toBe('m3');
+  });
+
+  it('copes with an empty grid', () => {
+    expect(benchTest(empty, MODULES, SUITS.early)).toMatchObject({ damagePerSecond: 0, damagePerShot: 0, hottest: null });
+  });
+});
+
+describe('arranging', () => {
+  const context = { catalog: MODULES, suit: TEST_SUIT };
+
+  it('nudges a module that no longer fits when turned', () => {
+    const build = layout([['long-barrel', 7, 0]], 8, 6);
+    const turned = rotateInPlace({ build, ...context }, build.placements[0]);
+    expect(turned).toMatchObject({ rotation: 1, x: 5, y: 0 });
+  });
+
+  it('gives up when there is no room to turn', () => {
+    const build = layout([['long-barrel', 0, 0]], 1, 3);
+    expect(rotateInPlace({ build, ...context }, build.placements[0])).toBeNull();
+  });
+
+  it('finds the first free spot', () => {
+    const build = layout([['generator', 0, 0]], 4, 2);
+    expect(firstFreeSpot({ build, ...context }, { id: 'n', module: 'feeder', rotation: 0 })).toMatchObject({ x: 2, y: 0 });
+    expect(firstFreeSpot({ build, ...context }, { id: 'n', module: 'long-barrel', rotation: 0 })).toBeNull();
+  });
+});
+
+describe('editor', () => {
+  const play = (...actions: EditorAction[]) => actions.reduce(edit, createEditor(empty));
+
+  it('undoes and redoes placing, moving and removing', () => {
+    let state = play(
+      { type: 'put', placement: feeder },
+      { type: 'put', placement: { ...feeder, x: 3 } },
+      { type: 'remove', id: 'm1' },
+    );
+    const xs = () => state.build.placements.map((p) => p.x);
+    expect(xs()).toEqual([]);
+    state = edit(state, { type: 'undo' });
+    expect(xs()).toEqual([3]);
+    state = edit(state, { type: 'undo' });
+    expect(xs()).toEqual([0]);
+    state = edit(state, { type: 'redo' });
+    expect(xs()).toEqual([3]);
+    state = edit(state, { type: 'put', placement: { ...feeder, x: 5 } });
+    expect(state.future).toEqual([]);
+  });
+
+  it('ignores a move that goes nowhere', () => {
+    expect(play({ type: 'put', placement: feeder }, { type: 'put', placement: { ...feeder } }).past).toHaveLength(1);
+  });
+
+  it('drops the selection when undo removes that module', () => {
+    const state = play({ type: 'put', placement: feeder }, { type: 'undo' });
+    expect(state.selected).toBeNull();
+  });
+
+  it('hands out unused ids', () => {
+    expect(freshId(empty)).toBe('m1');
+    expect(freshId(layout([['feeder', 0, 0]]))).toBe('m1');
+    expect(freshId(STARTERS[0].build)).toBe('m6');
+  });
+});
+
+describe('build codes', () => {
+  it.each(STARTERS)('$name survives a round trip', ({ build }) => {
+    const back = decodeBuild(`  ${encodeBuild(build)}\n`)!;
+    expect(benchTest(back, MODULES, SUITS.mid)).toEqual(benchTest(build, MODULES, SUITS.mid));
+  });
+
+  const code = (data: unknown) => `GUN1-${btoa(JSON.stringify(data))}`;
+  it.each([
+    ['plain text', 'hello'],
+    ['broken contents', 'GUN1-%%%'],
+    ['not a list', code({})],
+    ['an unknown module', code([['laser', 0, 0, 0]])],
+    ['a built-in object name', code([['constructor', 0, 0, 0]])],
+    ['a fractional position', code([['feeder', 0.5, 0, 0]])],
+    ['a bad rotation', code([['feeder', 0, 0, 4]])],
+    ['a module off the grid', code([['feeder', 0, 5, 0]])],
+    ['overlapping modules', code([['feeder', 0, 0, 0], ['feeder', 0, 1, 0]])],
+  ])('rejects %s', (_, text) => {
+    expect(decodeBuild(text)).toBeNull();
+  });
+});

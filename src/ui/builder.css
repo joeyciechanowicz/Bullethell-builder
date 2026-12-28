@@ -1,0 +1,636 @@
+:root {
+  color-scheme: dark;
+  --ground: #0c0a10;
+  --panel: #15121b;
+  --raised: #221d2b;
+  --line: #4a4159;
+  --ink: #f3eefb;
+  --quiet: #b8aecb;
+  --accent: #ffe45c;
+  --good: #5cf2d6;
+  --bad: #ff8078;
+}
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overscroll-behavior: none;
+}
+
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 16px/1.4 system-ui, sans-serif;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+h2 {
+  font-size: 16px;
+}
+
+small,
+.quiet {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+button,
+input {
+  min-height: 44px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+button[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.link {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 2px;
+  background: none;
+  text-align: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Layout: list, grid and results side by side. */
+.builder {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / 220px minmax(0, 1fr) 260px;
+  height: 100dvh;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.is-dragging,
+.is-dragging * {
+  cursor: grabbing !important;
+}
+
+.top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.top h1 {
+  font-size: 20px;
+}
+
+/* Lives in the header so it never covers the grid. */
+.hint {
+  flex: 1;
+  color: var(--accent);
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.meter {
+  width: 130px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+
+.meter i {
+  display: block;
+  height: 4px;
+  margin-top: 3px;
+  border-radius: 2px;
+  background: var(--good);
+}
+
+.meter.over {
+  color: var(--bad);
+}
+
+.meter.over i {
+  background: var(--bad);
+}
+
+/* Module list */
+.palette {
+  position: relative;
+  overflow-y: auto;
+  padding: 10px;
+  border-right: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.palette section + section {
+  margin-top: 12px;
+}
+
+.palette h2 {
+  margin-bottom: 4px;
+  color: var(--quiet);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.palette-item {
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 5px 8px;
+  border-color: transparent;
+  background: none;
+  line-height: 1.2;
+  text-align: left;
+  cursor: grab;
+  /* Up and down scrolls the list; sideways picks the module up. */
+  touch-action: pan-y;
+}
+
+.palette-item:hover {
+  background: var(--raised);
+}
+
+.palette-item small {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: 10px;
+}
+
+.module-picture {
+  justify-self: center;
+  overflow: visible;
+}
+
+.palette-remove {
+  position: sticky;
+  bottom: 0;
+  display: grid;
+  place-items: center;
+  min-height: 60px;
+  border: 2px dashed var(--bad);
+  border-radius: 8px;
+  background: var(--panel);
+  color: var(--bad);
+}
+
+/* Grid */
+main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.grid-frame {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.grid {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  padding: 8px;
+  overflow: hidden;
+  touch-action: none;
+}
+
+.grid-floor {
+  fill: #110e17;
+}
+
+.grid-lines {
+  fill: none;
+  stroke: #2c2538;
+  vector-effect: non-scaling-stroke;
+}
+
+.placed {
+  cursor: grab;
+  outline: none;
+}
+
+.placed:focus-visible .module-body {
+  stroke: #fff;
+  stroke-width: 3.5;
+}
+
+.module-body {
+  fill: currentColor;
+  fill-opacity: 0.16;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.module-icon {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.port {
+  fill: currentColor;
+}
+
+.port-loose {
+  fill: var(--ground);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.port-loose-out {
+  fill: var(--bad);
+}
+
+.selection {
+  pointer-events: none;
+}
+
+.selection rect {
+  fill: #fff;
+  fill-opacity: 0.14;
+}
+
+.ghost {
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.floating {
+  position: fixed;
+  z-index: 5;
+  opacity: 0.85;
+  pointer-events: none;
+}
+
+.tools {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  padding: 8px;
+}
+
+.tools button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tools svg {
+  width: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Results */
+aside {
+  overflow-y: auto;
+  padding: 12px 14px;
+  border-left: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.inspector {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--line);
+}
+
+.gate-settings {
+  display: grid;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.gate-settings input {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.bench-main {
+  margin: 4px 0 10px;
+}
+
+.bench-main strong {
+  display: block;
+  color: var(--accent);
+  font-size: 44px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.bench dl {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.bench dt {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.bench dd {
+  margin-top: -6px;
+  font-variant-numeric: tabular-nums;
+}
+
+.bad {
+  color: var(--bad);
+}
+
+.warnings {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+  list-style: none;
+}
+
+.warnings li {
+  padding-left: 10px;
+  border-left: 3px solid var(--bad);
+}
+
+/* Dialogs */
+dialog {
+  width: min(480px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: var(--ink);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.dialog-body {
+  display: grid;
+  gap: 12px;
+  padding: 16px;
+}
+
+.dialog-body header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.dialog-body h2 {
+  font-size: 20px;
+}
+
+.dialog-body h3 {
+  margin-top: 8px;
+  font-size: 16px;
+}
+
+.dialog-message:empty {
+  display: none;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.row input {
+  flex: 1;
+}
+
+.slider span {
+  display: flex;
+  justify-content: space-between;
+}
+
+.slider input {
+  width: 100%;
+  padding: 0;
+  accent-color: var(--accent);
+}
+
+.build-list {
+  display: grid;
+  gap: 8px;
+  list-style: none;
+}
+
+.build-list li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.build-list li > span {
+  flex: 1;
+}
+
+.build-list small {
+  display: block;
+}
+
+/* Phones held sideways: everything narrower, tools beside the grid. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .builder {
+    grid-template-columns: 168px minmax(0, 1fr) 176px;
+  }
+
+  .top {
+    gap: 8px;
+    padding: 3px 8px;
+  }
+
+  .top h1 {
+    font-size: 16px;
+  }
+
+  .meter {
+    width: 104px;
+  }
+
+  .palette {
+    padding: 6px;
+  }
+
+  .palette-item {
+    grid-template-columns: 34px 1fr;
+    gap: 6px;
+    padding: 4px;
+    font-size: 14px;
+  }
+
+  main {
+    flex-direction: row;
+  }
+
+  .grid {
+    padding: 2px;
+  }
+
+  .tools {
+    flex-direction: column;
+    justify-content: flex-start;
+    padding: 4px;
+  }
+
+  .tools button {
+    justify-content: center;
+    width: 44px;
+    padding: 0;
+  }
+
+  .tools span {
+    position: absolute;
+    clip-path: inset(50%);
+  }
+
+  aside {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+
+  .bench-main strong {
+    font-size: 32px;
+  }
+}
+
+/* Upright phones: list becomes a strip under the grid. */
+@media (max-width: 700px) and (orientation: portrait) {
+  .builder {
+    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .top {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .hint {
+    flex-basis: calc(100% - 140px);
+    min-height: 35px;
+  }
+
+  .meter {
+    flex: 1;
+  }
+
+  main {
+    order: 1;
+  }
+
+  .grid-frame {
+    flex: none;
+    width: 100%;
+    aspect-ratio: 8 / 6;
+  }
+
+  .tools button {
+    flex: 1;
+    justify-content: center;
+    padding: 0 4px;
+    font-size: 14px;
+  }
+
+  .palette {
+    order: 2;
+    display: flex;
+    gap: 12px;
+    overflow: auto hidden;
+    border: solid var(--line);
+    border-width: 1px 0;
+  }
+
+  .palette section {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    flex: none;
+  }
+
+  .palette section + section {
+    margin-top: 0;
+  }
+
+  .palette h2 {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .palette-item {
+    grid-row: 2;
+    grid-template: 40px auto / 1fr;
+    justify-items: center;
+    width: 88px;
+    font-size: 13px;
+    text-align: center;
+    /* Sideways scrolls the strip; up picks the module up. */
+    touch-action: pan-x;
+  }
+
+  .palette-item small {
+    display: none;
+  }
+
+  .palette-remove {
+    position: absolute;
+    inset: 4px;
+  }
+
+  aside {
+    order: 3;
+    border: 0;
+  }
+}
