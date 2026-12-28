@@ -1,0 +1,110 @@
+/** Directions in clockwise order, so rotating a module adds to the direction. */
+export const N = 0;
+export const E = 1;
+export const S = 2;
+export const W = 3;
+export type Dir = 0 | 1 | 2 | 3;
+export type Rotation = Dir;
+
+export interface Cell {
+  x: number;
+  y: number;
+}
+
+/** A port sits on one edge of one cell. It connects to an opposite port on the touching edge. */
+export interface Port extends Cell {
+  dir: Dir;
+}
+
+/** What travels through the pipeline. Velocity is momentum / charge; damage is momentum. */
+export interface Packet {
+  charge: number;
+  momentum: number;
+  /** Damage dealt over time after the hit. */
+  burn: number;
+}
+
+export interface ModuleConfig {
+  /** Gate: packets with at least this much charge are released. */
+  threshold?: number;
+  /** Gate: swap the "released" and "held back" outputs. */
+  swapped?: boolean;
+}
+
+export interface Shot {
+  damage: number;
+  charge: number;
+  velocity: number;
+  burn: number;
+  pellets: number;
+  /** Total spread in radians. */
+  spread: number;
+  /** Range multiplier for the barrel, before velocity. */
+  range: number;
+}
+
+/** What a module decided to do with a packet, fixed at the moment the packet arrives. */
+export interface Work {
+  ticks: number;
+  /** Damage added at normal efficiency. Heat and power costs scale with this. */
+  nominalDamage?: number;
+  /** Packets to send on, indexed by output port. */
+  outputs?: (Packet | null)[];
+  shot?: Shot;
+  /** Heat to pull from neighbouring modules into the outgoing packet as burn. */
+  drawHeat?: number;
+}
+
+export interface WorkContext {
+  /** 1 at working temperature, higher when cool, lower when hot. */
+  efficiency: number;
+  config: ModuleConfig;
+  /** Packets a module is holding on to between arrivals. */
+  held: Packet[];
+}
+
+export interface ModuleDef {
+  id: string;
+  name: string;
+  description: string;
+  cells: Cell[];
+  inputs: Port[];
+  outputs: Port[];
+  weight: number;
+  /** Constant draw. Counts against the suit's power cap when placed. */
+  idlePower: number;
+  /** Heat needed to reach 100%. */
+  heatCapacity: number;
+  /** Heat lost per second at 100% temperature. */
+  venting: number;
+  /** Emits raw slugs while the trigger is held. */
+  feeder?: { intervalTicks: number; charge: number };
+  /** Actively removes heat from neighbours. */
+  coolant?: { heatPerSecond: number; energyPerSecond: number };
+  /** Handles one arriving packet. */
+  process?(packet: Packet, ctx: WorkContext): Work;
+}
+
+export interface Placement extends Cell {
+  /** Unique within a build. */
+  id: string;
+  module: string;
+  rotation: Rotation;
+  config?: ModuleConfig;
+}
+
+export interface Build {
+  width: number;
+  height: number;
+  placements: Placement[];
+}
+
+export interface Suit {
+  weightCap: number;
+  idlePowerCap: number;
+  batteryCapacity: number;
+  /** Battery energy regained per second. */
+  recharge: number;
+}
+
+export type ModuleCatalog = Readonly<Record<string, ModuleDef>>;

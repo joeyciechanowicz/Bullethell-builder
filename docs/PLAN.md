@@ -21,6 +21,10 @@ first: is building weapons this way fun and deep enough to carry half the game?
 | Upgrades | Branching choices with trade-offs |
 | Look | Neon vector, drawn in code |
 | Tech | TypeScript and PixiJS |
+| Controls | Keyboard and mouse, plus touch, both supported from the first version |
+| Rebuilding | Only at base, never during an expedition |
+| Carried loot | Uses up suit weight, so greed has a cost |
+| Shield feeding the gun | Not at first; possibly a rare module later |
 
 Everything below is a proposal built on those decisions. All numbers are starting
 points for tuning.
@@ -47,7 +51,7 @@ ports until a barrel fires it into the world. It carries:
 3. **Work costs heat and power.** Both costs scale with the damage a module adds, so
    there is no free damage. A clever build gets more from the same budget.
 
-What those rules produce:
+What those rules produce, for one slug at normal working temperature:
 
 | Layout | Damage | Why |
 |---|---|---|
@@ -73,6 +77,7 @@ touches, and a hot generator will cook its neighbours.
 
 - A module handles one packet at a time, for a fixed duration.
 - If the next module is busy, the packet waits and the queue backs up.
+- A full loop keeps turning, because every packet in it can move at once.
 - A packet stuck for 2 seconds bursts, dumping its charge into that module as heat.
   Badly timed loops therefore punish the player instead of freezing the gun.
 
@@ -81,7 +86,8 @@ touches, and a hot generator will cook its neighbours.
 - **Weight**: a hard cap on what you can place, shared by gun and shield. Heavier
   loadouts also move more slowly.
 - **Power**: idle draw is a hard cap on placement. Firing draws from a battery that
-  recharges. When it is empty, modules run at half speed.
+  recharges. When it is empty, modules run at half speed or slower, to match what the
+  battery can supply. A flat half speed would have let huge packets grow for free.
 
 Both are upgradeable. Sharing them forces a real choice between offence and defence.
 
@@ -153,6 +159,22 @@ freely switchable. Examples:
   and toughness.
 - **Suit sliders**: weight and power caps, with early, mid and late-game presets.
 
+### Controls
+
+| Action | Keyboard and mouse | Touch |
+|---|---|---|
+| Move | WASD | Left thumbstick |
+| Aim and fire | Mouse, hold to fire | Right thumbstick, fires while held |
+| Place a module | Drag | Drag, with the module shown above the finger |
+| Rotate | R | On-screen button |
+| Inspect | Hover | Tap |
+| Move around the grid | Scroll and drag | Pinch and two-finger drag |
+
+- Nothing may depend on hover or a keyboard shortcut alone.
+- Touch targets are at least 44 pixels, so the grid zooms on small screens.
+- Phones and tablets play in landscape. The module list collapses to leave room for
+  the grid.
+
 ## 5. Technical design
 
 ```
@@ -177,18 +199,23 @@ src/
 - **Projectile limit without lost damage.** Near the limit, barrels fire fewer,
   stronger projectiles.
 - **Performance target**: 500 enemies and 3,000 projectiles at 60 fps on a mid-range
-  laptop, using pooled objects and grid-based collision checks.
+  laptop, using pooled objects and grid-based collision checks. On a mid-range phone,
+  the same 500 enemies with a limit of 1,000 projectiles. Enemy numbers stay equal so
+  difficulty does not depend on the device.
+- **One input layer.** Mouse, keyboard and touch all become the same actions (move,
+  aim, fire, place, rotate), so game logic never knows which device is in use.
 
-Tooling: Vite for builds, Vitest for simulation tests, Playwright for builder tests.
+Tooling: Vite for builds, Vitest for simulation tests, Playwright for builder
+tests with both mouse and emulated touch.
 
 ## 6. Build order
 
 | Step | Deliverable | Done when |
 |---|---|---|
-| 1. Setup | Project, tests, automated checks, and a rendering stress test | The performance target is met with placeholder shapes |
+| 1. Setup | Project, tests, automated checks, and a rendering stress test | The laptop and phone targets are met with placeholder shapes, checked on a real phone |
 | 2. Pipeline | Grid, packets, heat, power and all 12 gun modules, without graphics | Every row of the damage table in section 2 passes as a test, and no layout can freeze the simulation |
-| 3. Builder | Drag-and-drop grid, suit limits, saves, bench test | A working gun can be built from an empty grid using only the interface |
-| 4. Firing range | Movement, aiming, projectiles, dummies | Range damage matches the bench test |
+| 3. Builder | Drag-and-drop grid, suit limits, saves, bench test | A working gun can be built from an empty grid using only the interface, by mouse and by touch |
+| 4. Firing range | Movement, aiming, thumbsticks, projectiles, dummies | Range damage matches the bench test, and both control schemes are comfortable |
 | 5. Debugger | Stepping, heat overlay, packet history | You can see why a given build jams or overheats |
 | 6. Horde test | Three enemies, adjustable waves | Different builds clearly suit different waves |
 | 7. Shield | Second grid and 4 shield modules | It reuses the gun's pipeline code without a separate copy |
@@ -210,7 +237,9 @@ If these fail, change the pipeline rules before building expeditions.
 
 **Phase 2: the full loop.** One expedition map, with rising danger the longer you stay
 and extraction points to bank your haul. Loot is modules, upgrade materials and suit
-parts. A home base holds the workshop and storage. Each run should bring back at least
+parts. Carried loot counts
+against suit weight, so a lighter build can bring more home. A home base holds the
+workshop and storage, and is the only place to rebuild. Each run should bring back at least
 one thing worth redesigning around, which is what keeps the 50/50 split honest.
 
 **Phase 3: content.** More regions, each pushing a different kind of build: cold areas
@@ -224,14 +253,6 @@ that favour splitting. Then bosses, more modules and deeper upgrades.
 | The builder is confusing | Starter builds, the debugger, and clear reasons for every blocked placement |
 | One build beats everything | Automated build search, costs tied to damage added, regions that favour different builds |
 | Extreme builds hurt performance | Stress test in step 1, and the projectile limit |
+| The builder is fiddly on phones | Touch tested from step 3, zoomable grid, module shown above the finger |
+| Aiming by thumbstick is weaker than by mouse | Compare both in the horde test; add light aim assist on touch if needed |
 | Building feels like homework between fights | Quick bench test, saved builds, fast return to combat |
-
-## 9. Still open
-
-None of these block the sandbox. Each has a default unless you decide otherwise.
-
-1. **Can you rebuild during an expedition?** Default: no, only at base.
-2. **Does carried loot use up suit weight?** Default: yes, so greed has a cost.
-3. **Can the shield feed the gun**, such as absorbed damage recharging the battery?
-   Default: not in the sandbox; later as a rare module.
-4. **Touch or gamepad support?** Default: keyboard and mouse only.

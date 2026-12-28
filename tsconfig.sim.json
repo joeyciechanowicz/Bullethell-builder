@@ -1,0 +1,6 @@
+{
+  // The simulation must not touch browser APIs, so it is also type-checked without them.
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "lib": ["ES2022"], "types": [] },
+  "include": ["src/sim"]
+}
