@@ -161,8 +161,17 @@ freely switchable. Examples:
 - **Firing range**: static, moving and grouped dummies, one tap away from the builder. It
   shows live damage beside the bench test's figure, plus battery and heat. While a gun
   charges up or recovers from overheating, a ring around the player fills until it fires.
-- **Horde test**: three enemy types (swarmer, shooter, brute) with adjustable numbers
-  and toughness.
+- **Horde test**: three enemy types with adjustable numbers and toughness, arriving from
+  all sides. Afterwards it shows where the gun's damage went: enemies, misses, more than
+  was needed to kill, or armour. Each enemy tests something different:
+
+  | Enemy | What it does | What it punishes |
+  |---|---|---|
+  | Swarmer | Rushes in, in large numbers | Slow, heavy shots, as most of the damage is wasted |
+  | Shooter | Keeps its distance and fires slow shots | Short range |
+  | Brute | Slow, with armour that takes a set amount off each hit | Damage split into weak hits. Burn ignores armour |
+
+  An automatic player confirms this in the tests, by fighting each horde with several guns.
 - **Upgrades**: gun grid size, weight and power caps, with early, mid and late-game presets.
 
 ### Controls
@@ -180,6 +189,10 @@ freely switchable. Examples:
 - Touch targets are at least 44 pixels, so the grid zooms on small screens.
 - Phones and tablets play in landscape, with a narrower module list so every grid cell
   stays finger-sized. The builder also works upright.
+- On phones, tabs switch between the module list, the selected module and the results, so
+  each gets enough room. Nothing important may sit off screen.
+- Phones and the apps showing the page can reserve over 130 pixels of screen height. Layouts
+  share out what is left, and the browser tests reserve those edges too.
 
 ## 5. Technical design
 
@@ -245,9 +258,10 @@ If these fail, change the pipeline rules before building expeditions.
 
 **Phase 2: the full loop.** One expedition map, with rising danger the longer you stay
 and extraction points to bank your haul. Loot is modules, upgrade materials, suit
-parts and bigger gun grids. Carried loot counts against suit weight, so a lighter build can bring more home. A home base holds the
-workshop and storage, and is the only place to rebuild. Each run should bring back at least
-one thing worth redesigning around, which is what keeps the 50/50 split honest.
+parts and bigger gun grids. Carried loot counts against suit weight, so a lighter build can
+bring more home. A home base holds the workshop and storage, and is the only place to
+rebuild. Each run should bring back at least one thing worth redesigning around, which is
+what keeps the 50/50 split honest.
 
 **Phase 3: content.** More regions, each pushing a different kind of build: cold areas
 that favour hot guns, armoured enemies that favour single heavy shots, dense swarms

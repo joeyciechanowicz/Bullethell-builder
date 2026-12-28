@@ -8,7 +8,7 @@ import type { Build, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 import { loadSaved, storeSaved } from './storage.ts';
 
-function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
+export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => ref.current?.showModal(), []);
   return (
@@ -60,6 +60,8 @@ export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: Upg
       </span>
       <input
         type="range"
+        // Without this, the name goes to the number above, as browsers can label an output too.
+        aria-label={label}
         min={10}
         max={max}
         value={suit[key]}

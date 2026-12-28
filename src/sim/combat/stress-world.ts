@@ -91,9 +91,9 @@ export class StressWorld {
     this.player.x = this.width * (0.5 + 0.22 * Math.cos(angle));
     this.player.y = this.height * (0.5 + 0.22 * Math.sin(angle * 1.7));
 
-    this.grid.rebuild(this.enemies.x, this.enemies.y, this.enemies.count);
+    this.grid.rebuildFrom(this.enemies.x, this.enemies.y, this.enemies.count);
     this.moveEnemies();
-    this.grid.rebuild(this.enemies.x, this.enemies.y, this.enemies.count);
+    this.grid.rebuildFrom(this.enemies.x, this.enemies.y, this.enemies.count);
     this.moveProjectiles();
     this.replaceDead();
     this.fire();

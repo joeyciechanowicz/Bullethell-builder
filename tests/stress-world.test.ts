@@ -9,7 +9,7 @@ it('spatial grid finds everything within reach, including at the edges', () => {
   const x = Float32Array.from({ length: count }, () => random() * 500);
   const y = Float32Array.from({ length: count }, () => random() * 300);
   const grid = new SpatialGrid(500, 300, 40, count);
-  grid.rebuild(x, y, count);
+  grid.rebuildFrom(x, y, count);
   for (const [px, py] of [[0, 0], [500, 300], [250, 150], [499, 10]]) {
     const found = new Set<number>();
     grid.near(px, py, 25, (i) => void found.add(i));

@@ -1,4 +1,4 @@
-import type { Commands } from '../sim/combat/firing-range.ts';
+import type { Commands } from '../sim/combat/arena.ts';
 import { readStick, STICK_REACH } from './stick.ts';
 
 const MOVES: Record<string, [number, number]> = {

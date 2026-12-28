@@ -113,42 +113,119 @@ test('undo straight after a drag is not lost, and counts once', async ({ page })
 test('everything you press is at least 44 pixels tall', async ({ page }) => {
   await page.goto('/');
   const small = await page.locator('button:not(.link)').evaluateAll((buttons) =>
-    buttons.filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent),
+    buttons.filter((b) => b.checkVisibility() && b.getBoundingClientRect().height < 44).map((b) => b.textContent),
   );
   expect(small).toEqual([]);
   const floor = (await page.locator('.grid-floor').boundingBox())!;
   expect(floor.width / 6).toBeGreaterThanOrEqual(40);
 });
 
-for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }, sideways: { width: 667, height: 330 } })) {
-  test(`the header stays readable on a small phone held ${name}`, async ({ page }) => {
+/** Screen edges a phone keeps for itself: its own bars, and those of the app showing the page. */
+interface Edges {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+const NO_EDGES: Edges = { top: 0, bottom: 0, left: 0, right: 0 };
+
+async function reserveEdges(page: Page, insets: Edges): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+}
+
+/** Which of these are cut off by the usable screen, or by the panel they scroll in. */
+const cutOff = (page: Page, selector: string, edges: Edges) =>
+  page.locator(selector).evaluateAll((elements, edges) =>
+    elements
+      .filter((e) => {
+        if (!e.checkVisibility()) return false;
+        const text = document.createRange();
+        text.selectNodeContents(e);
+        const inner = text.getBoundingClientRect();
+        const panel = e.closest('aside, .palette')?.getBoundingClientRect();
+        const outer = e.matches('button') ? e.getBoundingClientRect() : (panel ?? inner);
+        return (
+          inner.left < outer.left ||
+          inner.right > outer.right ||
+          inner.left < edges.left ||
+          inner.right > innerWidth - edges.right ||
+          inner.top < edges.top ||
+          inner.bottom > Math.min(innerHeight - edges.bottom, panel?.bottom ?? Infinity)
+        );
+      })
+      .map((e) => e.textContent),
+    edges,
+  );
+
+for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: number; height: number; edges?: Edges }>({
+  // Measured from a screenshot of the Claude app on an iPhone.
+  'upright in the Claude app': { width: 375, height: 812, edges: { top: 104, bottom: 34, left: 0, right: 0 } },
+  'sideways around a notch': { width: 812, height: 375, edges: { top: 0, bottom: 21, left: 50, right: 50 } },
+  upright: { width: 375, height: 708 },
+  'upright with browser bars': { width: 375, height: 640 },
+  'upright and narrow': { width: 360, height: 640 },
+  sideways: { width: 667, height: 330 },
+})) {
+  test(`everything fits on a small phone held ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
+    await reserveEdges(page, edges);
     await page.goto('/');
+    const upright = size.height > size.width;
     const gridHeight = async () => (await page.locator('.grid-floor').boundingBox())!.height;
     const before = await gridHeight();
     for (const label of [/^Weight/, /^Power/]) {
       expect((await page.getByRole('group', { name: label }).boundingBox())!.width).toBeGreaterThan(90);
     }
     // Held sideways, the tools are icons with no visible label.
-    const labelled = name === 'upright' ? '.top button, .tools button' : '.top button';
-    const cutOff = await page.locator(labelled).evaluateAll((buttons) =>
-      buttons
-        .filter((b) => {
-          const text = document.createRange();
-          text.selectNodeContents(b);
-          const [inner, outer] = [text.getBoundingClientRect(), b.getBoundingClientRect()];
-          return inner.left < outer.left || inner.right > outer.right - 2 || outer.right > innerWidth;
-        })
-        .map((b) => b.textContent),
-    );
-    expect(cutOff).toEqual([]);
+    expect(await cutOff(page, upright ? '.top button, .tools button, .tabs button' : '.top button, .tabs button', edges)).toEqual([]);
+    if (upright) expect(await cutOff(page, '.palette-item', edges)).toEqual([]);
+
+    await page.locator('.tabs button').last().tap();
+    await expect(page.getByTestId('dps')).toHaveText('74');
+    expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
+
+    await module(page, 'Explosion generator').tap();
+    await page.getByRole('button', { name: 'Details' }).tap();
+    const details = page.getByRole('region', { name: 'Selected module' });
+    await expect(details).toContainText('Adds 20 charge');
+    expect(await cutOff(page, '.inspector p', edges)).toEqual([]);
+
     // Loading into the same grid size, so only the message could change the layout.
     await page.getByRole('button', { name: 'Builds' }).tap();
     await page.getByRole('button', { name: 'Load Twin charge' }).tap();
     await expect(page.getByRole('status')).toContainText('Loaded Twin charge');
     expect(await gridHeight()).toBeCloseTo(before, 0);
+
+    await page.getByRole('button', { name: 'Fight a horde' }).tap();
+    const dialog = page.getByRole('dialog', { name: 'Fight a horde' });
+    await expect(dialog).toBeVisible();
+    const box = (await dialog.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(edges.top);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height - edges.bottom);
   });
 }
+
+test('modules can be picked up, and removed, from an upright phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 708 });
+  await openEmpty(page);
+  await dragIn(page, await Fingers.on(page), 'Gate', 2.5, 2.5);
+  const gate = module(page, 'Gate');
+  await expect(gate).toHaveCount(1);
+
+  // The list comes back as the place to drop it, whichever tab is open.
+  await page.locator('.tabs button').last().tap();
+  const fingers = await Fingers.on(page);
+  const at = await cellAt(page, 2.5, 2.5);
+  await fingers.down({ id: 1, ...at });
+  await fingers.move({ id: 1, x: at.x, y: at.y + 60 });
+  await expect(page.getByText('Drop here to remove')).toBeVisible();
+  await fingers.move({ id: 1, x: 180, y: 640 });
+  await fingers.up();
+  await expect(gate).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Bench test' })).toBeVisible();
+});
 
 test('a module is selected once placed, so Rotate turns it straight away', async ({ page }) => {
   await openEmpty(page);

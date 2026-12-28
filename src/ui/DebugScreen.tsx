@@ -138,7 +138,7 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
       </header>
 
       <main>
-        <div class="grid-frame" style={{ '--shape': build.width / build.height }}>
+        <div class="grid-frame">
           <DebugGrid
             run={run}
             build={build}

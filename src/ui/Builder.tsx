@@ -1,4 +1,4 @@
-import type { TargetedPointerEvent } from 'preact';
+import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult } from '../sim/bench.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
@@ -11,12 +11,13 @@ import { DebugScreen } from './DebugScreen.tsx';
 import { BuildsDialog, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
+import { HordeScreen } from './HordeScreen.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
 import { loadWork, saveWork } from './storage.ts';
-import { Tool } from './Tool.tsx';
+import { Tool, usePress } from './Tool.tsx';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
 const DRAG_DISTANCE = { mouse: 4, touch: 10 };
@@ -27,6 +28,11 @@ const NO_ZOOM: Zoom = { scale: 1, x: 0, y: 0 };
 const NOTICE_TIME = 3500;
 /** Two presses on a module within this many milliseconds turn it. */
 const DOUBLE_PRESS = 400;
+
+/** Matches the style sheet. */
+const UPRIGHT_PHONE = '(max-width: 700px) and (orientation: portrait)';
+
+type Tab = 'modules' | 'details' | 'results';
 
 interface Point {
   x: number;
@@ -58,6 +64,17 @@ function touchLift(y: number): number {
   return TOUCH_LIFT * Math.max(0, Math.min(1, (innerHeight - y) / (TOUCH_LIFT * 2)));
 }
 
+function useMedia(query: string): boolean {
+  const [media] = useState(() => matchMedia(query));
+  const [matches, setMatches] = useState(media.matches);
+  useEffect(() => {
+    const update = () => setMatches(media.matches);
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return matches;
+}
+
 function turned(rotation: Rotation): Rotation {
   return ((rotation + 1) % 4) as Rotation;
 }
@@ -72,13 +89,19 @@ export function Builder() {
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [notice, setNotice] = useState('');
-  const [screen, setScreen] = useState<'range' | 'debug' | null>(null);
+  const [screen, setScreen] = useState<'range' | 'horde' | 'debug' | null>(null);
+  /** What phones show beside or below the grid. Larger screens show everything. */
+  const [openTab, setTab] = useState<Tab>('modules');
   const [dialog, setDialog] = useState<'upgrades' | 'builds' | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
 
   const { build, selected } = editor;
   const chosen = build.placements.find((p) => p.id === selected) ?? null;
+  const upright = useMedia(UPRIGHT_PHONE);
+  let tab = openTab === 'details' && !chosen ? 'modules' : openTab;
+  // Held sideways, the modules are always in view and need no tab.
+  if (tab === 'modules' && !upright) tab = 'results';
   const load = buildLoad(build, MODULES);
   const warnings = useMemo(() => {
     const list = layoutWarnings(build, MODULES);
@@ -381,7 +404,7 @@ export function Builder() {
 
   return (
     <>
-      <div inert={screen !== null} class={`builder ${held ? 'is-dragging' : ''}`}>
+      <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''}`}>
         <header class="top">
           <h1>Gun builder</h1>
           <p class="hint" role="status">
@@ -398,6 +421,9 @@ export function Builder() {
           <button type="button" class="primary" onClick={() => setScreen('range')}>
             Test fire
           </button>
+          <button type="button" class="upright-only" aria-label="Fight a horde" onClick={() => setScreen('horde')}>
+            Fight
+          </button>
         </header>
 
         <Palette
@@ -410,7 +436,7 @@ export function Builder() {
         <main>
           <div
             class="grid-frame"
-            style={{ '--shape': build.width / build.height }}
+           
             onPointerMove={(e) => e.pointerType === 'mouse' && setHover({ x: e.clientX, y: e.clientY })}
             onPointerLeave={() => setHover(null)}
           >
@@ -436,9 +462,24 @@ export function Builder() {
           </div>
         </main>
 
+        <div class="tabs" role="group" aria-label="Show">
+          <TabButton class="upright-only" active={tab === 'modules'} onPress={() => setTab('modules')}>
+            Modules
+          </TabButton>
+          <TabButton active={tab === 'details'} disabled={!chosen} onPress={() => setTab('details')}>
+            Details
+          </TabButton>
+          <TabButton active={tab === 'results'} onPress={() => setTab('results')}>
+            <span class="tab-name">Results </span>
+            <b>{bench ? Math.round(bench.damagePerSecond) : 0}</b>
+            <span class="tab-unit"> damage/s</span>
+            {warnings.length > 0 && <i title="Has problems">!</i>}
+          </TabButton>
+        </div>
+
         <aside>
           {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
-          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onWatch={() => setScreen('debug')} onSelect={(id) => dispatch({ type: 'select', id })} />
+          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onWatch={() => setScreen('debug')} onFight={() => setScreen('horde')} onSelect={(id) => dispatch({ type: 'select', id })} />
         </aside>
 
         {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
@@ -471,9 +512,28 @@ export function Builder() {
           />
         )}
       </div>
-      {screen === 'range' && <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
+      {screen === 'range' && (
+        <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
+      )}
+      {screen === 'horde' && <HordeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
       {screen === 'debug' && <DebugScreen build={build} suit={suit} onLeave={() => setScreen(null)} />}
     </>
+  );
+}
+
+interface TabButtonProps {
+  class?: string;
+  active: boolean;
+  disabled?: boolean;
+  onPress(): void;
+  children: ComponentChildren;
+}
+
+function TabButton({ class: extra, active, disabled, onPress, children }: TabButtonProps) {
+  return (
+    <button type="button" class={extra} aria-pressed={active} disabled={disabled} {...usePress(onPress)}>
+      {children}
+    </button>
   );
 }
 
