@@ -1,11 +1,8 @@
+import { FixedStep } from '../app/fixed-step.ts';
 import { StressView } from '../render/stress-view.ts';
 import { StressWorld } from '../sim/combat/stress-world.ts';
-import { TICKS_PER_SECOND } from '../sim/content/tuning.ts';
 import { summarise, type FrameSample, type FrameSummary } from './frame-stats.ts';
 
-const STEP = 1000 / TICKS_PER_SECOND;
-/** After a long pause, skip ahead instead of trying to catch up on every step. */
-const MAX_STEPS_PER_FRAME = 5;
 const ARENA = { width: 1600, height: 900 };
 const WARM_UP = 3000;
 const TEST_LENGTH = 15_000;
@@ -116,7 +113,7 @@ async function start(): Promise<void> {
   setTesting(false);
 
   let last = performance.now();
-  let unspent = 0;
+  const clock = new FixedStep();
   let liveUpdatedAt = 0;
 
   const frame = (now: number): void => {
@@ -125,16 +122,9 @@ async function start(): Promise<void> {
     last = now;
 
     const began = performance.now();
-    unspent += interval;
-    let steps = 0;
-    while (unspent >= STEP && steps < MAX_STEPS_PER_FRAME) {
-      world.step();
-      unspent -= STEP;
-      steps++;
-    }
-    if (steps === MAX_STEPS_PER_FRAME) unspent = 0;
+    const ahead = clock.advance(interval, () => world.step());
     const simulated = performance.now();
-    view.draw(unspent / 1000);
+    view.draw(ahead);
     const sample = { interval, simulate: simulated - began, draw: performance.now() - simulated };
 
     recent.push(sample);

@@ -1,15 +1,13 @@
-// Lets PixiJS run on pages whose security policy forbids building code from strings.
-import 'pixi.js/unsafe-eval';
-import { Application, Container, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
+import { type Application, Container, Graphics, Particle, ParticleContainer, Sprite, type Texture } from 'pixi.js';
 import type { StressWorld } from '../sim/combat/stress-world.ts';
+import { createApp } from './app.ts';
+import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
 
 const GROUND = 0x0c0a10;
 const FLOOR_LINE = 0x1d1727;
 const ENEMY = '#ff4f7b';
 const SHOT = '#ffe45c';
 const PLAYER = '#5cf2d6';
-/** Textures are drawn larger than shown, so they stay sharp on dense screens. */
-const TEXTURE_SCALE = 2;
 const OFFSCREEN = -10_000;
 
 export class StressView {
@@ -36,16 +34,7 @@ export class StressView {
   }
 
   static async create(parent: HTMLElement): Promise<StressView> {
-    const app = new Application();
-    await app.init({
-      background: GROUND,
-      preference: 'webgl',
-      resizeTo: parent,
-      resolution: Math.min(window.devicePixelRatio, 2),
-      autoDensity: true,
-      autoStart: false,
-    });
-    parent.append(app.canvas);
+    const app = await createApp(parent, GROUND);
     return new StressView(app);
   }
 
@@ -104,40 +93,4 @@ function floor(world: StressWorld): Graphics {
   for (let x = 0; x <= world.width; x += 100) g.moveTo(x, 0).lineTo(x, world.height);
   for (let y = 0; y <= world.height; y += 100) g.moveTo(0, y).lineTo(world.width, y);
   return g.stroke({ width: 3, color: FLOOR_LINE });
-}
-
-function canvas(size: number): CanvasRenderingContext2D {
-  const element = document.createElement('canvas');
-  element.width = element.height = size * TEXTURE_SCALE;
-  const context = element.getContext('2d')!;
-  context.scale(TEXTURE_SCALE, TEXTURE_SCALE);
-  context.translate(size / 2, size / 2);
-  return context;
-}
-
-function glowShape(color: string, radius: number, points: [number, number][]): Texture {
-  const c = canvas(radius * 4);
-  c.beginPath();
-  for (const [x, y] of points) c.lineTo(x * radius, y * radius);
-  c.closePath();
-  c.lineJoin = 'round';
-  c.lineWidth = 2;
-  c.strokeStyle = color;
-  c.shadowColor = color;
-  c.shadowBlur = radius * TEXTURE_SCALE * 0.7;
-  c.fillStyle = `${color}40`;
-  c.fill();
-  c.stroke();
-  return Texture.from(c.canvas);
-}
-
-function glowDot(color: string, radius: number): Texture {
-  const c = canvas(radius * 2);
-  const gradient = c.createRadialGradient(0, 0, 0, 0, 0, radius);
-  gradient.addColorStop(0, '#ffffff');
-  gradient.addColorStop(0.3, color);
-  gradient.addColorStop(1, `${color}00`);
-  c.fillStyle = gradient;
-  c.fillRect(-radius, -radius, radius * 2, radius * 2);
-  return Texture.from(c.canvas);
 }
