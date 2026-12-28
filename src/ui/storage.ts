@@ -1,4 +1,5 @@
 import { MODULES } from '../sim/content/modules.ts';
+import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
 import { GUN_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, Suit } from '../sim/pipeline/types.ts';
@@ -6,6 +7,7 @@ import { decodeBuild, encodeBuild } from './build-code.ts';
 
 const WORK_KEY = 'gun-builder.work';
 const SAVED_KEY = 'gun-builder.saved';
+const HORDE_KEY = 'gun-builder.horde';
 
 export interface SavedBuild {
   name: string;
@@ -70,4 +72,22 @@ export function loadSaved(): SavedBuild[] {
 
 export function storeSaved(saved: readonly SavedBuild[]): boolean {
   return write(SAVED_KEY, saved);
+}
+
+export function loadHorde(): HordeSetup {
+  const setup: HordeSetup = { ...HORDES[0].setup };
+  const data = read(HORDE_KEY);
+  if (!isRecord(data)) return setup;
+  const take = (key: keyof HordeSetup, min: number, max: number) => {
+    const value = data[key];
+    if (typeof value === 'number' && value >= min && value <= max) setup[key] = value;
+  };
+  for (const kind of ENEMY_KINDS) take(kind, 0, HORDE_LIMITS[kind]);
+  take('toughness', TOUGHNESS.min, TOUGHNESS.max);
+  for (const kind of ENEMY_KINDS) setup[kind] = Math.round(setup[kind]);
+  return setup;
+}
+
+export function saveHorde(setup: HordeSetup): void {
+  write(HORDE_KEY, setup);
 }

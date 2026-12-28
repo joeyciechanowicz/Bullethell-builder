@@ -11,6 +11,7 @@ import { DebugScreen } from './DebugScreen.tsx';
 import { BuildsDialog, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
+import { HordeScreen } from './HordeScreen.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector } from './Panels.tsx';
@@ -72,7 +73,7 @@ export function Builder() {
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [notice, setNotice] = useState('');
-  const [screen, setScreen] = useState<'range' | 'debug' | null>(null);
+  const [screen, setScreen] = useState<'range' | 'horde' | 'debug' | null>(null);
   const [dialog, setDialog] = useState<'upgrades' | 'builds' | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
@@ -438,7 +439,7 @@ export function Builder() {
 
         <aside>
           {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
-          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onWatch={() => setScreen('debug')} onSelect={(id) => dispatch({ type: 'select', id })} />
+          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onWatch={() => setScreen('debug')} onFight={() => setScreen('horde')} onSelect={(id) => dispatch({ type: 'select', id })} />
         </aside>
 
         {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
@@ -471,7 +472,10 @@ export function Builder() {
           />
         )}
       </div>
-      {screen === 'range' && <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
+      {screen === 'range' && (
+        <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
+      )}
+      {screen === 'horde' && <HordeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
       {screen === 'debug' && <DebugScreen build={build} suit={suit} onLeave={() => setScreen(null)} />}
     </>
   );

@@ -18,9 +18,10 @@ interface BenchPanelProps {
   onSelect(id: string): void;
   /** Opens the debugger. */
   onWatch(): void;
+  onFight(): void;
 }
 
-export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch }: BenchPanelProps) {
+export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, onFight }: BenchPanelProps) {
   if (!bench) return null;
   const module = (id: string) => (
     <button type="button" class="link" onClick={() => onSelect(id)}>
@@ -35,9 +36,14 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch }: 
         <strong data-testid="dps">{Math.round(bench.damagePerSecond)}</strong> damage per second
       </p>
       {build.placements.length > 0 && (
-        <button type="button" class="watch" onClick={onWatch}>
-          Watch it run
-        </button>
+        <div class="bench-actions">
+          <button type="button" onClick={onWatch}>
+            Watch it run
+          </button>
+          <button type="button" onClick={onFight}>
+            Fight a horde
+          </button>
+        </div>
       )}
       <dl>
         {bench.burnPerSecond > 0 && (

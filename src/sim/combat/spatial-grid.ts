@@ -17,11 +17,20 @@ export class SpatialGrid {
     this.cellOf = new Uint32Array(capacity);
   }
 
-  rebuild(x: Float32Array, y: Float32Array, count: number): void {
+  rebuild(bodies: readonly { x: number; y: number }[]): void {
+    this.fill(bodies.length, (i) => bodies[i].x, (i) => bodies[i].y);
+  }
+
+  /** For bodies kept as separate lists of coordinates. */
+  rebuildFrom(x: Float32Array, y: Float32Array, count: number): void {
+    this.fill(count, (i) => x[i], (i) => y[i]);
+  }
+
+  private fill(count: number, xOf: (i: number) => number, yOf: (i: number) => number): void {
     const { starts, items, cellOf } = this;
     starts.fill(0);
     for (let i = 0; i < count; i++) {
-      const cell = this.row(y[i]) * this.columns + this.column(x[i]);
+      const cell = this.row(yOf(i)) * this.columns + this.column(xOf(i));
       cellOf[i] = cell;
       starts[cell]++;
     }

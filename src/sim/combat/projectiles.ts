@@ -5,20 +5,25 @@ import {
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
 import type { Shot } from '../pipeline/types.ts';
+import { ARENA_SIZE } from './arena.ts';
+import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 /** Past this share of the limit, barrels fire single, stronger projectiles. */
 const CROWDED = 0.8;
+/** The most targets there can be at once. */
+const TARGET_LIMIT = 1000;
 
 export interface Target {
   x: number;
   y: number;
   radius: number;
+  /** Set once destroyed, so shots pass through to whatever is behind. */
+  gone?: boolean;
 }
 
-export interface Hit {
-  /** Index into the targets. */
-  target: number;
+export interface Hit<T extends Target = Target> {
+  target: T;
   x: number;
   y: number;
   damage: number;
@@ -39,6 +44,7 @@ export class Projectiles {
   readonly reach: Float32Array;
   /** Damage that found no room, added to the next shot that does. */
   private waiting = { damage: 0, burn: 0 };
+  private readonly grid = new SpatialGrid(ARENA_SIZE.width, ARENA_SIZE.height, 40, TARGET_LIMIT);
 
   constructor(limit: number) {
     this.limit = limit;
@@ -77,9 +83,12 @@ export class Projectiles {
     }
   }
 
-  /** Moves everything one step and reports what was hit. */
-  step(targets: readonly Target[], width: number, height: number): Hit[] {
-    const hits: Hit[] = [];
+  /** Moves everything one step, reporting each hit as it lands. */
+  step<T extends Target>(targets: readonly T[], strike: (hit: Hit<T>) => void): void {
+    if (this.count === 0) return;
+    this.grid.rebuild(targets);
+    let biggest = 0;
+    for (const t of targets) biggest = Math.max(biggest, t.radius);
     for (let i = this.count - 1; i >= 0; i--) {
       const speed = Math.hypot(this.vx[i], this.vy[i]);
       const travel = Math.min(speed * DT, this.reach[i]);
@@ -88,17 +97,19 @@ export class Projectiles {
 
       // Check the whole path, as fast shots cover more than a target's width in one step.
       let first = Infinity;
-      let struck = -1;
-      targets.forEach((t, index) => {
+      let struck: T | null = null;
+      this.grid.near(this.x[i] + dx / 2, this.y[i] + dy / 2, travel / 2 + biggest + PROJECTILE_RADIUS, (index) => {
+        const t = targets[index];
+        if (t.gone) return;
         const at = firstContact(t.x - this.x[i], t.y - this.y[i], dx, dy, t.radius + PROJECTILE_RADIUS);
         if (at < first) {
           first = at;
-          struck = index;
+          struck = t;
         }
       });
 
-      if (struck !== -1) {
-        hits.push({
+      if (struck) {
+        strike({
           target: struck,
           x: this.x[i] + dx * first,
           y: this.y[i] + dy * first,
@@ -111,10 +122,9 @@ export class Projectiles {
       this.x[i] += dx;
       this.y[i] += dy;
       this.reach[i] -= travel;
-      const outside = this.x[i] < 0 || this.y[i] < 0 || this.x[i] > width || this.y[i] > height;
+      const outside = this.x[i] < 0 || this.y[i] < 0 || this.x[i] > ARENA_SIZE.width || this.y[i] > ARENA_SIZE.height;
       if (outside || this.reach[i] <= 0) this.remove(i);
     }
-    return hits;
   }
 
   private remove(i: number): void {

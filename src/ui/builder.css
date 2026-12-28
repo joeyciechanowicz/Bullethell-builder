@@ -408,12 +408,14 @@ aside {
   border-left: 3px solid var(--bad);
 }
 
-/* Debugger */
-.watch {
-  width: 100%;
+.bench-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
   margin-bottom: 12px;
 }
 
+/* Debugger */
 .debug {
   position: fixed;
   z-index: 10;
@@ -680,6 +682,59 @@ select {
   pointer-events: none;
 }
 
+.fight-result {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  gap: 8px;
+  width: min(340px, calc(100% - 24px));
+  height: fit-content;
+  max-height: calc(100% - 24px);
+  margin: auto;
+  padding: 16px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+}
+
+.fight-result:focus {
+  outline: none;
+}
+
+.fight-result h2 {
+  font-size: 20px;
+}
+
+.fight-result h3 {
+  margin: 6px 0;
+  font-size: 14px;
+}
+
+.fight-result dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  gap: 2px 12px;
+}
+
+.fight-result dt {
+  color: var(--quiet);
+}
+
+.fight-result dd {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.fight-result .row {
+  margin-top: 8px;
+}
+
+.fight-result .row button {
+  flex: 1;
+}
+
 .stick {
   position: fixed;
   display: grid;
@@ -760,6 +815,23 @@ dialog::backdrop {
   flex: 1;
 }
 
+.slider small {
+  display: block;
+}
+
+/* Stays in reach while the settings above it scroll. */
+.dialog-action {
+  position: sticky;
+  bottom: 0;
+  margin-bottom: -16px;
+  padding: 8px 0 16px;
+  background: var(--panel);
+}
+
+.dialog-action button {
+  width: 100%;
+}
+
 .slider span {
   display: flex;
   justify-content: space-between;
@@ -830,6 +902,27 @@ dialog::backdrop {
 
   .meter {
     width: 104px;
+  }
+
+  .range .meter {
+    width: 62px;
+  }
+
+  .fight-result {
+    grid-template-columns: 1fr 1fr;
+    column-gap: 28px;
+    width: min(640px, calc(100% - 24px));
+    /* Leaves the way back to the builder uncovered. */
+    margin-bottom: 8px;
+  }
+
+  .fight-result h2,
+  .fight-result .row {
+    grid-column: 1 / -1;
+  }
+
+  .fight-result h3 {
+    margin-top: 0;
   }
 
   .palette {
@@ -913,6 +1006,10 @@ dialog::backdrop {
 
   .meter {
     flex: 1 0 calc(50% - 8px);
+  }
+
+  .range .meter {
+    flex: 1 0 28%;
   }
 
   .top button {

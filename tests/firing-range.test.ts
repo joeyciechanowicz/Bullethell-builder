@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { BENCH_SECONDS, benchTest } from '../src/sim/bench.ts';
-import { createDummies, FiringRange, PLAYER_START, RANGE_SIZE, type Commands, type Dummy } from '../src/sim/combat/firing-range.ts';
-import { Projectiles } from '../src/sim/combat/projectiles.ts';
+import { ARENA_SIZE, type Commands } from '../src/sim/combat/arena.ts';
+import { createDummies, FiringRange, PLAYER_START, type Dummy } from '../src/sim/combat/firing-range.ts';
+import { Projectiles, type Hit, type Target } from '../src/sim/combat/projectiles.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { PLAYER_RADIUS, SUITS } from '../src/sim/content/tuning.ts';
@@ -17,6 +18,11 @@ const range = (build: Build = STARTERS[0].build, dummies = createDummies(), suit
 const shot = (over: Partial<Shot> = {}): Shot => ({
   damage: 10, charge: 10, velocity: 1, burn: 0, pellets: 1, spread: 0, range: 1, ...over,
 });
+const hitsOf = (p: Projectiles, targets: Target[]): Hit[] => {
+  const hits: Hit[] = [];
+  p.step(targets, (hit) => hits.push(hit));
+  return hits;
+};
 
 describe('damage', () => {
   it.each(STARTERS)('$name deals exactly what the bench test promised', ({ build, suit }) => {
@@ -50,9 +56,10 @@ describe('projectiles', () => {
     const p = new Projectiles(10);
     // 100 times normal speed crosses about 870 units per step.
     p.fire(shot({ velocity: 100 }), 0, 100, 0, () => 0.5);
-    const hits = p.step([at(600, 100), at(300, 100), at(300, 300)], 2000, 1200);
+    const targets = [at(600, 100), at(300, 100), at(300, 300)];
+    const hits = hitsOf(p, targets);
     expect(hits).toHaveLength(1);
-    expect(hits[0].target).toBe(1);
+    expect(hits[0].target).toBe(targets[1]);
     expect(hits[0].x).toBeCloseTo(300 - 28);
   });
 
@@ -63,7 +70,7 @@ describe('projectiles', () => {
       let far = 0;
       while (p.count > 0) {
         far = p.x[0];
-        p.step([], 5000, 1200);
+        hitsOf(p, []);
       }
       return far;
     };
@@ -80,7 +87,7 @@ describe('projectiles', () => {
     let damage = 0;
     let burn = 0;
     const collect = () => {
-      for (const hit of p.step([at(0, 0, 50)], 100, 100)) {
+      for (const hit of hitsOf(p, [at(0, 0, 50)])) {
         damage += hit.damage;
         burn += hit.burn;
       }
@@ -133,9 +140,9 @@ it('dummies all start inside the range and clear of the player', () => {
     const reachX = d.radius + (d.path?.x ?? 0);
     const reachY = d.radius + (d.path?.y ?? 0);
     expect(d.x - reachX).toBeGreaterThan(0);
-    expect(d.x + reachX).toBeLessThan(RANGE_SIZE.width);
+    expect(d.x + reachX).toBeLessThan(ARENA_SIZE.width);
     expect(d.y - reachY).toBeGreaterThan(0);
-    expect(d.y + reachY).toBeLessThan(RANGE_SIZE.height);
+    expect(d.y + reachY).toBeLessThan(ARENA_SIZE.height);
     expect(Math.hypot(d.x - PLAYER_START.x, d.y - PLAYER_START.y)).toBeGreaterThan(d.radius + PLAYER_RADIUS);
   }
 });
