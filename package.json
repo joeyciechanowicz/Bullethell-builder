@@ -13,12 +13,15 @@
     "typecheck": "tsc -p tsconfig.sim.json && tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest",
-    "check": "npm run typecheck && npm test && npm run build"
+    "test:browser": "vite build && playwright test",
+    "check": "npm run typecheck && npm test && npm run test:browser"
   },
   "dependencies": {
-    "pixi.js": "^8.24.0"
+    "pixi.js": "^8.24.0",
+    "preact": "^11.3.0"
   },
   "devDependencies": {
+    "@playwright/test": "^1.63.0",
     "typescript": "^7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2"

@@ -1,0 +1,138 @@
+import type { ModuleId } from '../sim/content/modules.ts';
+import type { Cell, Dir, Port, Rotation } from '../sim/pipeline/types.ts';
+import type { PlacedShape } from '../sim/pipeline/grid.ts';
+
+/** Size of one grid cell in drawing units. */
+export const CELL = 40;
+const INSET = 3;
+
+const COLORS = {
+  feed: '#ffe45c',
+  charge: '#ff6f9c',
+  route: '#b9a5ee',
+  fire: '#5cf2d6',
+  cool: '#62b8ff',
+};
+
+interface Art {
+  color: string;
+  icon: string;
+  /** Icons that show a direction turn with the module; the rest stay upright. */
+  turns?: boolean;
+}
+
+/** Icons are strokes in a 24 x 24 box. */
+const ART: Record<ModuleId, Art> = {
+  feeder: { color: COLORS.feed, icon: 'M7 17V9l1.5-3L10 9v8zM14 17V9l1.5-3L17 9v8zM5 20h14' },
+  generator: { color: COLORS.charge, icon: 'M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3 3M15.4 15.4l3 3M18.4 5.6l-3 3M8.6 15.4l-3 3' },
+  accelerator: { color: COLORS.charge, icon: 'M6 12l6-6 6 6M6 19l6-6 6 6', turns: true },
+  compressor: { color: COLORS.charge, icon: 'M12 2v6M9 5.5l3 3 3-3M12 22v-6M9 18.5l3-3 3 3M5 12h14' },
+  splitter: { color: COLORS.route, icon: 'M12 21v-6L5 8V4M12 15l7-7V4', turns: true },
+  merger: { color: COLORS.route, icon: 'M12 3v6l-7 7v4M12 9l7 7v4', turns: true },
+  gate: { color: COLORS.route, icon: 'M12 5l7 7-7 7-7-7zM12 9v6' },
+  igniter: { color: COLORS.charge, icon: 'M12 3c1 4 5 5.5 5 11a5 5 0 0 1-10 0c0-2.5 1.5-3.5 2-5.5 1.5 1 2 2 2 3 1.5-2 1.5-5 1-8.5z' },
+  'long-barrel': { color: COLORS.fire, icon: 'M9 22V4h6v18M7 4h10M9 10h6', turns: true },
+  'scatter-muzzle': { color: COLORS.fire, icon: 'M12 19V5M8.5 18L5 7M15.5 18L19 7', turns: true },
+  radiator: { color: COLORS.cool, icon: 'M6 5v14M10 5v14M14 5v14M18 5v14M4 9h16M4 15h16' },
+  'coolant-pump': { color: COLORS.cool, icon: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9' },
+  conduit: { color: COLORS.route, icon: 'M12 19V6M8 10l4-4 4 4', turns: true },
+  'conduit-right': { color: COLORS.route, icon: 'M9 19v-7h9M14 8l4 4-4 4', turns: true },
+  'conduit-left': { color: COLORS.route, icon: 'M15 19v-7H6M10 8l-4 4 4 4', turns: true },
+};
+
+export function moduleColor(module: string): string {
+  return ART[module as ModuleId].color;
+}
+
+interface ModuleShapeProps {
+  module: string;
+  shape: PlacedShape;
+  rotation: Rotation;
+  /** Which ports are connected. Leave out where connections mean nothing, as in the module list. */
+  connected?: { inputs: boolean[]; outputs: boolean[] };
+  tone?: 'normal' | 'good' | 'bad';
+}
+
+export function ModuleShape({ module, shape, rotation, connected, tone = 'normal' }: ModuleShapeProps) {
+  const art = ART[module as ModuleId];
+  const color = tone === 'bad' ? '#ff5a4f' : art.color;
+  const center = iconCenter(shape.cells);
+  const outline = outlinePath(shape.cells);
+  return (
+    <g class={`module module-${tone}`} style={{ color }}>
+      <path class="module-body" d={outline} />
+      <path
+        class="module-icon"
+        d={art.icon}
+        transform={`translate(${center.x} ${center.y}) rotate(${art.turns ? rotation * 90 : 0}) translate(-12 -12)`}
+      />
+      {shape.inputs.map((port, i) => (
+        <PortMark key={`in${i}`} port={port} flow={((port.dir + 2) % 4) as Dir} loose={connected?.inputs[i] === false} />
+      ))}
+      {shape.outputs.map((port, i) => (
+        <PortMark key={`out${i}`} port={port} flow={port.dir} loose={connected?.outputs[i] === false} out />
+      ))}
+    </g>
+  );
+}
+
+function PortMark({ port, flow, loose, out }: { port: Port; flow: Dir; loose: boolean; out?: boolean }) {
+  const x = (port.x + 0.5) * CELL;
+  const y = (port.y + 0.5) * CELL;
+  // Both marks sit just inside their own module, pointing the way packets travel.
+  const tip = out ? -CELL / 2 + 1 : CELL / 2 - 8;
+  return (
+    <path
+      class={`port ${loose ? (out ? 'port-loose-out' : 'port-loose') : ''}`}
+      d={`M-5 ${tip + 7}L0 ${tip}L5 ${tip + 7}z`}
+      transform={`translate(${x} ${y}) rotate(${flow * 90})`}
+    />
+  );
+}
+
+/** Rectangles get their icon in the middle; other shapes in the cell closest to it. */
+function iconCenter(cells: readonly Cell[]): Cell {
+  const xs = cells.map((c) => c.x);
+  const ys = cells.map((c) => c.y);
+  const left = Math.min(...xs);
+  const top = Math.min(...ys);
+  const width = Math.max(...xs) - left + 1;
+  const height = Math.max(...ys) - top + 1;
+  if (width * height === cells.length) return { x: (left + width / 2) * CELL, y: (top + height / 2) * CELL };
+  const mean = { x: sum(xs) / cells.length, y: sum(ys) / cells.length };
+  const distance = (c: Cell) => Math.hypot(c.x - mean.x, c.y - mean.y);
+  const nearest = cells.reduce((best, c) => (distance(c) < distance(best) ? c : best));
+  return { x: (nearest.x + 0.5) * CELL, y: (nearest.y + 0.5) * CELL };
+}
+
+function sum(values: number[]): number {
+  return values.reduce((a, b) => a + b, 0);
+}
+
+/** One line around all the cells, pulled in slightly so neighbouring modules stay distinct. */
+function outlinePath(cells: readonly Cell[]): string {
+  const filled = new Set(cells.map((c) => `${c.x},${c.y}`));
+  const has = (x: number, y: number) => filled.has(`${x},${y}`);
+  // Edges run clockwise, keyed by where they start.
+  const edges = new Map<string, { x: number; y: number; dx: number; dy: number }>();
+  const add = (x: number, y: number, dx: number, dy: number) => edges.set(`${x},${y}`, { x, y, dx, dy });
+  for (const { x, y } of cells) {
+    if (!has(x, y - 1)) add(x, y, 1, 0);
+    if (!has(x + 1, y)) add(x + 1, y, 0, 1);
+    if (!has(x, y + 1)) add(x + 1, y + 1, -1, 0);
+    if (!has(x - 1, y)) add(x, y + 1, 0, -1);
+  }
+  const points: string[] = [];
+  const [first] = edges.values();
+  let edge = first;
+  do {
+    const next = edges.get(`${edge.x + edge.dx},${edge.y + edge.dy}`)!;
+    if (next.dx !== edge.dx || next.dy !== edge.dy) {
+      const x = next.x * CELL + (-edge.dy - next.dy) * INSET;
+      const y = next.y * CELL + (edge.dx + next.dx) * INSET;
+      points.push(`${x} ${y}`);
+    }
+    edge = next;
+  } while (edge !== first);
+  return `M${points.join('L')}z`;
+}

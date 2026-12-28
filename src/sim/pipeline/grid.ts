@@ -87,6 +87,9 @@ export function checkPlacement(
     }
   }
 
+  // Moving a module adds no load, so it stays possible even when the suit is overloaded.
+  if (build.placements.some((p) => p.id === placement.id && p.module === placement.module)) return { ok: true };
+
   const load = buildLoad({ ...build, placements: others }, catalog);
   const weight = load.weight + otherLoad.weight + def.weight;
   if (weight > suit.weightCap) {

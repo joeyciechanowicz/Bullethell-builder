@@ -74,8 +74,8 @@ describe('placement', () => {
     expect(problem(place('feeder', 2, 0), SUITS.early, { weight: 30, idlePower: 0 })).toBe('too-heavy');
   });
 
-  it('lets a module move over its own old position', () => {
+  it('lets a module move over its own old position, even when overloaded', () => {
     const moved = { ...build.placements[0], x: 1 };
-    expect(checkPlacement(build, moved, MODULES, { ...TEST_SUIT, weightCap: 12 }).ok).toBe(true);
+    expect(checkPlacement(build, moved, MODULES, { ...TEST_SUIT, weightCap: 5 }).ok).toBe(true);
   });
 });

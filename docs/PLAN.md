@@ -149,9 +149,9 @@ freely switchable. Examples:
 
 - **Builder**: drag, drop, rotate, undo and redo. Ports show whether they connect, and
   a blocked placement says why. Builds save locally and export as a shareable code.
-- **Bench test**: simulates 10 seconds of fire and reports damage per second, peak
-  heat, power use and the slowest module. It runs the real simulation, so its numbers
-  match combat.
+- **Bench test**: simulates 30 seconds of fire after every change and reports damage per
+  second, peak heat, power use and the busiest module. It runs the real simulation, so
+  its numbers match combat. Shorter tests missed guns that overheat later on.
 - **Pipeline debugger**: pause, step and slow motion, a heat overlay, and any packet's
   history through each module.
 - **Firing range**: static, moving and grouped dummies.
@@ -166,14 +166,14 @@ freely switchable. Examples:
 | Move | WASD | Left thumbstick |
 | Aim and fire | Mouse, hold to fire | Right thumbstick, fires while held |
 | Place a module | Drag | Drag, with the module shown above the finger |
-| Rotate | R | On-screen button |
+| Rotate | R | On-screen button, or tap it with a second finger while dragging |
 | Inspect | Hover | Tap |
 | Move around the grid | Scroll and drag | Pinch and two-finger drag |
 
 - Nothing may depend on hover or a keyboard shortcut alone.
 - Touch targets are at least 44 pixels, so the grid zooms on small screens.
-- Phones and tablets play in landscape. The module list collapses to leave room for
-  the grid.
+- Phones and tablets play in landscape, with a narrower module list so every grid cell
+  stays finger-sized. The builder also works upright.
 
 ## 5. Technical design
 
@@ -184,8 +184,8 @@ src/
     combat/     Player, enemies, projectiles, collisions
     content/    Modules, upgrades, quirks and enemies, defined as data
   render/     PixiJS combat view
-  ui/         Builder, debugger and menus (Preact, with an SVG grid)
-  app/        Game loop, input, saves
+  ui/         Builder, debugger, menus and saves (Preact, with an SVG grid)
+  app/        Game loop, input
 ```
 
 - **Simulation is separate from graphics.** It can run in tests, in the bench test and
