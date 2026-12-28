@@ -149,3 +149,41 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }
     expect(await gridHeight()).toBeCloseTo(before, 0);
   });
 }
+
+test('a module is selected once placed, so Rotate turns it straight away', async ({ page }) => {
+  await openEmpty(page);
+  const radiators = module(page, 'Radiator');
+  const rotate = page.getByRole('button', { name: 'Rotate' });
+  const lying = async (i: number) => {
+    const { width, height } = (await radiators.nth(i).boundingBox())!;
+    return width > height;
+  };
+
+  // Tapped into place. The next copy matches the one just turned.
+  await palette(page, 'Radiator').tap();
+  const first = await cellAt(page, 1.5, 1);
+  await page.touchscreen.tap(first.x, first.y);
+  await expect(radiators).toHaveAttribute('aria-pressed', 'true');
+  await rotate.tap();
+  await expect.poll(() => lying(0)).toBe(true);
+  const second = await cellAt(page, 2, 4.5);
+  await page.touchscreen.tap(second.x, second.y);
+  await expect(radiators).toHaveCount(2);
+  expect(await lying(1)).toBe(true);
+
+  // Dragged into place.
+  await dragIn(page, await Fingers.on(page), 'Accelerator', 4.5, 3);
+  const accelerator = module(page, 'Accelerator');
+  await expect(accelerator).toHaveAttribute('aria-pressed', 'true');
+  await rotate.tap();
+  const shape = async () => {
+    const { width, height } = (await accelerator.boundingBox())!;
+    return width > height ? 'lying' : 'upright';
+  };
+  await expect.poll(shape).toBe('lying');
+
+  // A double tap turns it once more.
+  await accelerator.tap();
+  await accelerator.tap();
+  await expect.poll(shape).toBe('upright');
+});

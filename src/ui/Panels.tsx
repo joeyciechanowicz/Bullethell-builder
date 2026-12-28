@@ -119,6 +119,7 @@ export function Inspector({ placement, onConfigure }: InspectorProps) {
     <section class="inspector" aria-label="Selected module">
       <h2>{def.name}</h2>
       <p>{def.description}</p>
+      <p class="quiet">Press it twice to turn it</p>
       {def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
       <p class="quiet">
         Weight {def.weight} · Power {def.idlePower} · Sheds {def.venting} heat per second

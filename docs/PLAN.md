@@ -172,7 +172,7 @@ freely switchable. Examples:
 | Move | WASD | Left thumbstick |
 | Aim and fire | Mouse, hold to fire | Right thumbstick, fires while pushed |
 | Place a module | Drag | Drag, with the module shown above the finger |
-| Rotate | R | On-screen button, or tap it with a second finger while dragging |
+| Rotate | R or double-click | Double tap, on-screen button, or tap the button with a second finger while dragging |
 | Inspect | Hover | Tap |
 | Move around the grid | Scroll and drag | Pinch and two-finger drag |
 

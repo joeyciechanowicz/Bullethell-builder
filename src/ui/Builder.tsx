@@ -25,6 +25,8 @@ const TOUCH_LIFT = 56;
 const MAX_ZOOM = 4;
 const NO_ZOOM: Zoom = { scale: 1, x: 0, y: 0 };
 const NOTICE_TIME = 3500;
+/** Two presses on a module within this many milliseconds turn it. */
+const DOUBLE_PRESS = 400;
 
 interface Point {
   x: number;
@@ -150,6 +152,7 @@ export function Builder() {
     dragRef.current = next;
     showDrag(next);
   };
+  const lastPress = useRef<{ id: string; at: number } | null>(null);
   const finishDrag = useRef<(d: Drag) => void>(() => {});
   finishDrag.current = (d) => {
     if (!d.moved) {
@@ -158,7 +161,13 @@ export function Builder() {
         dispatch({ type: 'select', id: null });
         setArmed((a) => (a?.module === module ? null : { module, rotation: 0 }));
       } else {
-        dispatch({ type: 'select', id: d.placement.id });
+        const { id } = d.placement;
+        const now = performance.now();
+        const again = lastPress.current?.id === id && now - lastPress.current.at < DOUBLE_PRESS;
+        // Forgotten once used, so a third press starts a new pair.
+        lastPress.current = again ? null : { id, at: now };
+        dispatch({ type: 'select', id });
+        if (again) turn(d.placement);
       }
       return;
     }
@@ -230,16 +239,23 @@ export function Builder() {
     setNotice(result.ok ? `There is no room for ${MODULES[module].name}` : result.message);
   };
 
+  const turn = (placement: Placement): Placement | null => {
+    const next = rotateInPlace({ build, catalog: MODULES, suit }, placement);
+    if (next) dispatch({ type: 'put', placement: next });
+    else setNotice(`There is no room to turn ${MODULES[placement.module as ModuleId].name}`);
+    return next;
+  };
+
   const rotate = () => {
     if (drag) {
       const rotation = turned(drag.placement.rotation);
       setDrag({ ...drag, placement: { ...drag.placement, rotation }, grab: middleOf(drag.placement.module, rotation) });
+    } else if (chosen) {
+      const next = turn(chosen);
+      // Just placed from the list, so any more copies should match it.
+      if (armed && next) setArmed({ ...armed, rotation: next.rotation });
     } else if (armed) {
       setArmed({ ...armed, rotation: turned(armed.rotation) });
-    } else if (chosen) {
-      const placement = rotateInPlace({ build, catalog: MODULES, suit }, chosen);
-      if (placement) dispatch({ type: 'put', placement });
-      else setNotice(`There is no room to turn ${MODULES[chosen.module as ModuleId].name}`);
     }
   };
 

@@ -195,3 +195,25 @@ test('a bigger grid gives more room, and is remembered', async ({ page }) => {
   await page.keyboard.press('Control+z');
   await expect(grid.locator('.grid-floor')).toHaveAttribute('width', '400');
 });
+
+test('a double click turns a module once', async ({ page }) => {
+  await page.goto('/');
+  const accelerator = module(page, 'Accelerator');
+  const lying = async () => {
+    const { width, height } = (await accelerator.boundingBox())!;
+    return width > height;
+  };
+  expect(await lying()).toBe(false);
+  await accelerator.dblclick();
+  await expect.poll(lying).toBe(true);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect.poll(lying).toBe(false);
+  await expect(page.getByRole('button', { name: 'Undo' })).toBeDisabled();
+
+  // Two separate clicks only select.
+  await accelerator.click();
+  await page.waitForTimeout(500);
+  await accelerator.click();
+  await page.waitForTimeout(100);
+  expect(await lying()).toBe(false);
+});
