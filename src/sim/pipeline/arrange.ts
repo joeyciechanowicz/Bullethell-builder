@@ -1,5 +1,5 @@
-import { checkPlacement, type Load } from './grid.ts';
-import type { Build, ModuleCatalog, Placement, Rotation, Suit } from './types.ts';
+import { checkPlacement, moduleDef, placeShape, type Load } from './grid.ts';
+import type { Build, GridSize, ModuleCatalog, Placement, Rotation, Suit } from './types.ts';
 
 interface Context {
   build: Build;
@@ -34,4 +34,33 @@ export function firstFreeSpot(c: Context, placement: Omit<Placement, 'x' | 'y'>)
     }
   }
   return null;
+}
+
+/** How many columns and rows a gun covers, ignoring empty space around it. */
+export function coveredSize(build: Build, catalog: ModuleCatalog): GridSize {
+  const { left, right, top, bottom } = extent(build, catalog);
+  return { width: right - left, height: bottom - top };
+}
+
+/**
+ * The same gun in a grid of another size, or null if it can't fit. Modules stay where they
+ * are, unless the whole gun has to slide over to stay inside.
+ */
+export function resizeGrid(build: Build, size: GridSize, catalog: ModuleCatalog): Build | null {
+  const { width, height } = size;
+  const covered = coveredSize(build, catalog);
+  if (covered.width > width || covered.height > height) return null;
+  const { right, bottom } = extent(build, catalog);
+  const dx = Math.min(0, width - right);
+  const dy = Math.min(0, height - bottom);
+  const placements = build.placements.map((p) => (dx || dy ? { ...p, x: p.x + dx, y: p.y + dy } : p));
+  return { width, height, placements };
+}
+
+function extent(build: Build, catalog: ModuleCatalog) {
+  const cells = build.placements.flatMap((p) => placeShape(moduleDef(catalog, p.module), p).cells);
+  if (cells.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
+  const xs = cells.map((c) => c.x);
+  const ys = cells.map((c) => c.y);
+  return { left: Math.min(...xs), right: Math.max(...xs) + 1, top: Math.min(...ys), bottom: Math.max(...ys) + 1 };
 }

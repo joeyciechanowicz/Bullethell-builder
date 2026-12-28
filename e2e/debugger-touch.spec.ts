@@ -17,5 +17,5 @@ test('works by touch, with everything big enough to press', async ({ page }) => 
   }
   // The grid must not be squeezed out by the panel.
   const grid = (await debug.locator('.grid-floor').boundingBox())!;
-  expect(grid.width / 8).toBeGreaterThan(34);
+  expect(grid.width / 6).toBeGreaterThan(34);
 });

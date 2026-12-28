@@ -48,7 +48,7 @@ test('says why a module cannot be placed, and leaves the gun alone', async ({ pa
 
 test('enforces the suit weight limit', async ({ page }) => {
   await page.goto('/');
-  await drag(page, 'Explosion generator', 6, 2);
+  await drag(page, 'Explosion generator', 5, 2);
   await drag(page, 'Bullet feeder', 0.5, 1);
   await expect(page.getByRole('status')).toHaveText('Needs 45 weight; your suit carries 40');
   await expect(module(page, 'Bullet feeder')).toHaveCount(1);
@@ -99,7 +99,7 @@ test('works with the keyboard alone', async ({ page }) => {
 test('gate settings change how a loop behaves', async ({ page }) => {
   await page.goto('/');
   await load(page, 'Cooled loop');
-  await expect(page.getByRole('status')).toContainText('and the suit it needs');
+  await expect(page.getByRole('status')).toContainText('and the suit and grid it needs');
   await expect.poll(() => dps(page)).toBeGreaterThan(150);
   await module(page, 'Gate').click();
   await expect(page.getByText('Released packets go right; the rest go down.')).toBeVisible();
@@ -141,7 +141,7 @@ test('keeps work after a reload, and saves, shares and loads guns', async ({ pag
 test('lowering the suit below the gun is flagged, not blocked', async ({ page }) => {
   await page.goto('/');
   await load(page, 'Cooled loop');
-  await page.getByRole('button', { name: 'Suit' }).click();
+  await page.getByRole('button', { name: 'Upgrades' }).click();
   await page.getByRole('button', { name: 'Early game' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
   await expect(page.getByRole('list', { name: 'Problems' })).toContainText('Too heavy for this suit');
@@ -160,4 +160,38 @@ test('zooms with the wheel and fits again', async ({ page }) => {
   await expect.poll(width).toBeGreaterThan(before * 1.5);
   await page.getByRole('button', { name: 'Fit' }).click();
   await expect.poll(width).toBeCloseTo(before, 0);
+});
+
+test('a bigger grid gives more room, and is remembered', async ({ page }) => {
+  await page.goto('/');
+  const grid = page.getByRole('group', { name: 'Gun grid' });
+  const open = () => page.getByRole('button', { name: 'Upgrades' }).click();
+  const close = async () => {
+    await page.getByRole('button', { name: 'Close' }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+  };
+  await open();
+  await expect(page.getByRole('button', { name: '6 × 6' })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Late game' }).click();
+  await expect(page.getByRole('button', { name: '10 × 8' })).toHaveAttribute('aria-pressed', 'true');
+  await close();
+
+  await drag(page, 'Radiator', 9.5, 7);
+  await expect(module(page, 'Radiator')).toHaveAccessibleName(/column 10, row 7/);
+  await page.reload();
+  await expect(module(page, 'Radiator')).toHaveAccessibleName(/column 10, row 7/);
+
+  // The gun now covers too much to go back, until that radiator is gone.
+  await open();
+  await expect(page.getByRole('button', { name: '6 × 6' })).toBeDisabled();
+  await expect(page.getByText("so it won't fit a smaller grid")).toBeVisible();
+  await close();
+  await module(page, 'Radiator').click();
+  await page.keyboard.press('Delete');
+  await open();
+  await page.getByRole('button', { name: '6 × 6' }).click();
+  await close();
+  await expect(grid.locator('.grid-floor')).toHaveAttribute('width', '240');
+  await page.keyboard.press('Control+z');
+  await expect(grid.locator('.grid-floor')).toHaveAttribute('width', '400');
 });

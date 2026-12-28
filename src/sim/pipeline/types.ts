@@ -93,9 +93,12 @@ export interface Placement extends Cell {
   config?: ModuleConfig;
 }
 
-export interface Build {
+export interface GridSize {
   width: number;
   height: number;
+}
+
+export interface Build extends GridSize {
   placements: Placement[];
 }
 

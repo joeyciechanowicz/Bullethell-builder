@@ -23,7 +23,13 @@ interface DebugScreenProps {
 export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
   const run = useMemo(() => new DebugRun(build, MODULES, suit), []);
   const [, redraw] = useReducer((n: number) => n + 1, 0);
-  const [playing, setPlaying] = useState(true);
+  const [playing, showPlaying] = useState(true);
+  /** Takes effect at once. Waiting for the next render could let one more step through. */
+  const running = useRef(true);
+  const setPlaying = (next: boolean) => {
+    running.current = next;
+    showPlaying(next);
+  };
   const [speed, setSpeed] = useState(0.25);
   const [selected, setSelected] = useState<string | null>(null);
   const [followed, setFollowed] = useState(1);
@@ -33,6 +39,7 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
     const clock = new FixedStep();
     let last = performance.now();
     let request = requestAnimationFrame(function frame(now) {
+      if (!running.current) return;
       request = requestAnimationFrame(frame);
       const before = run.tick;
       clock.advance((now - last) * speed, () => run.step());
@@ -57,6 +64,9 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
     wanted.current = tick;
   };
 
+  /** Counts from the moment already asked for, so quick presses all add up. */
+  const stepBy = (ticks: number) => goTo((wanted.current ?? run.tick) + ticks);
+
   const togglePlay = () => {
     if (!playing && run.finished) run.seek(0);
     setPlaying(!playing);
@@ -80,8 +90,8 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
     if (e.key === 'Escape') onLeave();
     else if (target.closest?.('input, select')) return;
     else if (e.key === ' ' && !target.closest?.('button')) togglePlay();
-    else if (e.key === 'ArrowRight') goTo(run.tick + 1);
-    else if (e.key === 'ArrowLeft') goTo(run.tick - 1);
+    else if (e.key === 'ArrowRight') stepBy(1);
+    else if (e.key === 'ArrowLeft') stepBy(-1);
     else return;
     e.preventDefault();
   };
@@ -128,7 +138,7 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
       </header>
 
       <main>
-        <div class="grid-frame">
+        <div class="grid-frame" style={{ '--shape': build.width / build.height }}>
           <DebugGrid
             run={run}
             build={build}
@@ -139,9 +149,9 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
           />
         </div>
         <div class="tools" role="toolbar" aria-label="Playback">
-          <Tool label="Step back" icon="M18 6l-8 6 8 6zM6 6v12" disabled={run.tick === 0} onPress={() => goTo(run.tick - 1)} />
+          <Tool label="Step back" icon="M18 6l-8 6 8 6zM6 6v12" disabled={run.tick === 0} onPress={() => stepBy(-1)} />
           <Tool label={playing ? 'Pause' : 'Play'} icon={playing ? 'M8 5v14M16 5v14' : 'M7 5l12 7-12 7z'} onPress={togglePlay} />
-          <Tool label="Step" icon="M6 6l8 6-8 6zM18 6v12" disabled={run.finished} onPress={() => goTo(run.tick + 1)} />
+          <Tool label="Step" icon="M6 6l8 6-8 6zM18 6v12" disabled={run.finished} onPress={() => stepBy(1)} />
         </div>
       </main>
 

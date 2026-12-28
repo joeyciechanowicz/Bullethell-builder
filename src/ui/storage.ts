@@ -1,4 +1,6 @@
-import { SUITS } from '../sim/content/tuning.ts';
+import { MODULES } from '../sim/content/modules.ts';
+import { GUN_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 
@@ -36,7 +38,11 @@ export function loadWork(): { build: Build; suit: Suit } | null {
   const data = read(WORK_KEY);
   if (!isRecord(data) || typeof data.code !== 'string') return null;
   const build = decodeBuild(data.code);
-  return build && { build, suit: readSuit(data.suit) };
+  if (!build) return null;
+  // Work saved before grids could be upgraded was always in the second size.
+  const level = typeof data.grid === 'number' ? data.grid : 1;
+  const size = GUN_GRIDS[level] ?? build;
+  return { build: resizeGrid(build, size, MODULES) ?? build, suit: readSuit(data.suit) };
 }
 
 function readSuit(data: unknown): Suit {
@@ -50,7 +56,8 @@ function readSuit(data: unknown): Suit {
 }
 
 export function saveWork(build: Build, suit: Suit): void {
-  write(WORK_KEY, { code: encodeBuild(build), suit });
+  const grid = GUN_GRIDS.findIndex((g) => g.width === build.width && g.height === build.height);
+  write(WORK_KEY, { code: encodeBuild(build), suit, grid });
 }
 
 export function loadSaved(): SavedBuild[] {

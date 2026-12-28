@@ -22,8 +22,10 @@ export async function dps(page: Page): Promise<number> {
 
 /** Screen position of a point on the grid, measured in cells. */
 export async function cellAt(page: Page, x: number, y: number): Promise<{ x: number; y: number }> {
-  const box = (await page.locator('.grid-floor').boundingBox())!;
-  return { x: box.x + (x / 8) * box.width, y: box.y + (y / 6) * box.height };
+  const floor = page.locator('.grid-floor');
+  const box = (await floor.boundingBox())!;
+  const size = box.width / (Number(await floor.getAttribute('width')) / 40);
+  return { x: box.x + x * size, y: box.y + y * size };
 }
 
 /** Opens the firing range and waits for it to be running. */

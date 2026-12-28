@@ -104,7 +104,7 @@ test('undo straight after a drag is not lost, and counts once', async ({ page })
   await openEmpty(page);
   const fingers = await Fingers.on(page);
   await dragIn(page, fingers, 'Explosion generator', 3, 4);
-  await dragIn(page, fingers, 'Accelerator', 6, 2);
+  await dragIn(page, fingers, 'Accelerator', 5, 2);
   await page.getByRole('button', { name: 'Undo' }).tap();
   await expect(module(page, 'Accelerator')).toHaveCount(0);
   await expect(module(page, 'Explosion generator')).toHaveCount(1);
@@ -117,5 +117,35 @@ test('everything you press is at least 44 pixels tall', async ({ page }) => {
   );
   expect(small).toEqual([]);
   const floor = (await page.locator('.grid-floor').boundingBox())!;
-  expect(floor.width / 8).toBeGreaterThanOrEqual(40);
+  expect(floor.width / 6).toBeGreaterThanOrEqual(40);
 });
+
+for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }, sideways: { width: 667, height: 330 } })) {
+  test(`the header stays readable on a small phone held ${name}`, async ({ page }) => {
+    await page.setViewportSize(size);
+    await page.goto('/');
+    const gridHeight = async () => (await page.locator('.grid-floor').boundingBox())!.height;
+    const before = await gridHeight();
+    for (const label of [/^Weight/, /^Power/]) {
+      expect((await page.getByRole('group', { name: label }).boundingBox())!.width).toBeGreaterThan(90);
+    }
+    // Held sideways, the tools are icons with no visible label.
+    const labelled = name === 'upright' ? '.top button, .tools button' : '.top button';
+    const cutOff = await page.locator(labelled).evaluateAll((buttons) =>
+      buttons
+        .filter((b) => {
+          const text = document.createRange();
+          text.selectNodeContents(b);
+          const [inner, outer] = [text.getBoundingClientRect(), b.getBoundingClientRect()];
+          return inner.left < outer.left || inner.right > outer.right - 2 || outer.right > innerWidth;
+        })
+        .map((b) => b.textContent),
+    );
+    expect(cutOff).toEqual([]);
+    // Loading into the same grid size, so only the message could change the layout.
+    await page.getByRole('button', { name: 'Builds' }).tap();
+    await page.getByRole('button', { name: 'Load Twin charge' }).tap();
+    await expect(page.getByRole('status')).toContainText('Loaded Twin charge');
+    expect(await gridHeight()).toBeCloseTo(before, 0);
+  });
+}

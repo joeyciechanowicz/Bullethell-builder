@@ -2,19 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { BENCH_SECONDS, benchTest } from '../src/sim/bench.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
-import { GUN_GRID, SUITS } from '../src/sim/content/tuning.ts';
-import { firstFreeSpot, rotateInPlace } from '../src/sim/pipeline/arrange.ts';
+import { GUN_GRIDS, STAGE_GRIDS, SUITS } from '../src/sim/content/tuning.ts';
+import { firstFreeSpot, resizeGrid, rotateInPlace } from '../src/sim/pipeline/arrange.ts';
 import { buildLoad, layoutWarnings } from '../src/sim/pipeline/grid.ts';
 import { decodeBuild, encodeBuild } from '../src/ui/build-code.ts';
 import { createEditor, edit, freshId, type EditorAction } from '../src/ui/editor.ts';
 import { layout, run, TEST_SUIT } from './helpers.ts';
 
-const empty = { ...GUN_GRID, placements: [] };
+const empty = { ...GUN_GRIDS[1], placements: [] };
 const feeder = { id: 'm1', module: 'feeder', x: 0, y: 0, rotation: 0 } as const;
 
 describe('starter guns', () => {
   it.each(STARTERS)('$name is complete, fits its suit and fires', ({ build, suit }) => {
     expect(layoutWarnings(build, MODULES)).toEqual([]);
+    expect(build).toMatchObject(STAGE_GRIDS[suit]);
     const load = buildLoad(build, MODULES);
     expect(load.weight).toBeLessThanOrEqual(SUITS[suit].weightCap);
     expect(load.idlePower).toBeLessThanOrEqual(SUITS[suit].idlePowerCap);
@@ -62,6 +63,33 @@ describe('arranging', () => {
   });
 });
 
+describe('changing the grid size', () => {
+  const loop = STARTERS.find((s) => s.name === 'Cooled loop')!.build;
+  const largest = GUN_GRIDS.at(-1)!;
+
+  it('grows without moving anything or changing the gun', () => {
+    const bigger = resizeGrid(loop, largest, MODULES)!;
+    expect(bigger).toMatchObject(largest);
+    expect(bigger.placements).toEqual(loop.placements);
+    expect(benchTest(bigger, MODULES, SUITS.mid)).toEqual(benchTest(loop, MODULES, SUITS.mid));
+  });
+
+  it('slides the gun over when a smaller grid would cut it off', () => {
+    const far = layout([['generator', 8, 6], ['feeder', 7, 5]], 10, 8);
+    const small = resizeGrid(far, GUN_GRIDS[0], MODULES)!;
+    expect(small.placements.map((p) => [p.x, p.y])).toEqual([[4, 4], [3, 3]]);
+    expect(resizeGrid(loop, GUN_GRIDS[0], MODULES)).toBeNull();
+    expect(resizeGrid(empty, GUN_GRIDS[0], MODULES)).toEqual({ ...GUN_GRIDS[0], placements: [] });
+  });
+
+  it('only ever gets bigger as you upgrade', () => {
+    for (let i = 1; i < GUN_GRIDS.length; i++) {
+      expect(GUN_GRIDS[i].width).toBeGreaterThanOrEqual(GUN_GRIDS[i - 1].width);
+      expect(GUN_GRIDS[i].height).toBeGreaterThanOrEqual(GUN_GRIDS[i - 1].height);
+    }
+  });
+});
+
 describe('editor', () => {
   const play = (...actions: EditorAction[]) => actions.reduce(edit, createEditor(empty));
 
@@ -105,6 +133,11 @@ describe('build codes', () => {
     expect(benchTest(back, MODULES, SUITS.mid)).toEqual(benchTest(build, MODULES, SUITS.mid));
   });
 
+  it('come back in the smallest grid that holds them', () => {
+    expect(decodeBuild(encodeBuild(STARTERS[0].build))).toMatchObject(GUN_GRIDS[0]);
+    expect(decodeBuild(encodeBuild(layout([['generator', 8, 6], ['feeder', 0, 0]], 10, 8)))).toMatchObject(GUN_GRIDS[3]);
+  });
+
   const code = (data: unknown) => `GUN1-${btoa(JSON.stringify(data))}`;
   it.each([
     ['plain text', 'hello'],
@@ -114,7 +147,7 @@ describe('build codes', () => {
     ['a built-in object name', code([['constructor', 0, 0, 0]])],
     ['a fractional position', code([['feeder', 0.5, 0, 0]])],
     ['a bad rotation', code([['feeder', 0, 0, 4]])],
-    ['a module off the grid', code([['feeder', 0, 5, 0]])],
+    ['a module off the grid', code([['feeder', 0, 7, 0]])],
     ['overlapping modules', code([['feeder', 0, 0, 0], ['feeder', 0, 1, 0]])],
   ])('rejects %s', (_, text) => {
     expect(decodeBuild(text)).toBeNull();

@@ -814,6 +814,20 @@ dialog::backdrop {
     font-size: 16px;
   }
 
+  /* Messages take the title's place, as a taller header would shrink the grid. */
+  .top:has(.hint:not(:empty)) h1 {
+    display: none;
+  }
+
+  .hint {
+    display: -webkit-box;
+    overflow: hidden;
+    font-size: 13px;
+    line-height: 1.15;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+  }
+
   .meter {
     width: 104px;
   }
@@ -898,7 +912,12 @@ dialog::backdrop {
   }
 
   .meter {
-    flex: 1;
+    flex: 1 0 calc(50% - 8px);
+  }
+
+  .top button {
+    flex: 1 0 28%;
+    padding: 0 8px;
   }
 
   main {
@@ -908,14 +927,16 @@ dialog::backdrop {
   .grid-frame {
     flex: none;
     width: 100%;
-    aspect-ratio: 8 / 6;
+    max-height: 42dvh;
+    aspect-ratio: var(--shape);
   }
 
   .tools button {
     flex: 1;
     justify-content: center;
+    gap: 4px;
     padding: 0 4px;
-    font-size: 14px;
+    font-size: 13px;
   }
 
   .palette {

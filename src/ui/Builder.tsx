@@ -4,11 +4,11 @@ import { benchTest, type BenchResult } from '../sim/bench.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { STARTERS } from '../sim/content/starters.ts';
 import { SUITS } from '../sim/content/tuning.ts';
-import { firstFreeSpot, rotateInPlace } from '../sim/pipeline/arrange.ts';
+import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { buildLoad, checkPlacement, layoutWarnings, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
-import { BuildsDialog, SuitDialog } from './Dialogs.tsx';
+import { BuildsDialog, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
@@ -71,7 +71,7 @@ export function Builder() {
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [notice, setNotice] = useState('');
   const [screen, setScreen] = useState<'range' | 'debug' | null>(null);
-  const [dialog, setDialog] = useState<'suit' | 'builds' | null>(null);
+  const [dialog, setDialog] = useState<'upgrades' | 'builds' | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
 
@@ -93,6 +93,9 @@ export function Builder() {
     const timer = setTimeout(() => setBench(benchTest(build, MODULES, suit)), 30);
     return () => clearTimeout(timer);
   }, [build, suit]);
+
+  // A zoomed view of the old grid could leave the new one out of sight.
+  useLayoutEffect(() => setZoom(NO_ZOOM), [build.width, build.height]);
 
   useEffect(() => {
     if (!notice) return;
@@ -320,7 +323,9 @@ export function Builder() {
 
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
-    if (dialog || screen || (e.target as Element).closest?.('input')) return;
+    // The page knows a dialog has closed slightly before this component does.
+    const dialogOpen = document.querySelector('dialog[open]') !== null;
+    if (dialogOpen || screen || (e.target as Element).closest?.('input')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
       if (key === 'z') dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
@@ -368,8 +373,8 @@ export function Builder() {
           </p>
           <Meter label="Weight" value={load.weight} cap={suit.weightCap} />
           <Meter label="Power" value={load.idlePower} cap={suit.idlePowerCap} />
-          <button type="button" onClick={() => setDialog('suit')}>
-            Suit
+          <button type="button" onClick={() => setDialog('upgrades')}>
+            Upgrades
           </button>
           <button type="button" onClick={() => setDialog('builds')}>
             Builds
@@ -389,6 +394,7 @@ export function Builder() {
         <main>
           <div
             class="grid-frame"
+            style={{ '--shape': build.width / build.height }}
             onPointerMove={(e) => e.pointerType === 'mouse' && setHover({ x: e.clientX, y: e.clientY })}
             onPointerLeave={() => setHover(null)}
           >
@@ -421,19 +427,30 @@ export function Builder() {
 
         {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
 
-        {dialog === 'suit' && <SuitDialog suit={suit} onChange={setSuit} onClose={() => setDialog(null)} />}
+        {dialog === 'upgrades' && (
+          <UpgradesDialog
+            suit={suit}
+            build={build}
+            onChange={setSuit}
+            onResize={(next) => dispatch({ type: 'load', build: next })}
+            onClose={() => setDialog(null)}
+          />
+        )}
         {dialog === 'builds' && (
           <BuildsDialog
             build={build}
             onClose={() => setDialog(null)}
             onLoad={(next: Build, name, suitId) => {
               const needs = buildLoad(next, MODULES);
-              const tooSmall = needs.weight > suit.weightCap || needs.idlePower > suit.idlePowerCap;
-              if (suitId && tooSmall) setSuit({ ...SUITS[suitId] });
-              dispatch({ type: 'load', build: next });
+              const weak = needs.weight > suit.weightCap || needs.idlePower > suit.idlePowerCap;
+              if (suitId && weak) setSuit({ ...SUITS[suitId] });
+              // Keep the grid you have if the gun fits, or take the one it came with.
+              const fitted = resizeGrid(next, build, MODULES);
+              dispatch({ type: 'load', build: fitted ?? next });
               setArmed(null);
               setDialog(null);
-              setNotice(`Loaded ${name}${suitId && tooSmall ? ' and the suit it needs' : ''}. Undo brings your gun back.`);
+              const extras = [suitId && weak && 'suit', !fitted && 'grid'].filter(Boolean).join(' and ');
+              setNotice(`Loaded ${name}${extras && ` and the ${extras} it needs`}`);
             }}
           />
         )}
