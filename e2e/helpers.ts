@@ -40,3 +40,14 @@ export async function playerAt(page: Page): Promise<{ x: number; y: number }> {
 export async function rangeDps(page: Page): Promise<number> {
   return Number(await page.getByTestId('range-dps').textContent());
 }
+
+/** Opens the debugger and pauses it. */
+export async function openDebugger(page: Page): Promise<Locator> {
+  await page.getByRole('button', { name: 'Watch it run' }).click();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  return page.getByRole('region', { name: 'Debugger' });
+}
+
+export async function debugTime(page: Page): Promise<number> {
+  return parseFloat((await page.getByTestId('time').textContent())!);
+}

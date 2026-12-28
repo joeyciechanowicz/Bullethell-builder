@@ -5,7 +5,7 @@ import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types
 
 const SIDES = ['up', 'right', 'down', 'left'];
 
-function nameOf(build: Build, id: string): string {
+export function nameOf(build: Build, id: string): string {
   const placement = build.placements.find((p) => p.id === id);
   return placement ? MODULES[placement.module as ModuleId].name : '';
 }
@@ -16,9 +16,11 @@ interface BenchPanelProps {
   suit: Suit;
   warnings: LayoutWarning[];
   onSelect(id: string): void;
+  /** Opens the debugger. */
+  onWatch(): void;
 }
 
-export function BenchPanel({ bench, build, suit, warnings, onSelect }: BenchPanelProps) {
+export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch }: BenchPanelProps) {
   if (!bench) return null;
   const module = (id: string) => (
     <button type="button" class="link" onClick={() => onSelect(id)}>
@@ -32,6 +34,11 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect }: BenchPane
       <p class="bench-main">
         <strong data-testid="dps">{Math.round(bench.damagePerSecond)}</strong> damage per second
       </p>
+      {build.placements.length > 0 && (
+        <button type="button" class="watch" onClick={onWatch}>
+          Watch it run
+        </button>
+      )}
       <dl>
         {bench.burnPerSecond > 0 && (
           <>

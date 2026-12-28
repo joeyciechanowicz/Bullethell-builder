@@ -29,6 +29,26 @@ export type PipelineEvent =
 export interface PipelineOptions {
   /** Set false to hold every module at working temperature. */
   thermal?: boolean;
+  /** Told about every packet's movements. */
+  observer?: PipelineObserver;
+}
+
+export interface PipelineObserver {
+  /** A feeder made a new packet. */
+  fed(placementId: string, packet: Packet): void;
+  entered(placementId: string, packet: Packet, work: Work, efficiency: number): void;
+  finished(placementId: string, work: Work): void;
+  left(placementId: string, packet: Packet): void;
+  burst(placementId: string, packets: Packet[]): void;
+}
+
+export interface CarriedPacket {
+  packet: Packet;
+  /** The port it came in by, or null for a feeder's own packets. */
+  input: number | null;
+  /** The port it will leave by, or null if it is being held or fired. */
+  output: number | null;
+  stage: 'working' | 'waiting' | 'held';
 }
 
 export interface PipelineTotals {
@@ -51,7 +71,7 @@ export interface ModuleStatus {
   state: 'idle' | 'working' | 'blocked';
   /** 0 to 1 through the current packet. */
   progress: number;
-  packets: Packet[];
+  packets: CarriedPacket[];
 }
 
 interface Runtime {
@@ -61,6 +81,8 @@ interface Runtime {
   newHeat: number;
   overheated: boolean;
   work: Work | null;
+  /** The packet being worked on, as it arrived. */
+  arrived: Packet | null;
   progress: number;
   outbox: (Packet | null)[];
   held: Packet[];
@@ -92,17 +114,21 @@ export class Pipeline {
     bursts: 0,
   };
   battery: number;
+  /** Steps completed so far. */
+  tick = 0;
   /** 1 normally; lower while the battery cannot keep up. */
   poweredSpeed = 1;
 
   private nodes: Runtime[];
   private readonly thermal: boolean;
   private readonly suit: Suit;
+  private observer?: PipelineObserver;
   private events: PipelineEvent[] = [];
 
   constructor(build: Build, catalog: ModuleCatalog, suit: Suit, options: PipelineOptions = {}) {
     this.thermal = options.thermal ?? true;
     this.suit = suit;
+    this.observer = options.observer;
     this.battery = suit.batteryCapacity;
     this.nodes = compileGrid(build, catalog).map((grid) => ({
       grid,
@@ -110,6 +136,7 @@ export class Pipeline {
       newHeat: 0,
       overheated: false,
       work: null,
+      arrived: null,
       progress: 0,
       outbox: new Array<Packet | null>(grid.def.outputs.length).fill(null),
       held: [],
@@ -122,7 +149,7 @@ export class Pipeline {
   /** An independent copy in the same state, for looking ahead. */
   clone(): Pipeline {
     const copy: Pipeline = Object.create(Pipeline.prototype);
-    Object.assign(copy, this, { totals: { ...this.totals }, events: [] });
+    Object.assign(copy, this, { totals: { ...this.totals }, events: [], observer: undefined });
     copy.nodes = this.nodes.map((n) => ({
       ...n,
       work: n.work && { ...n.work, outputs: n.work.outputs?.map(copyPacket) },
@@ -153,21 +180,20 @@ export class Pipeline {
       this.applyNewHeat();
       this.updateOverheating();
     }
+    this.tick++;
     return this.events;
   }
 
   status(): ModuleStatus[] {
     return this.nodes.map((n) => {
-      const waiting = n.outbox.filter((p) => p !== null);
-      const inWork = n.work?.outputs?.filter((p) => p !== null) ?? [];
       return {
         placementId: n.grid.placement.id,
         module: n.grid.def.id,
         temperature: temperature(n),
         overheated: n.overheated,
-        state: n.work ? 'working' : waiting.length > 0 ? 'blocked' : 'idle',
+        state: n.work ? 'working' : isEmpty(n) ? 'idle' : 'blocked',
         progress: n.work ? n.progress / n.work.ticks : 0,
-        packets: [...n.held, ...inWork, ...waiting],
+        packets: carried(n),
       };
     });
   }
@@ -224,6 +250,7 @@ export class Pipeline {
           const { charge, intervalTicks } = def.feeder;
           n.outbox[0] = { charge, momentum: charge, burn: 0 };
           n.feederCooldown = intervalTicks;
+          this.observer?.fed(n.grid.placement.id, n.outbox[0]);
           this.totals.slugCharge += charge;
         }
       }
@@ -256,9 +283,11 @@ export class Pipeline {
 
   private finishWork(n: Runtime, work: Work, draws: HeatDraw[]): void {
     n.work = null;
+    n.arrived = null;
     n.progress = 0;
     n.blockedTicks = 0;
     n.outbox = n.grid.def.outputs.map((_, i) => work.outputs?.[i] ?? null);
+    this.observer?.finished(n.grid.placement.id, work);
     if (work.drawHeat) {
       const packet = n.outbox.find((p) => p !== null) ?? null;
       const sources = n.grid.neighbours.map((nb) => this.nodes[nb.index]);
@@ -369,6 +398,7 @@ export class Pipeline {
       const from = this.nodes[m.from];
       const packet = from.outbox[m.output]!;
       from.outbox[m.output] = null;
+      this.observer?.left(from.grid.placement.id, packet);
       return packet;
     });
     moves.forEach((m, i) => this.accept(this.nodes[m.to], packets[i], m.input));
@@ -393,11 +423,14 @@ export class Pipeline {
   private accept(n: Runtime, packet: Packet, input: number): void {
     n.lastInput = input;
     n.progress = 0;
+    n.arrived = packet;
+    const output = this.thermal ? efficiency(temperature(n)) : 1;
     n.work = n.grid.def.process!(packet, {
-      efficiency: this.thermal ? efficiency(temperature(n)) : 1,
+      efficiency: output,
       config: n.grid.placement.config ?? {},
       held: n.held,
     });
+    this.observer?.entered(n.grid.placement.id, packet, n.work, output);
   }
 
   private burstJams(): void {
@@ -407,6 +440,7 @@ export class Pipeline {
       if (++n.blockedTicks < JAM_TICKS) continue;
       let heat = 0;
       for (const p of n.outbox) if (p) heat += p.momentum * BURST_HEAT_PER_DAMAGE + p.burn;
+      this.observer?.burst(n.grid.placement.id, n.outbox.filter((p) => p !== null));
       n.outbox.fill(null);
       n.blockedTicks = 0;
       this.addHeat(n, heat);
@@ -421,6 +455,17 @@ interface HeatDraw {
   sources: Runtime[];
   /** Receives the heat as burn; null when it is simply removed. */
   packet: Packet | null;
+}
+
+function carried(n: Runtime): CarriedPacket[] {
+  const input = n.lastInput === -1 ? null : n.lastInput;
+  const list: CarriedPacket[] = [];
+  for (const packet of n.held) if (packet !== n.arrived) list.push({ packet, input, output: null, stage: 'held' });
+  const leaving = n.work ? (n.work.outputs ?? []) : n.outbox;
+  const stage = n.work ? 'working' : 'waiting';
+  leaving.forEach((packet, output) => packet && list.push({ packet, input, output, stage }));
+  if (n.work && n.arrived && !leaving.some((p) => p)) list.push({ packet: n.arrived, input, output: null, stage });
+  return list;
 }
 
 function copyPacket(p: Packet | null): Packet | null {

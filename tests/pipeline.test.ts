@@ -174,12 +174,12 @@ describe('jams', () => {
     const ring = sim.status().filter((s) => !['feeder', 'scatter-muzzle', 'conduit-left'].includes(s.module));
     expect(ring.every((s) => s.packets.length === 1)).toBe(true);
     // Every packet still gains charge with each lap.
-    const before = Math.max(...ring.map((s) => s.packets[0].charge));
+    const before = Math.max(...ring.map((s) => s.packets[0].packet.charge));
     for (let i = 0; i < 2 * JAM_TICKS + 20 * SECOND; i++) {
       const bursts = sim.step(true).filter((e) => e.type === 'burst').map((e) => e.placementId);
       expect(bursts.filter((id) => !id.startsWith('conduit-left'))).toEqual([]);
     }
-    expect(Math.max(...sim.status().flatMap((s) => s.packets.map((p) => p.charge)))).toBeGreaterThan(before);
+    expect(Math.max(...sim.status().flatMap((s) => s.packets.map((p) => p.packet.charge)))).toBeGreaterThan(before);
   });
 });
 

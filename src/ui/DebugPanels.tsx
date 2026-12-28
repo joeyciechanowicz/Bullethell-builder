@@ -1,0 +1,227 @@
+import type { ComponentChildren } from 'preact';
+import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { COOL_BELOW, COOL_EFFICIENCY, HOT_ABOVE, HOT_EFFICIENCY, RESTART_BELOW } from '../sim/content/tuning.ts';
+import type { Cause, DebugRun, Problem } from '../sim/pipeline/debug-run.ts';
+import type { ModuleStatus } from '../sim/pipeline/pipeline.ts';
+import type { Trace, TraceStep } from '../sim/pipeline/trace.ts';
+import type { Build, Packet } from '../sim/pipeline/types.ts';
+import { heatBand } from './DebugGrid.tsx';
+import { nameOf } from './Panels.tsx';
+
+/** Shorter waits are just packets taking turns. */
+const NOTABLE_WAIT = 6;
+const percent = (share: number) => `${Math.round(share * 100)}%`;
+const BONUS = `${percent(COOL_EFFICIENCY - 1)} more damage`;
+const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
+
+/** Only some modules add damage, so only they gain or lose any with heat. */
+function addsDamage(module: string): boolean {
+  const packet = { charge: 1, momentum: 1, burn: 0 };
+  const work = MODULES[module as ModuleId].process?.(packet, { efficiency: 1, config: {}, held: [] });
+  return (work?.nominalDamage ?? 0) > 0;
+}
+
+export function HeatKey() {
+  return (
+    <p class="quiet key">
+      <span style={{ '--swatch': '#2f6fb0' }}>
+        Under {percent(COOL_BELOW)} heat: adds {BONUS}
+      </span>
+      <span style={{ '--swatch': '#b06a1c' }}>Normal</span>
+      <span style={{ '--swatch': '#d2362c' }}>
+        Over {percent(HOT_ABOVE)}: adds {PENALTY}
+      </span>
+    </p>
+  );
+}
+
+export function seconds(tick: number): string {
+  return (tick / 60).toFixed(2);
+}
+
+function causeText(build: Build, cause: Cause): string {
+  if (cause.type === 'full-loop') return 'the loop is full';
+  const name = nameOf(build, cause.placementId);
+  if (cause.type === 'unconnected') return `${name} has an exit that leads nowhere`;
+  return cause.type === 'overheated' ? `${name} is overheated` : `${name} is busy`;
+}
+
+function problemText(build: Build, problem: Problem): string {
+  if (problem.type === 'battery') return 'The battery ran out';
+  const name = nameOf(build, problem.placementId);
+  return problem.type === 'overheated' ? `${name} overheated` : `Jam: ${causeText(build, problem.cause)}`;
+}
+
+interface ProblemListProps {
+  build: Build;
+  problems: Problem[];
+  onOpen(problem: Problem): void;
+}
+
+export function ProblemList({ build, problems, onOpen }: ProblemListProps) {
+  if (problems.length === 0) return <p class="quiet">Nothing goes wrong in these 30 seconds.</p>;
+  return (
+    <section aria-label="What goes wrong">
+      <h2>What goes wrong</h2>
+      <ul>
+        {problems.map((p) => (
+          <li key={`${p.type}${p.firstTick}`}>
+            <button type="button" class="problem" onClick={() => onOpen(p)}>
+              {problemText(build, p)}
+              <small>
+                {p.count > 1 ? `${p.count} times, first at` : 'At'} {seconds(p.firstTick)} s
+              </small>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+interface ModulePanelProps {
+  run: DebugRun;
+  build: Build;
+  status: ModuleStatus;
+  followed: number | undefined;
+  onFollow(id: number): void;
+}
+
+export function ModulePanel({ run, build, status, followed, onFollow }: ModulePanelProps) {
+  const stuck = run.whyStuck(status.placementId);
+  let doing = { idle: 'Waiting for work', working: 'Working', blocked: '' }[status.state];
+  if (stuck) doing = `Can't pass its packet on: ${causeText(build, stuck)}`;
+  if (status.overheated) doing = `Shut down until it cools to ${percent(RESTART_BELOW)}`;
+  const band = heatBand(status.temperature);
+  const effect = status.overheated || band === 'warm' || !addsDamage(status.module) ? '' : `, adds ${band === 'cool' ? BONUS : PENALTY}`;
+  return (
+    <section aria-label="Selected module">
+      <h2>{nameOf(build, status.placementId)}</h2>
+      <p class={stuck || status.overheated ? 'bad' : ''}>{doing}</p>
+      <p>
+        Heat {percent(status.temperature)}
+        {effect}
+      </p>
+      {status.packets.map(({ packet }) => {
+        const id = run.tracer.traceOf(packet)!.id;
+        if (id === followed) return null;
+        return (
+          <button key={id} type="button" onClick={() => onFollow(id)}>
+            Follow packet {id} ({describe(packet)})
+          </button>
+        );
+      })}
+    </section>
+  );
+}
+
+function describe({ momentum, burn }: Packet): string {
+  return `${tidy(momentum)} damage${burn > 0 ? `, ${tidy(burn)} burn` : ''}`;
+}
+
+/** One decimal at most, and none when it adds nothing. */
+function tidy(value: number): string {
+  return String(Math.round(value * 10) / 10);
+}
+
+interface PacketPanelProps {
+  run: DebugRun;
+  build: Build;
+  trace: Trace | undefined;
+  onNextStop(): void;
+  onFollowNext(): void;
+}
+
+export function PacketPanel({ run, build, trace, onNextStop, onFollowNext }: PacketPanelProps) {
+  if (!trace) {
+    return (
+      <section aria-label="Followed packet">
+        <h2>Packet</h2>
+        <p class="quiet">Not made yet at this point.</p>
+      </section>
+    );
+  }
+  const { end } = trace;
+  return (
+    <section aria-label="Followed packet">
+      <h2>Packet {trace.id}</h2>
+      {end ? (
+        <button type="button" onClick={onFollowNext} disabled={run.finished}>
+          Follow a new packet
+        </button>
+      ) : (
+        <button type="button" onClick={onNextStop} disabled={run.finished}>
+          Run to its next module
+        </button>
+      )}
+      <ol class="history" aria-label="History, newest first">
+        {end?.type === 'fired' && (
+          <li>
+            <strong>Fired</strong>
+            <strong>{describe({ charge: 0, momentum: end.shot.damage, burn: end.shot.burn })}</strong>
+          </li>
+        )}
+        {end?.type === 'burst' && (
+          <li class="bad">
+            <strong>Jammed and burst into heat</strong>
+          </li>
+        )}
+        {historyRows(build, trace.steps)}
+      </ol>
+    </section>
+  );
+}
+
+/** Newest first. Modules that just passed the packet along share a line. */
+function historyRows(build: Build, steps: TraceStep[]): ComponentChildren[] {
+  const rows: ComponentChildren[] = [];
+  let passed: TraceStep[] = [];
+  const closePassed = () => {
+    if (passed.length === 0) return;
+    const text = passed.length === 1 ? nameOf(build, passed[0].placementId) : `Passed through ${passed.length} modules`;
+    rows.push(
+      <li key={`pass${passed[0].arrivedAt}`} class="unchanged">
+        {text}
+      </li>,
+    );
+    passed = [];
+  };
+  steps.forEach((step, i) => {
+    const notes = notesFor(step);
+    // Barrels say nothing new, as the shot itself has its own line.
+    if (notes.length === 0) return void passed.push(step);
+    closePassed();
+    const { before, after } = step;
+    rows.push(
+      <li key={i}>
+        <span>{nameOf(build, step.placementId)}</span>
+        <span>
+          {before && after && before.momentum !== after.momentum ? `${tidy(before.momentum)} → ` : ''}
+          {tidy((after ?? before)!.momentum)}
+        </span>
+        <small>{notes.join(', ')}</small>
+      </li>,
+    );
+  });
+  closePassed();
+  return rows.reverse();
+}
+
+function notesFor(step: TraceStep): string[] {
+  const { before, after } = step;
+  const notes: string[] = [];
+  if (!before) notes.push('new slug');
+  if (step.split) notes.push('split in two');
+  if (step.joined > 0) notes.push(`joined ${step.joined} others`);
+  if (before && after && !step.split && step.joined === 0) {
+    if (after.charge !== before.charge) notes.push(`+${tidy(after.charge - before.charge)} charge`);
+    const speed = (p: Packet) => Math.round((p.momentum / p.charge) * 100) / 100;
+    if (speed(after) !== speed(before)) notes.push(`speed ${speed(before)} → ${speed(after)}`);
+    if (after.burn !== before.burn) notes.push(`+${tidy(after.burn - before.burn)} burn`);
+  }
+  if (step.efficiency !== null && step.efficiency > 1) notes.push(`cool: ${BONUS}`);
+  if (step.efficiency !== null && step.efficiency < 1) notes.push(`too hot: ${PENALTY}`);
+  const waited = step.leftAt !== null && step.finishedAt !== null ? step.leftAt - step.finishedAt : 0;
+  if (waited >= NOTABLE_WAIT) notes.push(`waited ${(waited / 60).toFixed(1)} s to leave`);
+  return notes;
+}

@@ -152,8 +152,9 @@ freely switchable. Examples:
 - **Bench test**: simulates 30 seconds of fire after every change and reports damage per
   second, peak heat, power use and the busiest module. It runs the real simulation, so
   its numbers match combat. Shorter tests missed guns that overheat later on.
-- **Pipeline debugger**: pause, step and slow motion, a heat overlay, and any packet's
-  history through each module.
+- **Pipeline debugger**: replays the bench test's 30 seconds, with pause, slow motion, steps
+  in both directions, a heat overlay, and any packet's history through each module. It
+  lists everything that goes wrong, names the module at fault and jumps to the moment.
 - **Firing range**: static, moving and grouped dummies, one tap away from the builder. It
   shows live damage beside the bench test's figure, plus battery and heat. While a gun
   charges up or recovers from overheating, a ring around the player fills until it fires.

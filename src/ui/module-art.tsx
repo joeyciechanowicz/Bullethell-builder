@@ -51,15 +51,17 @@ interface ModuleShapeProps {
   /** Which ports are connected. Leave out where connections mean nothing, as in the module list. */
   connected?: { inputs: boolean[]; outputs: boolean[] };
   tone?: 'normal' | 'good' | 'bad';
+  /** Leaves out the module's own colour, where colour means something else. */
+  plain?: boolean;
 }
 
-export function ModuleShape({ module, shape, rotation, connected, tone = 'normal' }: ModuleShapeProps) {
+export function ModuleShape({ module, shape, rotation, connected, tone = 'normal', plain = false }: ModuleShapeProps) {
   const art = ART[module as ModuleId];
   const color = tone === 'bad' ? '#ff5a4f' : art.color;
   const center = iconCenter(shape.cells);
   const outline = outlinePath(shape.cells);
   return (
-    <g class={`module module-${tone}`} style={{ color }}>
+    <g class={`module module-${tone}`} style={plain ? undefined : { color }}>
       <path class="module-body" d={outline} />
       <path
         class="module-icon"
@@ -110,7 +112,7 @@ function sum(values: number[]): number {
 }
 
 /** One line around all the cells, pulled in slightly so neighbouring modules stay distinct. */
-function outlinePath(cells: readonly Cell[]): string {
+export function outlinePath(cells: readonly Cell[]): string {
   const filled = new Set(cells.map((c) => `${c.x},${c.y}`));
   const has = (x: number, y: number) => filled.has(`${x},${y}`);
   // Edges run clockwise, keyed by where they start.
