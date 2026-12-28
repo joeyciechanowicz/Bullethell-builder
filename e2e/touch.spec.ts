@@ -113,42 +113,93 @@ test('undo straight after a drag is not lost, and counts once', async ({ page })
 test('everything you press is at least 44 pixels tall', async ({ page }) => {
   await page.goto('/');
   const small = await page.locator('button:not(.link)').evaluateAll((buttons) =>
-    buttons.filter((b) => b.getBoundingClientRect().height < 44).map((b) => b.textContent),
+    buttons.filter((b) => b.checkVisibility() && b.getBoundingClientRect().height < 44).map((b) => b.textContent),
   );
   expect(small).toEqual([]);
   const floor = (await page.locator('.grid-floor').boundingBox())!;
   expect(floor.width / 6).toBeGreaterThanOrEqual(40);
 });
 
-for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }, sideways: { width: 667, height: 330 } })) {
-  test(`the header stays readable on a small phone held ${name}`, async ({ page }) => {
+/** Which of these are cut off by the screen, or by the panel they scroll in. */
+const cutOff = (page: Page, selector: string) =>
+  page.locator(selector).evaluateAll((elements) =>
+    elements
+      .filter((e) => {
+        if (!e.checkVisibility()) return false;
+        const text = document.createRange();
+        text.selectNodeContents(e);
+        const inner = text.getBoundingClientRect();
+        const panel = e.closest('aside, .palette')?.getBoundingClientRect();
+        const outer = e.matches('button') ? e.getBoundingClientRect() : (panel ?? inner);
+        return (
+          inner.left < outer.left ||
+          inner.right > outer.right ||
+          inner.right > innerWidth ||
+          inner.bottom > Math.min(innerHeight, panel?.bottom ?? Infinity)
+        );
+      })
+      .map((e) => e.textContent),
+  );
+
+for (const [name, size] of Object.entries({
+  upright: { width: 375, height: 708 },
+  'upright with browser bars': { width: 375, height: 640 },
+  'upright and narrow': { width: 360, height: 640 },
+  sideways: { width: 667, height: 330 },
+})) {
+  test(`everything fits on a small phone held ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
     await page.goto('/');
+    const upright = size.height > size.width;
     const gridHeight = async () => (await page.locator('.grid-floor').boundingBox())!.height;
     const before = await gridHeight();
     for (const label of [/^Weight/, /^Power/]) {
       expect((await page.getByRole('group', { name: label }).boundingBox())!.width).toBeGreaterThan(90);
     }
     // Held sideways, the tools are icons with no visible label.
-    const labelled = name === 'upright' ? '.top button, .tools button' : '.top button';
-    const cutOff = await page.locator(labelled).evaluateAll((buttons) =>
-      buttons
-        .filter((b) => {
-          const text = document.createRange();
-          text.selectNodeContents(b);
-          const [inner, outer] = [text.getBoundingClientRect(), b.getBoundingClientRect()];
-          return inner.left < outer.left || inner.right > outer.right - 2 || outer.right > innerWidth;
-        })
-        .map((b) => b.textContent),
-    );
-    expect(cutOff).toEqual([]);
+    expect(await cutOff(page, upright ? '.top button, .tools button, .tabs button' : '.top button, .tabs button')).toEqual([]);
+    if (upright) expect(await cutOff(page, '.palette-item')).toEqual([]);
+
+    await page.locator('.tabs button').last().tap();
+    await expect(page.getByTestId('dps')).toHaveText('74');
+    expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button')).toEqual([]);
+
+    await module(page, 'Explosion generator').tap();
+    await page.getByRole('button', { name: 'Details' }).tap();
+    const details = page.getByRole('region', { name: 'Selected module' });
+    await expect(details).toContainText('Adds 20 charge');
+    expect(await cutOff(page, '.inspector p')).toEqual([]);
+
     // Loading into the same grid size, so only the message could change the layout.
     await page.getByRole('button', { name: 'Builds' }).tap();
     await page.getByRole('button', { name: 'Load Twin charge' }).tap();
     await expect(page.getByRole('status')).toContainText('Loaded Twin charge');
     expect(await gridHeight()).toBeCloseTo(before, 0);
+
+    await page.getByRole('button', { name: 'Fight a horde' }).tap();
+    await expect(page.getByRole('dialog', { name: 'Fight a horde' })).toBeVisible();
   });
 }
+
+test('modules can be picked up, and removed, from an upright phone', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 708 });
+  await openEmpty(page);
+  await dragIn(page, await Fingers.on(page), 'Gate', 2.5, 2.5);
+  const gate = module(page, 'Gate');
+  await expect(gate).toHaveCount(1);
+
+  // The list comes back as the place to drop it, whichever tab is open.
+  await page.locator('.tabs button').last().tap();
+  const fingers = await Fingers.on(page);
+  const at = await cellAt(page, 2.5, 2.5);
+  await fingers.down({ id: 1, ...at });
+  await fingers.move({ id: 1, x: at.x, y: at.y + 60 });
+  await expect(page.getByText('Drop here to remove')).toBeVisible();
+  await fingers.move({ id: 1, x: 180, y: 640 });
+  await fingers.up();
+  await expect(gate).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Bench test' })).toBeVisible();
+});
 
 test('a module is selected once placed, so Rotate turns it straight away', async ({ page }) => {
   await openEmpty(page);

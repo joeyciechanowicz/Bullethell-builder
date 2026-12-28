@@ -33,15 +33,16 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
     <section class="bench" aria-label="Bench test">
       <h2>Bench test</h2>
       <p class="bench-main">
-        <strong data-testid="dps">{Math.round(bench.damagePerSecond)}</strong> damage per second
+        <strong data-testid="dps">{Math.round(bench.damagePerSecond)}</strong> <span class="roomy-only">damage per second</span>
+        <span class="phone-only">damage/s</span>
       </p>
       {build.placements.length > 0 && (
         <div class="bench-actions">
-          <button type="button" onClick={onWatch}>
-            Watch it run
+          <button type="button" aria-label="Watch it run" onClick={onWatch}>
+            Watch<span class="roomy-only"> it run</span>
           </button>
-          <button type="button" onClick={onFight}>
-            Fight a horde
+          <button type="button" aria-label="Fight a horde" onClick={onFight}>
+            Fight<span class="roomy-only"> a horde</span>
           </button>
         </div>
       )}
@@ -49,32 +50,34 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
         {bench.burnPerSecond > 0 && (
           <>
             <dt>Burn</dt>
-            <dd>+{bench.burnPerSecond.toFixed(0)} per second</dd>
+            <dd>+{bench.burnPerSecond.toFixed(0)}/s</dd>
           </>
         )}
         <dt>Each shot</dt>
-        <dd>
-          {bench.damagePerShot.toFixed(0)} × {bench.shotsPerSecond.toFixed(1)} per second
+        <dd class="figure">
+          {bench.damagePerShot.toFixed(0)} × {bench.shotsPerSecond.toFixed(1)}/s
         </dd>
         <dt>Power used</dt>
         <dd class={bench.batteryEmptyAt === null ? '' : 'bad'}>
-          {bench.energyPerSecond.toFixed(0)} of {suit.recharge} per second
+          <span class="figure">
+            {bench.energyPerSecond.toFixed(0)} of {suit.recharge}/s
+          </span>
           {bench.batteryEmptyAt !== null && `, battery empty after ${bench.batteryEmptyAt.toFixed(0)}s`}
         </dd>
         {hot && (
           <>
-            <dt>Hottest</dt>
-            <dd class={hot.temperature > 0.75 ? 'bad' : ''}>
-              {module(hot.placementId)} {Math.round(hot.temperature * 100)}%
-            </dd>
+            <dt>
+              Hottest <b class={hot.temperature > 0.75 ? 'bad' : ''}>{Math.round(hot.temperature * 100)}%</b>
+            </dt>
+            <dd>{module(hot.placementId)}</dd>
           </>
         )}
         {bench.busiest && (
           <>
-            <dt>Busiest</dt>
-            <dd>
-              {module(bench.busiest.placementId)} {Math.round(bench.busiest.share * 100)}%
-            </dd>
+            <dt>
+              Busiest <b>{Math.round(bench.busiest.share * 100)}%</b>
+            </dt>
+            <dd>{module(bench.busiest.placementId)}</dd>
           </>
         )}
         {bench.overheats > 0 && (
@@ -90,7 +93,7 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
           </>
         )}
       </dl>
-      <p class="quiet">Trigger held for {BENCH_SECONDS} seconds</p>
+      <p class="quiet bench-note">Trigger held for {BENCH_SECONDS} seconds</p>
       {warnings.length > 0 && (
         <ul class="warnings" aria-label="Problems">
           {warnings.map(({ placementId, message }) => (

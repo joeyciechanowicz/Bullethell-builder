@@ -189,6 +189,8 @@ freely switchable. Examples:
 - Touch targets are at least 44 pixels, so the grid zooms on small screens.
 - Phones and tablets play in landscape, with a narrower module list so every grid cell
   stays finger-sized. The builder also works upright.
+- On phones, tabs switch between the module list, the selected module and the results, so
+  each gets enough room. Nothing important may sit off screen.
 
 ## 5. Technical design
 

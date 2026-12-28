@@ -64,7 +64,7 @@ function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(s
   const total = ENEMY_KINDS.reduce((sum, kind) => sum + draft[kind], 0);
   return (
     <Dialog title="Fight a horde" onClose={onClose}>
-      <div class="row" role="group" aria-label="Ready-made hordes">
+      <div class="row presets" role="group" aria-label="Ready-made hordes">
         {HORDES.map((h) => (
           <button
             key={h.name}
@@ -166,8 +166,8 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
     <>
       <div class="range-arena" ref={arena} data-testid="arena" />
       <div class="range-top">
-        <button type="button" onClick={onLeave}>
-          Back to builder
+        <button type="button" aria-label="Back to builder" onClick={onLeave}>
+          Back<span class="roomy-only"> to builder</span>
         </button>
         {!over && (
           <button type="button" aria-label="Change horde" onClick={onChange}>

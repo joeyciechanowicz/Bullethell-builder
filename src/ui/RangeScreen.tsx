@@ -52,17 +52,18 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
     <section class="range" aria-label="Firing range">
       <div class="range-arena" ref={arena} data-testid="arena" />
       <div class="range-top">
-        <button type="button" onClick={onLeave}>
-          Back to builder
+        <button type="button" aria-label="Back to builder" onClick={onLeave}>
+          Back<span class="roomy-only"> to builder</span>
         </button>
         <button type="button" onClick={() => setRound(round + 1)}>
           Reset
         </button>
-        <button type="button" onClick={onFight}>
-          Fight a horde
+        <button type="button" aria-label="Fight a horde" onClick={onFight}>
+          Fight<span class="roomy-only"> a horde</span>
         </button>
         <div class="range-damage">
-          <strong data-testid="range-dps">{Math.round(hud.damagePerSecond)}</strong> damage per second
+          <strong data-testid="range-dps">{Math.round(hud.damagePerSecond)}</strong> <span class="roomy-only">damage per second</span>
+          <span class="phone-only">damage/s</span>
           <small>Bench test: {Math.round(expected)}</small>
         </div>
         <GunGauges reading={hud.gun} />
