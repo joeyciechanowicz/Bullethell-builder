@@ -1,0 +1,237 @@
+# Game plan
+
+A top-down looter shooter for the browser. Half the game is engineering a gun and
+shield from looted modules on a grid. The other half is taking them on expeditions
+to find better parts.
+
+The first version is a **gun builder sandbox**. It tests the riskiest question
+first: is building weapons this way fun and deep enough to carry half the game?
+
+## 1. Decisions made
+
+| Topic | Decision |
+|---|---|
+| Gun model | Projectile pipeline: shots travel module to module and each one changes them |
+| Grid | Shaped, rotatable modules with fixed input and output ports |
+| Exploits | Loops allowed, limited by heat, power and time |
+| Shield | The same pipeline in reverse: incoming hits are processed |
+| Combat | Horde shooter |
+| Death | Lose that run's haul, keep your equipped gear |
+| Loot | Fixed stats per module type, plus rare quirks that change behaviour |
+| Upgrades | Branching choices with trade-offs |
+| Look | Neon vector, drawn in code |
+| Tech | TypeScript and PixiJS |
+
+Everything below is a proposal built on those decisions. All numbers are starting
+points for tuning.
+
+## 2. How the gun works
+
+### Shots are packets
+
+Holding the trigger makes feeders emit **packets**. A packet moves through connected
+ports until a barrel fires it into the world. It carries:
+
+- **Charge**: how much energy it holds. A raw slug has 4.
+- **Velocity**: a multiplier that starts at 1. It also sets speed and range.
+- **Payloads**: effects such as burn or pierce.
+
+**Damage = charge x velocity.**
+
+### Three rules that create depth
+
+1. **Generators add, accelerators multiply.** A generator adds 20 charge at
+   velocity 1, which dilutes any speed the packet already had. An accelerator adds
+   0.25 velocity.
+2. **Splitting conserves charge.** A splitter divides a packet; it never copies it.
+3. **Work costs heat and power.** Both costs scale with the damage a module adds, so
+   there is no free damage. A clever build gets more from the same budget.
+
+What those rules produce:
+
+| Layout | Damage | Why |
+|---|---|---|
+| Generator, then accelerator | 30 | The accelerator multiplies the full charge |
+| Accelerator, then generator | 25 | The added charge dilutes the velocity |
+| Generator, then split | 24 total | The charge is shared out |
+| Split, then a generator pass for each half | 44 total | The flat bonus applies twice, at twice the heat and generator time |
+| Generator and accelerator, looped 5 times | 184 | Five separate shots through the same modules total 150 |
+
+Loops grow steadily, not exponentially, so they are strong without needing an
+arbitrary cap.
+
+### Heat
+
+- Each module has its own temperature. Heat spreads to modules that share an edge.
+- Cool modules (under 30%) work at 120% output. Hot ones (over 75%) drop to 70%.
+- At 100% a module shuts down until it cools to 40%.
+
+This makes placement matter beyond routing: a radiator is only as good as what it
+touches, and a hot generator will cook its neighbours.
+
+### Time and jams
+
+- A module handles one packet at a time, for a fixed duration.
+- If the next module is busy, the packet waits and the queue backs up.
+- A packet stuck for 2 seconds bursts, dumping its charge into that module as heat.
+  Badly timed loops therefore punish the player instead of freezing the gun.
+
+### Suit limits
+
+- **Weight**: a hard cap on what you can place, shared by gun and shield. Heavier
+  loadouts also move more slowly.
+- **Power**: idle draw is a hard cap on placement. Firing draws from a battery that
+  recharges. When it is empty, modules run at half speed.
+
+Both are upgradeable. Sharing them forces a real choice between offence and defence.
+
+## 3. Sandbox modules
+
+### Gun: 12 modules, plus conduit tiles
+
+| Module | Size | What it does |
+|---|---|---|
+| Bullet feeder | 1x2 | Emits 4 slugs per second |
+| Explosion generator | 2x2 | Adds 20 charge; runs very hot |
+| Accelerator | 1x2 | Adds 0.25 velocity |
+| Compressor | 2x2 | Fuses 3 packets into one |
+| Splitter | T shape | Divides a packet between 2 outputs |
+| Merger | T shape | Joins 2 lines into 1, taking turns |
+| Gate | 1x1 | Sends packets one way above a set charge, another way below it |
+| Igniter | L shape | Removes heat from neighbours and adds it to the packet as burn |
+| Long barrel | 1x3 | Fires accurately at long range |
+| Scatter muzzle | 1x1 | Light and short range, with a wide spread |
+| Radiator | 1x2 | Vents heat passively |
+| Coolant pump | 1x2 | Cools neighbours strongly, but uses power |
+
+The **gate** makes loops usable: circulate a packet until it reaches a chosen charge,
+then release it. The **igniter** turns the main cost, heat, into a resource. These two
+should produce the most inventive builds.
+
+### Shield: 4 modules, plus shared parts
+
+An incoming hit becomes a packet with the hit's damage as its charge. Whatever is left
+when it reaches the suit is taken as health damage.
+
+| Module | What it does |
+|---|---|
+| Collector | Takes hits into the grid. When its queue is full, hits go straight to health |
+| Absorber | Removes up to 15 charge and turns it into heat |
+| Delay coil | Holds a packet for 1.5 seconds to smooth out bursts |
+| Reflector | Fires what remains back out as a projectile |
+
+Splitters, mergers, gates and cooling work in both grids. Splitting a big hit across
+several absorbers is the same trick as splitting before a generator, so what players
+learn in one builder carries over to the other.
+
+Hordes test this well: many small hits strain the queue, while large hits strain
+absorption.
+
+### Upgrades and quirks
+
+The sandbox includes two-way upgrades for three modules and a handful of quirks, all
+freely switchable. Examples:
+
+- **Explosion generator**: 50% more charge with double heat, *or* a 1x2 footprint
+  with 30% less charge.
+- **Accelerator**: a bigger boost for already fast packets, *or* half the power draw.
+- **Splitter**: a third output, *or* an adjustable split ratio.
+- **Quirks**: an extra output port, works best when hot, passes every fourth packet
+  through instantly.
+
+## 4. Sandbox features
+
+- **Builder**: drag, drop, rotate, undo and redo. Ports show whether they connect, and
+  a blocked placement says why. Builds save locally and export as a shareable code.
+- **Bench test**: simulates 10 seconds of fire and reports damage per second, peak
+  heat, power use and the slowest module. It runs the real simulation, so its numbers
+  match combat.
+- **Pipeline debugger**: pause, step and slow motion, a heat overlay, and any packet's
+  history through each module.
+- **Firing range**: static, moving and grouped dummies.
+- **Horde test**: three enemy types (swarmer, shooter, brute) with adjustable numbers
+  and toughness.
+- **Suit sliders**: weight and power caps, with early, mid and late-game presets.
+
+## 5. Technical design
+
+```
+src/
+  sim/        Pure game logic: no graphics, no browser APIs
+    pipeline/   Grid, ports, packets, heat, power (used by gun and shield)
+    combat/     Player, enemies, projectiles, collisions
+    content/    Modules, upgrades, quirks and enemies, defined as data
+  render/     PixiJS combat view
+  ui/         Builder, debugger and menus (Preact, with an SVG grid)
+  app/        Game loop, input, saves
+```
+
+- **Simulation is separate from graphics.** It can run in tests, in the bench test and
+  in automated balance checks.
+- **Fixed 60 steps per second, with seeded randomness.** The same build and inputs
+  always give the same result.
+- **Two-phase updates.** Every module decides its action, then all actions apply
+  together. Otherwise results would depend on the order modules were placed.
+- **Modules are data plus a small behaviour function.** New ones should not require
+  engine changes.
+- **Projectile limit without lost damage.** Near the limit, barrels fire fewer,
+  stronger projectiles.
+- **Performance target**: 500 enemies and 3,000 projectiles at 60 fps on a mid-range
+  laptop, using pooled objects and grid-based collision checks.
+
+Tooling: Vite for builds, Vitest for simulation tests, Playwright for builder tests.
+
+## 6. Build order
+
+| Step | Deliverable | Done when |
+|---|---|---|
+| 1. Setup | Project, tests, automated checks, and a rendering stress test | The performance target is met with placeholder shapes |
+| 2. Pipeline | Grid, packets, heat, power and all 12 gun modules, without graphics | Every row of the damage table in section 2 passes as a test, and no layout can freeze the simulation |
+| 3. Builder | Drag-and-drop grid, suit limits, saves, bench test | A working gun can be built from an empty grid using only the interface |
+| 4. Firing range | Movement, aiming, projectiles, dummies | Range damage matches the bench test |
+| 5. Debugger | Stepping, heat overlay, packet history | You can see why a given build jams or overheats |
+| 6. Horde test | Three enemies, adjustable waves | Different builds clearly suit different waves |
+| 7. Shield | Second grid and 4 shield modules | It reuses the gun's pipeline code without a separate copy |
+| 8. Depth and tuning | Upgrades, quirks, automated build search, playtest | The checks below are answered |
+
+The automated search tries thousands of random and improved builds without graphics. It
+flags modules that are never worth using and builds that beat everything else.
+
+### Is the sandbox good enough to continue?
+
+- At least 4 clearly different builds work at the same suit limits.
+- Playtesters keep rebuilding without being asked to.
+- Someone finds a strong build that wasn't planned for.
+- New players make a working gun within 5 minutes.
+
+If these fail, change the pipeline rules before building expeditions.
+
+## 7. After the sandbox
+
+**Phase 2: the full loop.** One expedition map, with rising danger the longer you stay
+and extraction points to bank your haul. Loot is modules, upgrade materials and suit
+parts. A home base holds the workshop and storage. Each run should bring back at least
+one thing worth redesigning around, which is what keeps the 50/50 split honest.
+
+**Phase 3: content.** More regions, each pushing a different kind of build: cold areas
+that favour hot guns, armoured enemies that favour single heavy shots, dense swarms
+that favour splitting. Then bosses, more modules and deeper upgrades.
+
+## 8. Main risks
+
+| Risk | Response |
+|---|---|
+| The builder is confusing | Starter builds, the debugger, and clear reasons for every blocked placement |
+| One build beats everything | Automated build search, costs tied to damage added, regions that favour different builds |
+| Extreme builds hurt performance | Stress test in step 1, and the projectile limit |
+| Building feels like homework between fights | Quick bench test, saved builds, fast return to combat |
+
+## 9. Still open
+
+None of these block the sandbox. Each has a default unless you decide otherwise.
+
+1. **Can you rebuild during an expedition?** Default: no, only at base.
+2. **Does carried loot use up suit weight?** Default: yes, so greed has a cost.
+3. **Can the shield feed the gun**, such as absorbed damage recharging the battery?
+   Default: not in the sandbox; later as a rare module.
+4. **Touch or gamepad support?** Default: keyboard and mouse only.
