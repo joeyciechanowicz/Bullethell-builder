@@ -33,9 +33,9 @@ export const SUITS = {
 
 /** World units are roughly pixels on a laptop screen. */
 export const PLAYER_RADIUS = 14;
-const UNLOADED_SPEED = 280;
-const SLOWEST_SPEED = 130;
-const SPEED_LOST_PER_WEIGHT = 1;
+const UNLOADED_SPEED = 200;
+const SLOWEST_SPEED = 95;
+const SPEED_LOST_PER_WEIGHT = 0.7;
 
 /** Heavier loadouts move more slowly. */
 export function moveSpeed(weight: number): number {
