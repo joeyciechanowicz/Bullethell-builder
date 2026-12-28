@@ -67,6 +67,8 @@ export function RangeScreen({ build, suit, bench, onLeave }: RangeScreenProps) {
           hottest: Math.max(0, ...modules.map((m) => m.temperature)),
           overheated: modules.some((m) => m.overheated),
         });
+        const wait = range.forecast.next;
+        parent.dataset.charge = wait ? (wait.elapsedTicks / wait.totalTicks).toFixed(2) : '';
         parent.dataset.player = `${Math.round(range.player.x)},${Math.round(range.player.y)}`;
       };
       request = requestAnimationFrame(frame);

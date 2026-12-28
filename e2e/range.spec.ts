@@ -50,3 +50,18 @@ test('reset starts over, and leaving returns to an unchanged gun', async ({ page
   await expect(module(page, 'Igniter')).toHaveAccessibleName(/column 3, row 2/);
   await expect(page.locator('canvas')).toHaveCount(0);
 });
+
+test('a slow gun shows how long until it fires', async ({ page }) => {
+  await page.goto('/');
+  await load(page, 'Cooled loop');
+  await openRange(page);
+  const arena = page.getByTestId('arena');
+  const box = (await arena.boundingBox())!;
+  await expect(arena).toHaveAttribute('data-charge', '');
+  await page.mouse.move(box.x + box.width - 5, box.y + box.height / 2);
+  await page.mouse.down();
+  const charge = async () => Number(await arena.getAttribute('data-charge'));
+  await expect.poll(charge, { intervals: [50] }).toBeGreaterThan(0.6);
+  expect(await rangeDps(page)).toBe(0);
+  await expect.poll(() => rangeDps(page)).toBeGreaterThan(0);
+});

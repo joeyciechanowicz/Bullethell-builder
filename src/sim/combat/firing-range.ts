@@ -1,6 +1,7 @@
 import { BURN_SECONDS, moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
 import { Pipeline } from '../pipeline/pipeline.ts';
+import { ShotForecast } from '../pipeline/shot-forecast.ts';
 import type { Build, ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Projectiles, type Hit, type Target } from './projectiles.ts';
@@ -74,6 +75,8 @@ export class FiringRange {
   readonly dummies: Dummy[];
   readonly projectiles: Projectiles;
   readonly gun: Pipeline;
+  /** When the gun will next fire. */
+  readonly forecast: ShotForecast;
   /** Damage dealt to dummies so far, burn included. */
   totalDamage = 0;
 
@@ -84,6 +87,7 @@ export class FiringRange {
 
   constructor(build: Build, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, dummies = createDummies()) {
     this.gun = new Pipeline(build, catalog, suit);
+    this.forecast = new ShotForecast(this.gun);
     this.speed = moveSpeed(buildLoad(build, catalog).weight);
     this.projectiles = new Projectiles(projectileLimit);
     this.dummies = dummies;
@@ -107,6 +111,8 @@ export class FiringRange {
       fired = true;
       this.projectiles.fire(event.shot, this.player.x, this.player.y, this.player.aim, this.random);
     }
+
+    this.forecast.step(commands.fire, fired);
 
     const damage: DamageEvent[] = [];
     for (const hit of this.projectiles.step(this.dummies, RANGE_SIZE.width, RANGE_SIZE.height)) {

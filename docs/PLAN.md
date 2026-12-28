@@ -155,7 +155,8 @@ freely switchable. Examples:
 - **Pipeline debugger**: pause, step and slow motion, a heat overlay, and any packet's
   history through each module.
 - **Firing range**: static, moving and grouped dummies, one tap away from the builder. It
-  shows live damage beside the bench test's figure, plus battery and heat.
+  shows live damage beside the bench test's figure, plus battery and heat. While a gun
+  charges up or recovers from overheating, a ring around the player fills until it fires.
 - **Horde test**: three enemy types (swarmer, shooter, brute) with adjustable numbers
   and toughness.
 - **Suit sliders**: weight and power caps, with early, mid and late-game presets.
@@ -203,6 +204,8 @@ src/
   laptop, using pooled objects and grid-based collision checks. On a mid-range phone,
   the same 500 enemies with a limit of 1,000 projectiles. Enemy numbers stay equal so
   difficulty does not depend on the device.
+  Measured in step 1 on the owner's phone: a steady 60 fps at the full phone load, with
+  logic and drawing together under 1 ms per frame.
 - **One input layer.** Mouse, keyboard and touch all become the same actions (move,
   aim, fire, place, rotate), so game logic never knows which device is in use.
 
