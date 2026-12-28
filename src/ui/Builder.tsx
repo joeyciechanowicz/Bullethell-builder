@@ -7,6 +7,7 @@ import { SUITS } from '../sim/content/tuning.ts';
 import { firstFreeSpot, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { buildLoad, checkPlacement, layoutWarnings, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
+import { DebugScreen } from './DebugScreen.tsx';
 import { BuildsDialog, SuitDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
@@ -15,6 +16,7 @@ import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
 import { loadWork, saveWork } from './storage.ts';
+import { Tool } from './Tool.tsx';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
 const DRAG_DISTANCE = { mouse: 4, touch: 10 };
@@ -68,7 +70,7 @@ export function Builder() {
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [notice, setNotice] = useState('');
-  const [testing, setTesting] = useState(false);
+  const [screen, setScreen] = useState<'range' | 'debug' | null>(null);
   const [dialog, setDialog] = useState<'suit' | 'builds' | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
@@ -318,7 +320,7 @@ export function Builder() {
 
   const onKey = useRef<(e: KeyboardEvent) => void>(() => {});
   onKey.current = (e) => {
-    if (dialog || testing || (e.target as Element).closest?.('input')) return;
+    if (dialog || screen || (e.target as Element).closest?.('input')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
       if (key === 'z') dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
@@ -358,7 +360,7 @@ export function Builder() {
 
   return (
     <>
-      <div inert={testing} class={`builder ${held ? 'is-dragging' : ''}`}>
+      <div inert={screen !== null} class={`builder ${held ? 'is-dragging' : ''}`}>
         <header class="top">
           <h1>Gun builder</h1>
           <p class="hint" role="status">
@@ -372,7 +374,7 @@ export function Builder() {
           <button type="button" onClick={() => setDialog('builds')}>
             Builds
           </button>
-          <button type="button" class="primary" onClick={() => setTesting(true)}>
+          <button type="button" class="primary" onClick={() => setScreen('range')}>
             Test fire
           </button>
         </header>
@@ -414,7 +416,7 @@ export function Builder() {
 
         <aside>
           {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
-          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onSelect={(id) => dispatch({ type: 'select', id })} />
+          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onWatch={() => setScreen('debug')} onSelect={(id) => dispatch({ type: 'select', id })} />
         </aside>
 
         {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
@@ -436,7 +438,8 @@ export function Builder() {
           />
         )}
       </div>
-      {testing && <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setTesting(false)} />}
+      {screen === 'range' && <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
+      {screen === 'debug' && <DebugScreen build={build} suit={suit} onLeave={() => setScreen(null)} />}
     </>
   );
 }
@@ -449,39 +452,6 @@ function Meter({ label, value, cap }: { label: string; value: number; cap: numbe
       </span>
       <i style={{ width: `${Math.min(100, (value / cap) * 100)}%` }} />
     </div>
-  );
-}
-
-interface ToolProps {
-  label: string;
-  icon: string;
-  disabled?: boolean;
-  onPress(): void;
-}
-
-function Tool({ label, icon, disabled = false, onPress }: ToolProps) {
-  /** This press was already dealt with as a touch, so skip the click that may follow. */
-  const handled = useRef(false);
-  return (
-    <button
-      type="button"
-      disabled={disabled}
-      // Touches act at once. Browsers drop the click for a second finger, and for a tap
-      // that comes right after a swipe, such as Undo straight after moving a module.
-      onPointerDown={(e) => {
-        handled.current = e.pointerType !== 'mouse';
-        if (handled.current) onPress();
-      }}
-      onClick={(e) => {
-        if (!handled.current || e.detail === 0) onPress();
-        handled.current = false;
-      }}
-    >
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d={icon} />
-      </svg>
-      <span>{label}</span>
-    </button>
   );
 }
 

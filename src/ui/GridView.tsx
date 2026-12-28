@@ -5,7 +5,7 @@ import type { Build, Placement } from '../sim/pipeline/types.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
 
 /** Room around the grid, so edge outlines aren't cut off. */
-const MARGIN = 4;
+export const MARGIN = 4;
 
 export interface Zoom {
   scale: number;
@@ -98,7 +98,7 @@ export function GridView(props: GridViewProps) {
   );
 }
 
-function gridLines({ width, height }: Build): string {
+export function gridLines({ width, height }: Build): string {
   let path = '';
   for (let x = 0; x <= width; x++) path += `M${x * CELL} 0V${height * CELL}`;
   for (let y = 0; y <= height; y++) path += `M0 ${y * CELL}H${width * CELL}`;

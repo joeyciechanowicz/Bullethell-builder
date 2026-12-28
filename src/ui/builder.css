@@ -408,6 +408,208 @@ aside {
   border-left: 3px solid var(--bad);
 }
 
+/* Debugger */
+.watch {
+  width: 100%;
+  margin-bottom: 12px;
+}
+
+.debug {
+  position: fixed;
+  z-index: 10;
+  inset: 0;
+  grid-template-columns: minmax(0, 1fr) 320px;
+  background: var(--ground);
+}
+
+.debug-time {
+  width: 62px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.timeline {
+  position: relative;
+  flex: 1;
+}
+
+.timeline input {
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+
+/* Lines up with the middle of the slider's handle, which is 16px wide. */
+.timeline i {
+  position: absolute;
+  top: 4px;
+  left: calc(8px + (100% - 16px) * var(--at));
+  width: 3px;
+  height: 9px;
+  margin-left: -1.5px;
+  border-radius: 1px;
+  background: var(--bad);
+  pointer-events: none;
+}
+
+select {
+  min-height: 44px;
+  padding: 0 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--raised);
+  color: inherit;
+  font: inherit;
+}
+
+.debug-module {
+  color: #a79dbb;
+  cursor: pointer;
+  outline: none;
+}
+
+.debug-module .module-body {
+  fill: none;
+}
+
+.debug-module:focus-visible .module-body {
+  stroke: #fff;
+  stroke-width: 3.5;
+}
+
+.debug-module.is-stuck .module-body {
+  stroke-dasharray: 5 4;
+}
+
+.debug-module.is-overheated .module-body {
+  stroke: var(--bad);
+  stroke-width: 3.5;
+}
+
+.heat-cool {
+  fill: #2f6fb0;
+}
+
+.heat-warm {
+  fill: #b06a1c;
+}
+
+.heat-hot {
+  fill: #d2362c;
+}
+
+.heat-fill {
+  opacity: 0.6;
+}
+
+.packet {
+  fill: var(--accent);
+  stroke: var(--ground);
+  stroke-width: 1.5;
+  pointer-events: none;
+}
+
+.packet-burning {
+  fill: #ff8a3c;
+}
+
+.packet-ring {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 2;
+  pointer-events: none;
+}
+
+.packet-label {
+  fill: #fff;
+  stroke: var(--ground);
+  stroke-width: 3.5;
+  paint-order: stroke;
+  font-size: 13px;
+  font-weight: 700;
+  text-anchor: middle;
+  pointer-events: none;
+}
+
+.muzzle-flash {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 3;
+  pointer-events: none;
+}
+
+.debug aside {
+  display: grid;
+  align-content: start;
+  gap: 16px;
+}
+
+.debug aside section {
+  display: grid;
+  gap: 8px;
+}
+
+.debug .meter {
+  width: 100%;
+}
+
+.debug ul,
+.history {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.problem {
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-left: 3px solid var(--bad);
+  text-align: left;
+}
+
+.problem small {
+  display: block;
+}
+
+.history li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  column-gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+
+.history small {
+  grid-column: 1 / -1;
+}
+
+.history .unchanged {
+  color: var(--quiet);
+  font-size: 13px;
+}
+
+.key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+
+.key span::before {
+  content: '';
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 5px;
+  border-radius: 2px;
+  background: var(--swatch);
+}
+
 /* Firing range */
 .range {
   position: fixed;
@@ -595,6 +797,14 @@ dialog::backdrop {
     grid-template-columns: 168px minmax(0, 1fr) 176px;
   }
 
+  .debug {
+    grid-template-columns: minmax(0, 1fr) 252px;
+  }
+
+  .debug .meter {
+    width: 100%;
+  }
+
   .top {
     gap: 8px;
     padding: 3px 8px;
@@ -663,6 +873,23 @@ dialog::backdrop {
   .top {
     flex-wrap: wrap;
     gap: 8px;
+  }
+
+  .debug {
+    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+  }
+
+  .timeline {
+    order: 1;
+    flex-basis: calc(100% - 80px);
+  }
+
+  .debug-time {
+    order: 2;
+  }
+
+  .debug .top select {
+    margin-left: auto;
   }
 
   .hint {
