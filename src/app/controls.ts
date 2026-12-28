@@ -21,7 +21,8 @@ interface Stick {
 
 /**
  * Turns keyboard, mouse and touch into the same commands. On touch, a stick appears under
- * each thumb wherever it lands: left half to move, right half to aim and fire.
+ * each thumb wherever it lands: left half to move, right half to aim and fire. Without a
+ * thumb aiming, the gun picks its own targets.
  */
 export class Controls {
   private readonly surface: HTMLElement;
@@ -31,6 +32,8 @@ export class Controls {
   private mouse: { x: number; y: number } | null = null;
   private mouseFiring = false;
   private aim = 0;
+  /** Follows whichever was used last. */
+  private usesTouch = matchMedia('(pointer: coarse)').matches;
 
   constructor(surface: HTMLElement) {
     this.surface = surface;
@@ -48,6 +51,7 @@ export class Controls {
       if (!(e.code in MOVES) && e.code !== 'Space') return;
       // Space on a focused button should press it, not fire.
       if (e.code === 'Space' && (e.target as Element).closest?.('button')) return;
+      this.usesTouch = false;
       this.keys.add(e.code);
       e.preventDefault();
     });
@@ -81,7 +85,7 @@ export class Controls {
         fire = true;
       }
     }
-    return { moveX, moveY, aim: this.aim, fire };
+    return { moveX, moveY, aim: this.usesTouch && !fire ? null : this.aim, fire };
   }
 
   destroy(): void {
@@ -92,10 +96,12 @@ export class Controls {
   private press(e: PointerEvent): void {
     if (e.pointerType === 'mouse') {
       if (e.button !== 0) return;
+      this.usesTouch = false;
       this.mouse = { x: e.clientX, y: e.clientY };
       this.mouseFiring = true;
       return;
     }
+    this.usesTouch = true;
     this.mouse = null;
     const side = e.clientX < innerWidth / 2 ? 'move' : 'aim';
     if (this.sticks.has(side)) return;
@@ -111,6 +117,7 @@ export class Controls {
 
   private drag(e: PointerEvent): void {
     if (e.pointerType === 'mouse') {
+      this.usesTouch = false;
       this.mouse = { x: e.clientX, y: e.clientY };
       return;
     }

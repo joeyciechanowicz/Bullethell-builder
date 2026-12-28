@@ -1,3 +1,4 @@
+import type { Commands } from '../sim/combat/arena.ts';
 import { PROJECTILE_LIMIT } from '../sim/content/tuning.ts';
 import type { Pipeline } from '../sim/pipeline/pipeline.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
@@ -7,8 +8,13 @@ const usesTouch = matchMedia('(pointer: coarse)').matches;
 export const projectileLimit = usesTouch ? PROJECTILE_LIMIT.phone : PROJECTILE_LIMIT.laptop;
 
 export const CONTROLS_HELP = usesTouch
-  ? 'Left thumb moves. Right thumb aims and fires'
+  ? 'Hold the left side to move. Your gun fires at the nearest enemy. Hold and push on the right to aim yourself'
   : 'WASD to move, mouse to aim, hold the button to fire';
+
+/** Whether the player has got the hang of it, so the help can go. */
+export function usedControls({ moveX, moveY, aim, fire }: Commands): boolean {
+  return aim === null ? moveX !== 0 || moveY !== 0 : fire;
+}
 
 export interface GunReading {
   /** All from 0 to 1. */

@@ -108,7 +108,7 @@ export class HordeFight extends Arena {
     this.movePlayer(commands);
     this.arrive();
     this.moveEnemies();
-    result.fired = this.runGun(commands.fire);
+    result.fired = this.runGun(commands, this.enemies);
     this.projectiles.step(this.enemies, (hit) => this.strike(hit, result));
     for (const enemy of this.enemies) {
       if (enemy.burning === 0 || enemy.gone) continue;

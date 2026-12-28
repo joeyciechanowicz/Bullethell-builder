@@ -179,12 +179,14 @@ freely switchable. Examples:
 | Action | Keyboard and mouse | Touch |
 |---|---|---|
 | Move | WASD | Left thumbstick |
-| Aim and fire | Mouse, hold to fire | Right thumbstick, fires while pushed |
+| Aim and fire | Mouse, hold to fire | Automatic, at the nearest enemy. Pushing a right thumbstick takes over |
 | Place a module | Drag | Drag, with the module shown above the finger |
 | Rotate | R or double-click | Double tap, on-screen button, or tap the button with a second finger while dragging |
 | Inspect | Hover | Tap |
 | Move around the grid | Scroll and drag | Pinch and two-finger drag |
 
+- Aiming by itself, the gun leads moving enemies and holds fire until shots could reach them.
+  Slow guns start charging early enough to be ready. The current target is marked.
 - Nothing may depend on hover or a keyboard shortcut alone.
 - Touch targets are at least 44 pixels, so the grid zooms on small screens.
 - Phones and tablets play in landscape, with a narrower module list so every grid cell
@@ -275,5 +277,5 @@ that favour splitting. Then bosses, more modules and deeper upgrades.
 | One build beats everything | Automated build search, costs tied to damage added, regions that favour different builds |
 | Extreme builds hurt performance | Stress test in step 1, and the projectile limit |
 | The builder is fiddly on phones | Touch tested from step 3, zoomable grid, module shown above the finger |
-| Aiming by thumbstick is weaker than by mouse | Compare both in the horde test; add light aim assist on touch if needed |
+| Aiming by thumbstick is weaker than by mouse | Tried, and two thumbsticks felt clunky. On touch the gun now aims and fires by itself, with the right thumb to take over |
 | Building feels like homework between fights | Quick bench test, saved builds, fast return to combat |

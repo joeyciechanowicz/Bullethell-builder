@@ -4,6 +4,7 @@ import { Pipeline } from '../pipeline/pipeline.ts';
 import { ShotForecast } from '../pipeline/shot-forecast.ts';
 import type { Build, ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
+import { AutoAim } from './auto-aim.ts';
 import { Projectiles, type Target } from './projectiles.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -17,8 +18,8 @@ export interface Commands {
   /** Direction to move; longer than 1 counts as 1. */
   moveX: number;
   moveY: number;
-  /** Direction to aim, in radians. */
-  aim: number;
+  /** Direction to aim, in radians, or null to aim and fire at the nearest target by itself. */
+  aim: number | null;
   fire: boolean;
 }
 
@@ -42,19 +43,25 @@ export abstract class Arena {
   readonly gun: Pipeline;
   /** When the gun will next fire. */
   readonly forecast: ShotForecast;
+  private readonly autoAim: AutoAim;
   private readonly spread = createRandom(1);
 
   constructor(build: Build, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }) {
     this.player = { ...start, aim: 0 };
     this.gun = new Pipeline(build, catalog, suit);
     this.forecast = new ShotForecast(this.gun);
+    this.autoAim = new AutoAim(this.gun);
     this.speed = moveSpeed(buildLoad(build, catalog).weight);
     this.projectiles = new Projectiles(projectileLimit);
   }
 
-  protected movePlayer({ moveX, moveY, aim }: Commands, obstacles: readonly Target[] = []): void {
+  /** What the gun is aiming at by itself, or null if the player is aiming. */
+  get target(): Target | null {
+    return this.autoAim.target;
+  }
+
+  protected movePlayer({ moveX, moveY }: Commands, obstacles: readonly Target[] = []): void {
     const p = this.player;
-    p.aim = aim;
     const length = Math.max(1, Math.hypot(moveX, moveY));
     p.x += (moveX / length) * this.speed * DT;
     p.y += (moveY / length) * this.speed * DT;
@@ -62,8 +69,9 @@ export abstract class Arena {
     keepInside(p, PLAYER_RADIUS);
   }
 
-  /** Runs the gun for one step. Returns whether it fired. */
-  protected runGun(triggerHeld: boolean): boolean {
+  /** Aims and runs the gun for one step. Returns whether it fired. */
+  protected runGun(commands: Commands, targets: readonly Target[]): boolean {
+    const triggerHeld = this.takeAim(commands, targets);
     let fired = false;
     for (const event of this.gun.step(triggerHeld)) {
       if (event.type !== 'shot') continue;
@@ -72,6 +80,18 @@ export abstract class Arena {
     }
     this.forecast.step(triggerHeld, fired);
     return fired;
+  }
+
+  /** Returns whether to hold the trigger. */
+  private takeAim(commands: Commands, targets: readonly Target[]): boolean {
+    if (commands.aim !== null) {
+      this.autoAim.rest();
+      this.player.aim = commands.aim;
+      return commands.fire;
+    }
+    const { aim, fire } = this.autoAim.step(this.player, targets);
+    this.player.aim = aim ?? this.player.aim;
+    return fire;
   }
 }
 
