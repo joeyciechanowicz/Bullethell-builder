@@ -436,7 +436,7 @@ export function Builder() {
         <main>
           <div
             class="grid-frame"
-            style={{ '--shape': build.width / build.height }}
+           
             onPointerMove={(e) => e.pointerType === 'mouse' && setHover({ x: e.clientX, y: e.clientY })}
             onPointerLeave={() => setHover(null)}
           >

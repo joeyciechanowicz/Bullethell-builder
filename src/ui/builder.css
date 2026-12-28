@@ -101,9 +101,13 @@ button[aria-pressed='true'] {
 
 /* Layout: list, grid and results side by side. */
 .builder {
+  /* Rows share out what is left inside this padding. Never size anything in here from the
+     screen height: phones can reserve over 130 pixels of it for their own bars. */
+  position: fixed;
+  inset: 0;
+  container: builder / size;
   display: grid;
   grid-template: auto minmax(0, 1fr) / 220px minmax(0, 1fr) 260px;
-  height: 100dvh;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
   user-select: none;
   -webkit-user-select: none;
@@ -734,12 +738,12 @@ select {
 
 .fight-result {
   position: absolute;
-  inset: 0;
+  inset: env(safe-area-inset-top) 0 env(safe-area-inset-bottom);
   display: grid;
   gap: 8px;
   width: min(340px, calc(100% - 24px));
   height: fit-content;
-  max-height: calc(100% - 24px);
+  max-height: calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   margin: auto;
   padding: 16px;
   overflow-y: auto;
@@ -817,8 +821,10 @@ select {
 
 /* Dialogs */
 dialog {
+  top: env(safe-area-inset-top);
+  bottom: env(safe-area-inset-bottom);
   width: min(480px, calc(100vw - 24px));
-  max-height: calc(100dvh - 24px);
+  max-height: calc(100% - 24px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
   padding: 0;
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1151,7 +1157,8 @@ dialog::backdrop {
 /* Upright phones: whatever the tab shows goes under the grid. */
 @media (max-width: 700px) and (orientation: portrait) {
   .builder {
-    grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr);
+    /* The bottom panel has room for every module; the grid takes whatever is left. */
+    grid-template: auto minmax(180px, 1fr) auto minmax(0, 196px) / minmax(0, 1fr);
   }
 
   .upright-only {
@@ -1191,7 +1198,7 @@ dialog::backdrop {
   }
 
   .debug {
-    grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: auto minmax(180px, 1fr) minmax(0, 230px) / minmax(0, 1fr);
   }
 
   .timeline {
@@ -1217,15 +1224,17 @@ dialog::backdrop {
   .hint {
     order: -1;
     flex: 1 0 calc(100% - 216px);
-    height: 40px;
-    line-height: 1.02;
+    height: 34px;
+    font-size: 12px;
+    line-height: 1;
+    -webkit-line-clamp: 2;
   }
 
   [data-tab] .top .meter {
     order: -2;
     flex: 1 0 calc(50% - 4px);
-    height: 40px;
-    padding-top: 6px;
+    height: 34px;
+    padding-top: 3px;
   }
 
   [data-tab] .top:has(.hint:not(:empty)) .meter {
@@ -1247,16 +1256,12 @@ dialog::backdrop {
     order: 1;
   }
 
-  .grid-frame {
-    flex: none;
-    width: 100%;
-    max-height: 42dvh;
-    aspect-ratio: var(--shape);
+  .grid {
+    padding: 6px;
   }
 
-  /* As large as it can be while leaving room for every module. */
-  [data-tab] .grid-frame {
-    max-height: max(200px, 100dvh - 410px);
+  .tools {
+    padding: 4px 8px;
   }
 
   .tools button {
@@ -1338,7 +1343,7 @@ dialog::backdrop {
 }
 
 /* Too short for every module, so the list scrolls and a sideways drag picks one up. */
-@media (max-width: 700px) and (max-height: 590px) and (orientation: portrait) {
+@container builder (max-width: 700px) and (max-height: 590px) and (orientation: portrait) {
   .palette-item {
     touch-action: pan-y;
   }

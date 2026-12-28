@@ -191,6 +191,8 @@ freely switchable. Examples:
   stays finger-sized. The builder also works upright.
 - On phones, tabs switch between the module list, the selected module and the results, so
   each gets enough room. Nothing important may sit off screen.
+- Phones and the apps showing the page can reserve over 130 pixels of screen height. Layouts
+  share out what is left, and the browser tests reserve those edges too.
 
 ## 5. Technical design
 

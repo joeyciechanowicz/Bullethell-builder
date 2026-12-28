@@ -120,9 +120,24 @@ test('everything you press is at least 44 pixels tall', async ({ page }) => {
   expect(floor.width / 6).toBeGreaterThanOrEqual(40);
 });
 
-/** Which of these are cut off by the screen, or by the panel they scroll in. */
-const cutOff = (page: Page, selector: string) =>
-  page.locator(selector).evaluateAll((elements) =>
+/** Screen edges a phone keeps for itself: its own bars, and those of the app showing the page. */
+interface Edges {
+  top: number;
+  bottom: number;
+  left: number;
+  right: number;
+}
+
+const NO_EDGES: Edges = { top: 0, bottom: 0, left: 0, right: 0 };
+
+async function reserveEdges(page: Page, insets: Edges): Promise<void> {
+  const session = await page.context().newCDPSession(page);
+  await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+}
+
+/** Which of these are cut off by the usable screen, or by the panel they scroll in. */
+const cutOff = (page: Page, selector: string, edges: Edges) =>
+  page.locator(selector).evaluateAll((elements, edges) =>
     elements
       .filter((e) => {
         if (!e.checkVisibility()) return false;
@@ -134,14 +149,20 @@ const cutOff = (page: Page, selector: string) =>
         return (
           inner.left < outer.left ||
           inner.right > outer.right ||
-          inner.right > innerWidth ||
-          inner.bottom > Math.min(innerHeight, panel?.bottom ?? Infinity)
+          inner.left < edges.left ||
+          inner.right > innerWidth - edges.right ||
+          inner.top < edges.top ||
+          inner.bottom > Math.min(innerHeight - edges.bottom, panel?.bottom ?? Infinity)
         );
       })
       .map((e) => e.textContent),
+    edges,
   );
 
-for (const [name, size] of Object.entries({
+for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: number; height: number; edges?: Edges }>({
+  // Measured from a screenshot of the Claude app on an iPhone.
+  'upright in the Claude app': { width: 375, height: 812, edges: { top: 104, bottom: 34, left: 0, right: 0 } },
+  'sideways around a notch': { width: 812, height: 375, edges: { top: 0, bottom: 21, left: 50, right: 50 } },
   upright: { width: 375, height: 708 },
   'upright with browser bars': { width: 375, height: 640 },
   'upright and narrow': { width: 360, height: 640 },
@@ -149,6 +170,7 @@ for (const [name, size] of Object.entries({
 })) {
   test(`everything fits on a small phone held ${name}`, async ({ page }) => {
     await page.setViewportSize(size);
+    await reserveEdges(page, edges);
     await page.goto('/');
     const upright = size.height > size.width;
     const gridHeight = async () => (await page.locator('.grid-floor').boundingBox())!.height;
@@ -157,18 +179,18 @@ for (const [name, size] of Object.entries({
       expect((await page.getByRole('group', { name: label }).boundingBox())!.width).toBeGreaterThan(90);
     }
     // Held sideways, the tools are icons with no visible label.
-    expect(await cutOff(page, upright ? '.top button, .tools button, .tabs button' : '.top button, .tabs button')).toEqual([]);
-    if (upright) expect(await cutOff(page, '.palette-item')).toEqual([]);
+    expect(await cutOff(page, upright ? '.top button, .tools button, .tabs button' : '.top button, .tabs button', edges)).toEqual([]);
+    if (upright) expect(await cutOff(page, '.palette-item', edges)).toEqual([]);
 
     await page.locator('.tabs button').last().tap();
     await expect(page.getByTestId('dps')).toHaveText('74');
-    expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button')).toEqual([]);
+    expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
 
     await module(page, 'Explosion generator').tap();
     await page.getByRole('button', { name: 'Details' }).tap();
     const details = page.getByRole('region', { name: 'Selected module' });
     await expect(details).toContainText('Adds 20 charge');
-    expect(await cutOff(page, '.inspector p')).toEqual([]);
+    expect(await cutOff(page, '.inspector p', edges)).toEqual([]);
 
     // Loading into the same grid size, so only the message could change the layout.
     await page.getByRole('button', { name: 'Builds' }).tap();
@@ -177,7 +199,11 @@ for (const [name, size] of Object.entries({
     expect(await gridHeight()).toBeCloseTo(before, 0);
 
     await page.getByRole('button', { name: 'Fight a horde' }).tap();
-    await expect(page.getByRole('dialog', { name: 'Fight a horde' })).toBeVisible();
+    const dialog = page.getByRole('dialog', { name: 'Fight a horde' });
+    await expect(dialog).toBeVisible();
+    const box = (await dialog.boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(edges.top);
+    expect(box.y + box.height).toBeLessThanOrEqual(size.height - edges.bottom);
   });
 }
 
