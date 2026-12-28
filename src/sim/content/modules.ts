@@ -230,7 +230,7 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
     idlePower: 0,
     heatCapacity: 25,
     venting: 2,
-    process: (p: Packet) => ({ ticks: 4, outputs: [p] }),
+    process: (p: Packet) => ({ ticks: 2, outputs: [p] }),
   } satisfies ModuleDef;
 }
 

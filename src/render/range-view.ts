@@ -1,5 +1,6 @@
 import { type Application, BitmapText, Container, Graphics, Particle, ParticleContainer, Sprite, type Texture } from 'pixi.js';
 import { type FiringRange, RANGE_SIZE, type StepResult } from '../sim/combat/firing-range.ts';
+import { TICKS_PER_SECOND } from '../sim/content/tuning.ts';
 import { createApp } from './app.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
 
@@ -14,6 +15,13 @@ const OFFSCREEN = -10_000;
 /** How much of the range fits on screen, so every device sees about the same. */
 const VISIBLE = { width: 1150, height: 640 };
 const SHOT_RADIUS = 8;
+
+const RING_RADIUS = 30;
+const RING_COLOR = 0xffe45c;
+/** Shown instead while the wait is for an overheated module. */
+const RING_HOT = 0xff6a5c;
+/** Waits shorter than this many seconds pass too quickly for a ring to help. */
+const RING_SHORTEST = 0.5;
 
 const NUMBER_LIFE = 0.8;
 /** Hits on one dummy within this time add up into a single number. */
@@ -35,6 +43,10 @@ export class RangeView {
   private readonly textures: Texture[] = [];
   private readonly player: Sprite;
   private readonly flash: Sprite;
+  private readonly ring = new Graphics();
+  /** Bursts outwards when a shot the ring was counting down to leaves. */
+  private readonly release = new Graphics();
+  private ringShown = false;
   private readonly dummies: Sprite[];
   /** Fades from 1 after each hit. */
   private readonly struck: number[];
@@ -73,7 +85,10 @@ export class RangeView {
     this.flash.blendMode = 'add';
     this.flash.alpha = 0;
 
-    this.world.addChild(floor(), ...this.dummies, this.shotLayer, this.player, this.flash);
+    this.release.circle(0, 0, RING_RADIUS).stroke({ width: 4, color: RING_COLOR });
+    this.release.alpha = 0;
+
+    this.world.addChild(floor(), ...this.dummies, this.shotLayer, this.ring, this.release, this.player, this.flash);
     app.stage.addChild(this.world);
   }
 
@@ -90,7 +105,11 @@ export class RangeView {
 
   /** Takes note of what one simulation step did. */
   record({ fired, damage }: StepResult): void {
-    if (fired) this.flash.alpha = 1;
+    if (fired) {
+      this.flash.alpha = 1;
+      if (this.ringShown) this.release.alpha = 1;
+      this.ringShown = false;
+    }
     for (const event of damage) {
       if (!event.burn) this.struck[event.dummy] = 1;
       this.addNumber(event.dummy, event.damage, event.burn);
@@ -104,6 +123,8 @@ export class RangeView {
     this.player.rotation = player.aim;
     this.flash.position.set(player.x + Math.cos(player.aim) * 20, player.y + Math.sin(player.aim) * 20);
     this.flash.alpha = Math.max(0, this.flash.alpha - elapsed * 14);
+
+    this.drawRing(ahead, elapsed);
 
     this.dummies.forEach((sprite, i) => {
       this.struck[i] = Math.max(0, this.struck[i] - elapsed * 7);
@@ -129,6 +150,28 @@ export class RangeView {
   destroy(): void {
     this.app.destroy({ removeView: true }, { children: true });
     for (const texture of this.textures) texture.destroy(true);
+  }
+
+  /** Fills a ring around the player, reaching full as the next shot leaves. */
+  private drawRing(ahead: number, elapsed: number): void {
+    const { player, forecast, gun } = this.range;
+    this.release.position.set(player.x, player.y);
+    this.release.alpha = Math.max(0, this.release.alpha - elapsed * 4);
+    this.release.scale.set(1 + (1 - this.release.alpha) * 0.6);
+
+    this.ring.clear();
+    const wait = forecast.next;
+    if (!wait || wait.totalTicks < RING_SHORTEST * TICKS_PER_SECOND) return;
+    this.ringShown = true;
+    const progress = Math.min(1, (wait.elapsedTicks + ahead * TICKS_PER_SECOND) / wait.totalTicks);
+    const color = gun.overheated ? RING_HOT : RING_COLOR;
+    const top = -Math.PI / 2;
+    this.ring.position.set(player.x, player.y);
+    this.ring.circle(0, 0, RING_RADIUS).stroke({ width: 4, color, alpha: 0.18 });
+    this.ring
+      .moveTo(0, -RING_RADIUS)
+      .arc(0, 0, RING_RADIUS, top, top + progress * Math.PI * 2)
+      .stroke({ width: 4, color, alpha: 0.55 + progress * 0.45, cap: 'round' });
   }
 
   private addNumber(dummy: number, damage: number, burn: boolean): void {

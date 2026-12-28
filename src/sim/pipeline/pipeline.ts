@@ -95,7 +95,7 @@ export class Pipeline {
   /** 1 normally; lower while the battery cannot keep up. */
   poweredSpeed = 1;
 
-  private readonly nodes: Runtime[];
+  private nodes: Runtime[];
   private readonly thermal: boolean;
   private readonly suit: Suit;
   private events: PipelineEvent[] = [];
@@ -117,6 +117,24 @@ export class Pipeline {
       lastInput: -1,
       feederCooldown: 0,
     }));
+  }
+
+  /** An independent copy in the same state, for looking ahead. */
+  clone(): Pipeline {
+    const copy: Pipeline = Object.create(Pipeline.prototype);
+    Object.assign(copy, this, { totals: { ...this.totals }, events: [] });
+    copy.nodes = this.nodes.map((n) => ({
+      ...n,
+      work: n.work && { ...n.work, outputs: n.work.outputs?.map(copyPacket) },
+      outbox: n.outbox.map(copyPacket),
+      held: n.held.map((p) => ({ ...p })),
+    }));
+    return copy;
+  }
+
+  /** Whether any module is shut down by heat. */
+  get overheated(): boolean {
+    return this.nodes.some((n) => n.overheated);
   }
 
   /** Advances one step and returns what happened during it. */
@@ -403,6 +421,10 @@ interface HeatDraw {
   sources: Runtime[];
   /** Receives the heat as burn; null when it is simply removed. */
   packet: Packet | null;
+}
+
+function copyPacket(p: Packet | null): Packet | null {
+  return p && { ...p };
 }
 
 function isEmpty(n: Runtime): boolean {
