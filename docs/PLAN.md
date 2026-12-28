@@ -51,7 +51,7 @@ ports until a barrel fires it into the world. It carries:
 3. **Work costs heat and power.** Both costs scale with the damage a module adds, so
    there is no free damage. A clever build gets more from the same budget.
 
-What those rules produce:
+What those rules produce, for one slug at normal working temperature:
 
 | Layout | Damage | Why |
 |---|---|---|
@@ -77,6 +77,7 @@ touches, and a hot generator will cook its neighbours.
 
 - A module handles one packet at a time, for a fixed duration.
 - If the next module is busy, the packet waits and the queue backs up.
+- A full loop keeps turning, because every packet in it can move at once.
 - A packet stuck for 2 seconds bursts, dumping its charge into that module as heat.
   Badly timed loops therefore punish the player instead of freezing the gun.
 
@@ -85,7 +86,8 @@ touches, and a hot generator will cook its neighbours.
 - **Weight**: a hard cap on what you can place, shared by gun and shield. Heavier
   loadouts also move more slowly.
 - **Power**: idle draw is a hard cap on placement. Firing draws from a battery that
-  recharges. When it is empty, modules run at half speed.
+  recharges. When it is empty, modules run at half speed or slower, to match what the
+  battery can supply. A flat half speed would have let huge packets grow for free.
 
 Both are upgradeable. Sharing them forces a real choice between offence and defence.
 

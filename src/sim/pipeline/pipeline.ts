@@ -1,0 +1,420 @@
+import {
+  BROWNOUT_SPEED,
+  BURST_HEAT_PER_DAMAGE,
+  CONDUCTION,
+  COOL_BELOW,
+  COOL_EFFICIENCY,
+  ENERGY_PER_DAMAGE,
+  HEAT_PER_DAMAGE,
+  HOT_ABOVE,
+  HOT_EFFICIENCY,
+  JAM_TICKS,
+  RESTART_BELOW,
+  TICKS_PER_SECOND,
+} from '../content/tuning.ts';
+import { compileGrid, type GridNode } from './grid.ts';
+import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
+
+const DT = 1 / TICKS_PER_SECOND;
+const EPSILON = 1e-9;
+/** Pumps leave modules alone once they are this cool, to save power. */
+const COOLANT_TARGET = COOL_BELOW / 2;
+
+export type PipelineEvent =
+  | { type: 'shot'; placementId: string; shot: Shot }
+  | { type: 'burst'; placementId: string; heat: number }
+  | { type: 'overheated'; placementId: string }
+  | { type: 'restarted'; placementId: string };
+
+export interface PipelineOptions {
+  /** Set false to hold every module at working temperature. */
+  thermal?: boolean;
+}
+
+export interface PipelineTotals {
+  slugCharge: number;
+  shots: number;
+  damageFired: number;
+  burnFired: number;
+  energyUsed: number;
+  /** Heat from adding damage and from bursts. */
+  heatMade: number;
+  bursts: number;
+}
+
+export interface ModuleStatus {
+  placementId: string;
+  module: string;
+  /** 0 is cold, 1 is overheated. */
+  temperature: number;
+  overheated: boolean;
+  state: 'idle' | 'working' | 'blocked';
+  /** 0 to 1 through the current packet. */
+  progress: number;
+  packets: Packet[];
+}
+
+interface Runtime {
+  grid: GridNode;
+  heat: number;
+  /** Heat made this step, applied once every module has acted. */
+  newHeat: number;
+  overheated: boolean;
+  work: Work | null;
+  progress: number;
+  outbox: (Packet | null)[];
+  held: Packet[];
+  /** Steps since the packets in the outbox became ready to leave. */
+  blockedTicks: number;
+  lastInput: number;
+  feederCooldown: number;
+}
+
+interface Move {
+  from: number;
+  output: number;
+  to: number;
+  input: number;
+}
+
+/**
+ * Runs one grid at a fixed 60 steps per second. Within a step every module first acts on
+ * its own state, then heat moves, then packets move, so no module gets to go "first".
+ */
+export class Pipeline {
+  readonly totals: PipelineTotals = {
+    slugCharge: 0,
+    shots: 0,
+    damageFired: 0,
+    burnFired: 0,
+    energyUsed: 0,
+    heatMade: 0,
+    bursts: 0,
+  };
+  battery: number;
+  /** 1 normally; lower while the battery cannot keep up. */
+  poweredSpeed = 1;
+
+  private readonly nodes: Runtime[];
+  private readonly thermal: boolean;
+  private readonly suit: Suit;
+  private events: PipelineEvent[] = [];
+
+  constructor(build: Build, catalog: ModuleCatalog, suit: Suit, options: PipelineOptions = {}) {
+    this.thermal = options.thermal ?? true;
+    this.suit = suit;
+    this.battery = suit.batteryCapacity;
+    this.nodes = compileGrid(build, catalog).map((grid) => ({
+      grid,
+      heat: 0,
+      newHeat: 0,
+      overheated: false,
+      work: null,
+      progress: 0,
+      outbox: new Array<Packet | null>(grid.def.outputs.length).fill(null),
+      held: [],
+      blockedTicks: 0,
+      lastInput: -1,
+      feederCooldown: 0,
+    }));
+  }
+
+  /** Advances one step and returns what happened during it. */
+  step(triggerHeld: boolean): PipelineEvent[] {
+    this.events = [];
+    this.updatePower();
+    const heatDraws = this.runModules(triggerHeld);
+    if (this.thermal) {
+      this.applyNewHeat();
+      this.pullHeat(heatDraws);
+      this.spreadHeat();
+    }
+    this.movePackets();
+    this.burstJams();
+    if (this.thermal) {
+      this.applyNewHeat();
+      this.updateOverheating();
+    }
+    return this.events;
+  }
+
+  status(): ModuleStatus[] {
+    return this.nodes.map((n) => {
+      const waiting = n.outbox.filter((p) => p !== null);
+      const inWork = n.work?.outputs?.filter((p) => p !== null) ?? [];
+      return {
+        placementId: n.grid.placement.id,
+        module: n.grid.def.id,
+        temperature: temperature(n),
+        overheated: n.overheated,
+        state: n.work ? 'working' : waiting.length > 0 ? 'blocked' : 'idle',
+        progress: n.work ? n.progress / n.work.ticks : 0,
+        packets: [...n.held, ...inWork, ...waiting],
+      };
+    });
+  }
+
+  private updatePower(): void {
+    this.battery = Math.min(this.suit.batteryCapacity, this.battery + this.suit.recharge * DT);
+    let demand = 0;
+    for (const n of this.nodes) demand += this.energyDemand(n);
+    // Slowing to match the supply, not just to half, means an empty battery can never
+    // hand out free damage however large the packet is.
+    this.poweredSpeed = demand <= this.battery ? 1 : Math.min(BROWNOUT_SPEED, this.battery / demand);
+  }
+
+  /** Energy this module wants in one step at full speed. */
+  private energyDemand(n: Runtime): number {
+    if (n.overheated) return 0;
+    if (n.work) return ((n.work.nominalDamage ?? 0) * ENERGY_PER_DAMAGE) / n.work.ticks;
+    if (n.grid.def.coolant && this.thermal && this.coolable(n).length > 0) {
+      return n.grid.def.coolant.energyPerSecond * DT;
+    }
+    return 0;
+  }
+
+  private coolable(n: Runtime): Runtime[] {
+    return n.grid.neighbours.map((nb) => this.nodes[nb.index]).filter((nb) => temperature(nb) > COOLANT_TARGET);
+  }
+
+  private spend(energy: number): void {
+    this.battery = Math.max(0, this.battery - energy);
+    this.totals.energyUsed += energy;
+  }
+
+  private addHeat(n: Runtime, heat: number): void {
+    this.totals.heatMade += heat;
+    if (this.thermal) n.newHeat += heat;
+  }
+
+  private applyNewHeat(): void {
+    for (const n of this.nodes) {
+      n.heat += n.newHeat;
+      n.newHeat = 0;
+    }
+  }
+
+  private runModules(triggerHeld: boolean): HeatDraw[] {
+    const draws: HeatDraw[] = [];
+    for (const n of this.nodes) {
+      const { def } = n.grid;
+      if (n.overheated) continue;
+
+      if (def.feeder) {
+        n.feederCooldown = Math.max(0, n.feederCooldown - 1);
+        if (triggerHeld && n.feederCooldown === 0 && isEmpty(n)) {
+          const { charge, intervalTicks } = def.feeder;
+          n.outbox[0] = { charge, momentum: charge, burn: 0 };
+          n.feederCooldown = intervalTicks;
+          this.totals.slugCharge += charge;
+        }
+      }
+
+      if (def.coolant) {
+        const energy = this.energyDemand(n) * this.poweredSpeed;
+        if (energy > 0) {
+          this.spend(energy);
+          draws.push({
+            amount: def.coolant.heatPerSecond * DT * this.poweredSpeed,
+            sources: this.coolable(n),
+            packet: null,
+          });
+        }
+      }
+
+      if (n.work) {
+        const nominal = n.work.nominalDamage ?? 0;
+        const wanted = nominal > 0 ? this.poweredSpeed : 1;
+        const progress = Math.min(wanted, n.work.ticks - n.progress);
+        n.progress += progress;
+        const damageShare = (nominal * progress) / n.work.ticks;
+        this.spend(damageShare * ENERGY_PER_DAMAGE);
+        this.addHeat(n, damageShare * HEAT_PER_DAMAGE);
+        if (n.progress >= n.work.ticks - EPSILON) this.finishWork(n, n.work, draws);
+      }
+    }
+    return draws;
+  }
+
+  private finishWork(n: Runtime, work: Work, draws: HeatDraw[]): void {
+    n.work = null;
+    n.progress = 0;
+    n.blockedTicks = 0;
+    n.outbox = n.grid.def.outputs.map((_, i) => work.outputs?.[i] ?? null);
+    if (work.drawHeat) {
+      const packet = n.outbox.find((p) => p !== null) ?? null;
+      const sources = n.grid.neighbours.map((nb) => this.nodes[nb.index]);
+      draws.push({ amount: work.drawHeat, sources, packet });
+    }
+    if (work.shot) {
+      this.totals.shots++;
+      this.totals.damageFired += work.shot.damage;
+      this.totals.burnFired += work.shot.burn;
+      this.events.push({ type: 'shot', placementId: n.grid.placement.id, shot: work.shot });
+    }
+  }
+
+  /** Igniters and pumps take heat together, sharing fairly when they compete for a module. */
+  private pullHeat(draws: HeatDraw[]): void {
+    const requested = new Map<Runtime, number>();
+    const requests: { draw: HeatDraw; source: Runtime; amount: number }[] = [];
+    for (const draw of draws) {
+      let available = 0;
+      for (const s of draw.sources) available += s.heat;
+      if (available <= 0) continue;
+      const take = Math.min(draw.amount, available);
+      for (const source of draw.sources) {
+        const amount = (take * source.heat) / available;
+        requests.push({ draw, source, amount });
+        requested.set(source, (requested.get(source) ?? 0) + amount);
+      }
+    }
+    const granted = requests.map((r) => r.amount * Math.min(1, r.source.heat / (requested.get(r.source) || 1)));
+    requests.forEach((r, i) => {
+      r.source.heat = Math.max(0, r.source.heat - granted[i]);
+      if (r.draw.packet) r.draw.packet.burn += granted[i];
+    });
+  }
+
+  private spreadHeat(): void {
+    const change = new Float64Array(this.nodes.length);
+    this.nodes.forEach((n, i) => {
+      const t = temperature(n);
+      change[i] -= Math.min(n.heat, n.grid.def.venting * t * DT);
+      for (const nb of n.grid.neighbours) {
+        if (nb.index <= i) continue;
+        const flow = CONDUCTION * nb.edges * (t - temperature(this.nodes[nb.index])) * DT;
+        change[i] -= flow;
+        change[nb.index] += flow;
+      }
+    });
+    this.nodes.forEach((n, i) => (n.heat = Math.max(0, n.heat + change[i])));
+  }
+
+  private updateOverheating(): void {
+    for (const n of this.nodes) {
+      const t = temperature(n);
+      if (!n.overheated && t >= 1) {
+        n.overheated = true;
+        this.events.push({ type: 'overheated', placementId: n.grid.placement.id });
+      } else if (n.overheated && t < RESTART_BELOW) {
+        n.overheated = false;
+        this.events.push({ type: 'restarted', placementId: n.grid.placement.id });
+      }
+    }
+  }
+
+  /**
+   * All packets that can move do so at once. A module counts as free if its own packet is
+   * leaving in the same step, which lets a completely full loop keep turning.
+   */
+  private movePackets(): void {
+    const candidates = new Map<number, Move[]>();
+    this.nodes.forEach((n, from) => {
+      n.outbox.forEach((p, output) => {
+        const link = n.grid.links[output];
+        if (!p || !link || this.nodes[link.to].overheated) return;
+        const move = { from, output, ...link };
+        const rivals = candidates.get(link.to);
+        if (rivals) rivals.push(move);
+        else candidates.set(link.to, [move]);
+      });
+    });
+    if (candidates.size === 0) return;
+
+    // Where several lines compete for one module, the line that went last waits.
+    const chosen = new Map<number, Move>();
+    for (const [to, moves] of candidates) {
+      moves.sort((a, b) => a.input - b.input);
+      const last = this.nodes[to].lastInput;
+      chosen.set(to, moves.find((m) => m.input > last) ?? moves[0]);
+    }
+
+    let moves = this.possibleMoves(chosen);
+    for (const [to, rivals] of [...candidates].sort((a, b) => a[0] - b[0])) {
+      if (rivals.length < 2 || moves.some((m) => m.to === to)) continue;
+      // Its turn, but it can't be let in. Let another line through if that unblocks things.
+      const preferred = chosen.get(to)!;
+      for (const rival of rivals) {
+        if (rival === preferred) continue;
+        chosen.set(to, rival);
+        const attempt = this.possibleMoves(chosen);
+        if (attempt.length > moves.length) {
+          moves = attempt;
+          break;
+        }
+        chosen.set(to, preferred);
+      }
+    }
+
+    const packets = moves.map((m) => {
+      const from = this.nodes[m.from];
+      const packet = from.outbox[m.output]!;
+      from.outbox[m.output] = null;
+      return packet;
+    });
+    moves.forEach((m, i) => this.accept(this.nodes[m.to], packets[i], m.input));
+  }
+
+  /** Starts by assuming every chosen move works, then removes those that can't until it settles. */
+  private possibleMoves(chosen: ReadonlyMap<number, Move>): Move[] {
+    let moves = [...chosen.values()];
+    for (;;) {
+      const leaving = new Map<number, number>();
+      for (const m of moves) leaving.set(m.from, (leaving.get(m.from) ?? 0) + 1);
+      const possible = moves.filter((m) => {
+        const target = this.nodes[m.to];
+        const waiting = target.outbox.reduce((count, p) => count + (p ? 1 : 0), 0);
+        return !target.work && (leaving.get(m.to) ?? 0) === waiting;
+      });
+      if (possible.length === moves.length) return moves;
+      moves = possible;
+    }
+  }
+
+  private accept(n: Runtime, packet: Packet, input: number): void {
+    n.lastInput = input;
+    n.progress = 0;
+    n.work = n.grid.def.process!(packet, {
+      efficiency: this.thermal ? efficiency(temperature(n)) : 1,
+      config: n.grid.placement.config ?? {},
+      held: n.held,
+    });
+  }
+
+  private burstJams(): void {
+    for (const n of this.nodes) {
+      // A feeder with nowhere to send its slug simply waits.
+      if (n.grid.def.feeder || isEmpty(n)) continue;
+      if (++n.blockedTicks < JAM_TICKS) continue;
+      let heat = 0;
+      for (const p of n.outbox) if (p) heat += p.momentum * BURST_HEAT_PER_DAMAGE + p.burn;
+      n.outbox.fill(null);
+      n.blockedTicks = 0;
+      this.addHeat(n, heat);
+      this.totals.bursts++;
+      this.events.push({ type: 'burst', placementId: n.grid.placement.id, heat });
+    }
+  }
+}
+
+interface HeatDraw {
+  amount: number;
+  sources: Runtime[];
+  /** Receives the heat as burn; null when it is simply removed. */
+  packet: Packet | null;
+}
+
+function isEmpty(n: Runtime): boolean {
+  return !n.outbox.some((p) => p !== null);
+}
+
+function temperature(n: Runtime): number {
+  return n.heat / n.grid.def.heatCapacity;
+}
+
+function efficiency(t: number): number {
+  if (t < COOL_BELOW) return COOL_EFFICIENCY;
+  if (t > HOT_ABOVE) return HOT_EFFICIENCY;
+  return 1;
+}

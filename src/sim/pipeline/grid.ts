@@ -1,0 +1,208 @@
+import type { Build, Cell, Dir, ModuleCatalog, ModuleDef, Placement, Port, Rotation, Suit } from './types.ts';
+
+const STEP: readonly Cell[] = [
+  { x: 0, y: -1 },
+  { x: 1, y: 0 },
+  { x: 0, y: 1 },
+  { x: -1, y: 0 },
+];
+
+export interface PlacedShape {
+  cells: Cell[];
+  inputs: Port[];
+  outputs: Port[];
+}
+
+function rotateCell(cell: Cell, width: number, height: number, rotation: Rotation): Cell {
+  let { x, y } = cell;
+  let h = height;
+  let w = width;
+  for (let i = 0; i < rotation; i++) {
+    [x, y] = [h - 1 - y, x];
+    [w, h] = [h, w];
+  }
+  return { x, y };
+}
+
+/** Where a module's cells and ports land on the grid. */
+export function placeShape(def: ModuleDef, at: Pick<Placement, 'x' | 'y' | 'rotation'>): PlacedShape {
+  const width = Math.max(...def.cells.map((c) => c.x)) + 1;
+  const height = Math.max(...def.cells.map((c) => c.y)) + 1;
+  const cell = (c: Cell): Cell => {
+    const r = rotateCell(c, width, height, at.rotation);
+    return { x: r.x + at.x, y: r.y + at.y };
+  };
+  const port = (p: Port): Port => ({ ...cell(p), dir: ((p.dir + at.rotation) % 4) as Dir });
+  return { cells: def.cells.map(cell), inputs: def.inputs.map(port), outputs: def.outputs.map(port) };
+}
+
+export interface Load {
+  weight: number;
+  idlePower: number;
+}
+
+export function buildLoad(build: Build, catalog: ModuleCatalog): Load {
+  const load = { weight: 0, idlePower: 0 };
+  for (const p of build.placements) {
+    const def = moduleDef(catalog, p.module);
+    load.weight += def.weight;
+    load.idlePower += def.idlePower;
+  }
+  return load;
+}
+
+export function moduleDef(catalog: ModuleCatalog, id: string): ModuleDef {
+  if (!Object.hasOwn(catalog, id)) throw new Error(`Unknown module "${id}"`);
+  return catalog[id];
+}
+
+export type PlacementProblem = 'out-of-bounds' | 'overlap' | 'too-heavy' | 'too-much-power';
+export type PlacementResult = { ok: true } | { ok: false; problem: PlacementProblem; message: string };
+
+/**
+ * Can this module go here? A placement with the same id is ignored, so this also
+ * answers "can I move or rotate it". `otherLoad` is what the suit's other grid uses.
+ */
+export function checkPlacement(
+  build: Build,
+  placement: Placement,
+  catalog: ModuleCatalog,
+  suit: Suit,
+  otherLoad: Load = { weight: 0, idlePower: 0 },
+): PlacementResult {
+  const def = moduleDef(catalog, placement.module);
+  const fail = (problem: PlacementProblem, message: string): PlacementResult => ({ ok: false, problem, message });
+
+  const cells = placeShape(def, placement).cells;
+  if (cells.some((c) => c.x < 0 || c.y < 0 || c.x >= build.width || c.y >= build.height)) {
+    return fail('out-of-bounds', `${def.name} does not fit inside the grid here`);
+  }
+
+  const others = build.placements.filter((p) => p.id !== placement.id);
+  for (const other of others) {
+    const otherDef = moduleDef(catalog, other.module);
+    const taken = placeShape(otherDef, other).cells;
+    if (cells.some((c) => taken.some((t) => t.x === c.x && t.y === c.y))) {
+      return fail('overlap', `${otherDef.name} is in the way`);
+    }
+  }
+
+  const load = buildLoad({ ...build, placements: others }, catalog);
+  const weight = load.weight + otherLoad.weight + def.weight;
+  if (weight > suit.weightCap) {
+    return fail('too-heavy', `Needs ${weight} weight; your suit carries ${suit.weightCap}`);
+  }
+  const idlePower = load.idlePower + otherLoad.idlePower + def.idlePower;
+  if (idlePower > suit.idlePowerCap) {
+    return fail('too-much-power', `Needs ${idlePower} power; your suit supplies ${suit.idlePowerCap}`);
+  }
+  return { ok: true };
+}
+
+export interface Link {
+  /** Index of the receiving module. */
+  to: number;
+  /** Which of its inputs. */
+  input: number;
+}
+
+export interface GridNode {
+  placement: Placement;
+  def: ModuleDef;
+  shape: PlacedShape;
+  /** One entry per output port; null when nothing is connected. */
+  links: (Link | null)[];
+  /** Input ports that have something feeding them. */
+  fedInputs: boolean[];
+  /** Modules sharing at least one edge, with the number of shared edges. */
+  neighbours: { index: number; edges: number }[];
+}
+
+/**
+ * Resolves port connections and shared edges. Nodes are ordered by grid position, not
+ * by when they were placed, so the same layout always behaves the same way.
+ */
+export function compileGrid(build: Build, catalog: ModuleCatalog): GridNode[] {
+  const nodes: GridNode[] = build.placements
+    .map((placement): GridNode => {
+      const def = moduleDef(catalog, placement.module);
+      const shape = placeShape(def, placement);
+      return {
+        placement,
+        def,
+        shape,
+        links: def.outputs.map(() => null),
+        fedInputs: def.inputs.map(() => false),
+        neighbours: [],
+      };
+    })
+    .sort((a, b) => cellOrder(a, build.width) - cellOrder(b, build.width));
+
+  const owner = new Int16Array(build.width * build.height).fill(-1);
+  nodes.forEach((node, i) => {
+    for (const c of node.shape.cells) {
+      if (c.x < 0 || c.y < 0 || c.x >= build.width || c.y >= build.height) {
+        throw new Error(`"${node.placement.id}" is outside the grid`);
+      }
+      const at = c.y * build.width + c.x;
+      if (owner[at] !== -1) throw new Error(`"${node.placement.id}" overlaps "${nodes[owner[at]].placement.id}"`);
+      owner[at] = i;
+    }
+  });
+  const ownerAt = (x: number, y: number): number =>
+    x < 0 || y < 0 || x >= build.width || y >= build.height ? -1 : owner[y * build.width + x];
+
+  nodes.forEach((node, i) => {
+    node.shape.outputs.forEach((out, o) => {
+      const x = out.x + STEP[out.dir].x;
+      const y = out.y + STEP[out.dir].y;
+      const to = ownerAt(x, y);
+      if (to === -1) return;
+      const facing = (out.dir + 2) % 4;
+      const input = nodes[to].shape.inputs.findIndex((p) => p.x === x && p.y === y && p.dir === facing);
+      if (input === -1) return;
+      node.links[o] = { to, input };
+      nodes[to].fedInputs[input] = true;
+    });
+
+    const edges = new Map<number, number>();
+    for (const c of node.shape.cells) {
+      for (const s of STEP) {
+        const other = ownerAt(c.x + s.x, c.y + s.y);
+        if (other !== -1 && other !== i) edges.set(other, (edges.get(other) ?? 0) + 1);
+      }
+    }
+    node.neighbours = [...edges].sort((a, b) => a[0] - b[0]).map(([index, n]) => ({ index, edges: n }));
+  });
+  return nodes;
+}
+
+function cellOrder(node: GridNode, width: number): number {
+  return Math.min(...node.shape.cells.map((c) => c.y * width + c.x));
+}
+
+export interface LayoutWarning {
+  /** Module the warning is about, or null for the whole build. */
+  placementId: string | null;
+  message: string;
+}
+
+/** Problems that do not block a build but probably aren't what the player meant. */
+export function layoutWarnings(build: Build, catalog: ModuleCatalog): LayoutWarning[] {
+  const nodes = compileGrid(build, catalog);
+  const warnings: LayoutWarning[] = [];
+  if (!nodes.some((n) => n.def.feeder)) warnings.push({ placementId: null, message: 'Nothing feeds this gun' });
+  if (!nodes.some((n) => n.def.process && n.def.outputs.length === 0)) {
+    warnings.push({ placementId: null, message: 'This gun has no barrel' });
+  }
+  for (const node of nodes) {
+    const placementId = node.placement.id;
+    if (node.links.some((l) => l === null)) {
+      warnings.push({ placementId, message: `${node.def.name} has an output that leads nowhere` });
+    }
+    if (node.def.inputs.length > 0 && !node.fedInputs.some(Boolean)) {
+      warnings.push({ placementId, message: `${node.def.name} has nothing feeding it` });
+    }
+  }
+  return warnings;
+}

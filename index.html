@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Horde stress test</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0c0a10" />
+    <link rel="stylesheet" href="/src/app/style.css" />
+  </head>
+  <body>
+    <div id="arena"></div>
+    <header>
+      <h1>Horde stress test</h1>
+      <p id="live" aria-live="off">Starting…</p>
+    </header>
+    <footer>
+      <fieldset id="presets">
+        <legend>Load</legend>
+      </fieldset>
+      <button id="run" type="button" disabled>Run 15-second test</button>
+    </footer>
+    <section id="result" hidden aria-live="polite">
+      <h2 id="verdict"></h2>
+      <dl id="figures"></dl>
+      <div class="actions">
+        <button id="copy" type="button">Copy result</button>
+        <button id="close" type="button">Close</button>
+      </div>
+    </section>
+    <script type="module" src="/src/app/main.ts"></script>
+  </body>
+</html>
