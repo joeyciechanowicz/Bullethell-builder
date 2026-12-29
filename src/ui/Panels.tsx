@@ -154,7 +154,7 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
         <dd>{percent(bench.brute)}</dd>
         {bench.missed > 0.005 && (
           <>
-            <dt>No room to catch</dt>
+            <dt>Not caught</dt>
             <dd class="bad">{percent(bench.missed)}</dd>
           </>
         )}
