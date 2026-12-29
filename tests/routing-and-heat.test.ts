@@ -25,7 +25,7 @@ describe('crossover', () => {
   it('carries two lines straight across each other', () => {
     const { sim, shots } = run(crossing([['long-barrel', 3, 0], ['scatter-muzzle', 4, 3, RIGHT]]), 240, 300);
     expect(shots.filter((s) => s.pellets === 1).every((s) => s.damage === 4)).toBe(true);
-    expect(shots.filter((s) => s.pellets === 5).map((s) => s.damage)).toEqual([40, 40, 40, 40]);
+    expect(shots.filter((s) => s.pellets === 5).map((s) => s.damage)).toEqual([60, 60, 60, 60]);
     expect(sim.totals.bursts).toBe(0);
   });
 

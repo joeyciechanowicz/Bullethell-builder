@@ -177,7 +177,7 @@ storyline are layered on after that.
 
 | Module | Size | Strength | Weakness |
 |---|---|---|---|
-| Heavy feeder | 2x2 | One big slug a second, good against armour and worth accelerating | Fewer packets, so generators add less; slow against swarms |
+| Heavy feeder | 2x2 | One big slug a second, good against armour and worth accelerating | Fewer packets, so generators add less; wasted on swarms, unless the barrel hits several at once |
 | Heat feeder | 1x2 | Slugs are up to 4 times as fast when hot | Half speed when cold |
 | Furnace accelerator | 1x2 | Adds up to 1 velocity from 80% heat, and makes no heat itself | Adds 0.1 when cool, so it needs hot neighbours |
 | Resonator | 1x2 | Adds 0.5 velocity to packets up to 8 steps apart | Adds less to slower guns, and nothing from 20 steps |
@@ -332,6 +332,8 @@ flags modules that are never worth using and builds that beat everything else.
 `npm run balance -- 240` runs it for 240 seconds on each mix of grid, suit and horde. For every
 module it compares the best build that needs it with the best that doesn't have it. The builds it
 finds are saved in `tools/balance/results`.
+Add a filter and a module, as in `npm run balance -- 120 mid-brutes igniter`, to try only builds
+using that module. The full search can overlook the rarer ones.
 
 ### Is the sandbox good enough to continue?
 

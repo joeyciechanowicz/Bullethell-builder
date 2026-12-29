@@ -1,5 +1,5 @@
 // Looks for modules that are too strong or never worth using. See docs/PLAN.md, step 9.
-// Usage: npm run balance -- [seconds per trial] [only trials whose name contains this]
+// Usage: npm run balance -- [seconds per trial] [only trials whose name contains one of these, split by commas] [module every build must use]
 import { fork } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
@@ -10,13 +10,13 @@ import { nameOf, TRIALS } from './trials.ts';
 const FOLDER = new URL('./results/', import.meta.url);
 
 if (process.send) {
-  process.on('message', ({ name, seconds }) => {
-    const report = search(TRIALS.find((t) => nameOf(t) === name), seconds, 1, () => performance.now());
+  process.on('message', ({ name, seconds, focus }) => {
+    const report = search(TRIALS.find((t) => nameOf(t) === name), seconds, 1, () => performance.now(), focus);
     process.send(report);
   });
 } else {
-  const [seconds = '120', filter = ''] = process.argv.slice(2);
-  const waiting = TRIALS.map(nameOf).filter((n) => n.includes(filter));
+  const [seconds = '120', filter = '', focus] = process.argv.slice(2);
+  const waiting = TRIALS.map(nameOf).filter((n) => filter.split(',').some((part) => n.includes(part)));
   const reports = new Map();
   mkdirSync(FOLDER, { recursive: true });
   const workers = Math.min(availableParallelism(), waiting.length);
@@ -26,13 +26,13 @@ if (process.send) {
     let name;
     const next = () => {
       name = waiting.shift();
-      if (name) return worker.send({ name, seconds: Number(seconds) });
+      if (name) return worker.send({ name, seconds: Number(seconds), focus });
       worker.disconnect();
-      if (--running === 0) summarise(reports);
+      if (--running === 0 && !focus) summarise(reports);
     };
     worker.on('message', (report) => {
       reports.set(name, report);
-      writeFileSync(new URL(`${name}.json`, FOLDER), JSON.stringify(report));
+      writeFileSync(new URL(`${name}${focus ? `-${focus}` : ''}.json`, FOLDER), JSON.stringify(report));
       console.log(`${name}: ${report.fights} fights, best ${report.best.score.toFixed(1)}`);
       next();
     });

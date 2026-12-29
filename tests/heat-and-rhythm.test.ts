@@ -21,14 +21,15 @@ const dps = (build: Build) => benchTest(build, MODULES, SUITS.mid).damagePerSeco
 describe('feeders', () => {
   it('the heavy feeder sends one big slug a second', () => {
     const { shots } = run(layout([['heavy-feeder', 0, 1], ['scatter-muzzle', 0, 0]]), 300, 330);
-    expect(shots.map((s) => s.damage)).toEqual([40, 40, 40, 40, 40]);
+    expect(shots.map((s) => s.damage)).toEqual([60, 60, 60, 60, 60]);
   });
 
   it('gains more from an accelerator than the bullet feeder, and less from a generator', () => {
-    const line = (feeder: ModuleId, module: ModuleId) =>
-      dps(layout([[feeder, 0, 4], [module, 0, 2], ['scatter-muzzle', 0, 1], ['radiator', 2, 2], ['radiator', 2, 0]]));
-    expect(line('heavy-feeder', 'accelerator')).toBeGreaterThan(line('feeder', 'accelerator'));
-    expect(line('heavy-feeder', 'generator')).toBeLessThan(line('feeder', 'generator') * 0.7);
+    const line = (feeder: ModuleId, ...modules: ModuleId[]) =>
+      dps(layout([[feeder, 0, 4], ...modules.map((m) => [m, 0, 2] as const), ['scatter-muzzle', 0, modules.length > 0 ? 1 : 3], ['radiator', 2, 2], ['radiator', 2, 0]] as Parameters<typeof layout>[0]));
+    const gain = (feeder: ModuleId, module: ModuleId) => line(feeder, module) - line(feeder);
+    expect(gain('heavy-feeder', 'accelerator')).toBeGreaterThan(gain('feeder', 'accelerator') * 2);
+    expect(gain('heavy-feeder', 'generator')).toBeLessThan(gain('feeder', 'generator') / 2);
   });
 
   it('the heat feeder is slow until something heats it', () => {

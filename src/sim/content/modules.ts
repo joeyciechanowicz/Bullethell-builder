@@ -64,7 +64,7 @@ const defs = [
     idlePower: 3,
     heatCapacity: 80,
     venting: 6,
-    feeder: { intervalTicks: 60, charge: 40 },
+    feeder: { intervalTicks: 60, charge: 60 },
   },
   {
     id: 'heat-feeder',

@@ -22,8 +22,11 @@ export interface Report {
   modules: Record<string, { with: Elite | null; without: Elite | null }>;
 }
 
-/** Keeps the best build with, and without, every module, and improves on all of them. */
-export function search(trial: Trial, seconds: number, seed: number, now: () => number): Report {
+/**
+ * Keeps the best build with, and without, every module, and improves on all of them.
+ * With a `focus`, only builds using that module count, which gives a rare one a fair chance.
+ */
+export function search(trial: Trial, seconds: number, seed: number, now: () => number, focus?: ModuleId): Report {
   const random = createRandom(seed);
   const mutator = new Mutator(trial.kind, allowance(trial), random);
   const cells = new Map<string, Elite>();
@@ -41,6 +44,7 @@ export function search(trial: Trial, seconds: number, seed: number, now: () => n
 
   const consider = (build: Build): void => {
     const used = new Set(build.placements.map((p) => p.module));
+    if (focus && !used.has(focus) && cells.has(withKey(focus))) return;
     const wanted = mutator.ids.filter((id) => {
       const key = used.has(id) ? withKey(id) : withoutKey(id);
       return !cells.has(key) || cells.get(key)!.score > 0;
@@ -70,7 +74,8 @@ export function search(trial: Trial, seconds: number, seed: number, now: () => n
   const end = now() + seconds * 1000;
   while (now() < end) {
     const parents = [...cells.values()];
-    const from = parents.length === 0 || random() < 0.05 ? mutator.fresh(size) : mutator.pick(parents).build;
+    const focused = focus && random() < 0.5 && cells.get(withKey(focus));
+    const from = focused ? focused.build : parents.length === 0 || random() < 0.05 ? mutator.fresh(size) : mutator.pick(parents).build;
     const child = mutator.mutate(from);
     const output = quickOutput(trial, child);
     if (output === 0 || !mutator.fits(child)) continue;
@@ -79,7 +84,8 @@ export function search(trial: Trial, seconds: number, seed: number, now: () => n
     consider(child);
   }
 
-  const best = [...cells.values()].reduce((a, b) => (b.score > a.score ? b : a));
+  const top = [...cells.values()].reduce((a, b) => (b.score > a.score ? b : a));
+  const best = (focus && cells.get(withKey(focus))) || top;
   const modules: Report['modules'] = {};
   for (const id of mutator.ids) modules[id] = { with: cells.get(withKey(id)) ?? null, without: cells.get(withoutKey(id)) ?? null };
   return { trial, fights, best, modules };
