@@ -13,6 +13,7 @@ import {
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
 import { Battery } from './battery.ts';
+import { plainPacket } from './packet.ts';
 import { compileGrid, type GridNode } from './grid.ts';
 import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
 
@@ -330,7 +331,7 @@ export class Pipeline {
         n.cooldown = Math.max(0, n.cooldown - 1);
         if (triggerHeld && n.cooldown === 0 && isEmpty(n)) {
           const { charge, intervalTicks } = def.feeder;
-          n.outbox[0] = { charge, momentum: charge, burn: 0 };
+          n.outbox[0] = plainPacket(charge);
           n.cooldown = intervalTicks;
           this.observer?.fed(n.grid.placement.id, n.outbox[0]);
           this.totals.slugCharge += charge;
@@ -341,7 +342,7 @@ export class Pipeline {
         n.cooldown = Math.max(0, n.cooldown - 1);
         if (n.cooldown === 0 && n.queue.length > 0 && isEmpty(n)) {
           const charge = n.queue.shift()!;
-          n.outbox[0] = { charge, momentum: charge, burn: 0 };
+          n.outbox[0] = plainPacket(charge);
           n.cooldown = def.collector.intervalTicks;
           this.observer?.fed(n.grid.placement.id, n.outbox[0]);
         }
@@ -390,6 +391,11 @@ export class Pipeline {
       const packet = n.outbox.find((p) => p !== null) ?? null;
       const sources = n.grid.neighbours.map((nb) => this.nodes[nb.index]);
       draws.push({ amount: work.drawHeat, sources, packet });
+    }
+    if (work.pushHeat) {
+      const { neighbours } = n.grid;
+      const into = neighbours.length > 0 ? neighbours.map((nb) => this.nodes[nb.index]) : [n];
+      for (const other of into) this.addHeat(other, work.pushHeat / into.length);
     }
     this.totals.absorbed += work.absorbed ?? 0;
     if (work.shot) {

@@ -71,3 +71,20 @@ export const PROJECTILE_LIMIT = { laptop: 3000, phone: 1000 } as const;
 
 /** A target burns off whatever burn it has over about this long. */
 export const BURN_SECONDS = 3;
+
+/** How far a blast reaches past the edge of what it hits. Its damage halves on the way. */
+export const BLAST_RADIUS = 55;
+export const MINE_BLAST_RADIUS = 70;
+/** Mines go off when an enemy's edge is this near. Someone touching a player who stands still isn't. */
+export const MINE_TRIGGER = 10;
+export const MINE_SECONDS = 6;
+/** Time before a new mine can go off. */
+export const MINE_ARM_SECONDS = 0.3;
+export const MINE_LIMIT = 40;
+
+/** Chill wears off over about this long. */
+export const CHILL_SECONDS = 3;
+/** The most a chilled enemy slows down. */
+export const CHILL_SLOWDOWN = 0.6;
+/** Chill needed for that, for each unit of an enemy's radius. */
+export const CHILL_PER_RADIUS = 0.5;

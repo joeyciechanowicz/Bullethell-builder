@@ -1,4 +1,4 @@
-import { BURN_SECONDS, moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
+import { BURN_SECONDS, CHILL_PER_RADIUS, CHILL_SECONDS, CHILL_SLOWDOWN, moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
 import { Pipeline } from '../pipeline/pipeline.ts';
 import { ShotForecast } from '../pipeline/shot-forecast.ts';
@@ -109,6 +109,16 @@ export function keepApart(body: { x: number; y: number }, other: { x: number; y:
 export function keepInside(body: { x: number; y: number }, radius: number): void {
   body.x = Math.max(radius, Math.min(ARENA_SIZE.width - radius, body.x));
   body.y = Math.max(radius, Math.min(ARENA_SIZE.height - radius, body.y));
+}
+
+/** How fast a chilled target goes, as a share of its usual speed. Big ones take more to slow. */
+export function pace({ chilled, radius }: { chilled: number; radius: number }): number {
+  return 1 - CHILL_SLOWDOWN * Math.min(1, chilled / (radius * CHILL_PER_RADIUS));
+}
+
+/** Warms up for one step. */
+export function thaw(target: { chilled: number }): void {
+  target.chilled = Math.max(0, target.chilled - (target.chilled / CHILL_SECONDS + 0.2) * DT);
 }
 
 /** Burns for one step and returns the damage done. */

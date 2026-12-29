@@ -3,7 +3,7 @@ import type { StepResult } from '../sim/combat/arena.ts';
 import type { FiringRange } from '../sim/combat/firing-range.ts';
 import type { Target } from '../sim/combat/projectiles.ts';
 import { createApp } from './app.ts';
-import { ArenaView, centered, GROUND, polygon } from './arena-view.ts';
+import { ArenaView, centered, CHILLED, GROUND, polygon } from './arena-view.ts';
 import { glowShape, TEXTURE_SCALE } from './textures.ts';
 
 const DUMMY = '#ff4f7b';
@@ -40,7 +40,7 @@ export class RangeView extends ArenaView<FiringRange> {
       this.struck.set(dummy, struck);
       sprite.position.set(dummy.x, dummy.y);
       sprite.scale.set((1 + struck * 0.12) / TEXTURE_SCALE);
-      sprite.tint = dummy.burning > 0.5 ? 0xffb066 : 0xffffff;
+      sprite.tint = dummy.burning > 0.5 ? 0xffb066 : dummy.chilled > 0.5 ? CHILLED : 0xffffff;
     });
   }
 }

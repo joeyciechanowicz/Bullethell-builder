@@ -2,7 +2,7 @@ import { type Application, Graphics, Particle, ParticleContainer, Sprite, Textur
 import { AIM_SECONDS, type Enemy, ENEMY_SHOT_RADIUS, type HordeFight, type HordeStep } from '../sim/combat/horde-fight.ts';
 import { ENEMIES, ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { createApp } from './app.ts';
-import { ArenaView, GROUND, OFFSCREEN, polygon } from './arena-view.ts';
+import { ArenaView, CHILLED, GROUND, OFFSCREEN, polygon } from './arena-view.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
 
 /** Each kind has its own shape as well as its own color. */
@@ -98,7 +98,7 @@ export class HordeView extends ArenaView<HordeFight> {
       p.y = e.y + e.vy * ahead;
       p.rotation = Math.atan2(player.y - e.y, player.x - e.x);
       p.scaleX = p.scaleY = (1 + struck * 0.15 + (aiming ? 0.3 : 0)) / TEXTURE_SCALE;
-      p.tint = e.burning > 0.5 ? BURNING : 0xffffff;
+      p.tint = e.burning > 0.5 ? BURNING : e.chilled > 0.5 ? CHILLED : 0xffffff;
       p.alpha = Math.min(1, e.age / FADE_IN);
     }
     for (const [kind, pool] of this.pools) for (let i = used[kind]; i < pool.length; i++) pool[i].x = OFFSCREEN;

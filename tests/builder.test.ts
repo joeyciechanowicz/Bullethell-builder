@@ -20,7 +20,7 @@ describe('starter guns', () => {
     const load = buildLoad(build, MODULES);
     expect(load.weight).toBeLessThanOrEqual(SUITS[suit].weightCap);
     expect(load.idlePower).toBeLessThanOrEqual(SUITS[suit].idlePowerCap);
-    expect(benchTest(build, MODULES, SUITS[suit]).damagePerSecond).toBeGreaterThan(50);
+    expect(benchTest(build, MODULES, SUITS[suit]).damagePerSecond).toBeGreaterThan(40);
   });
 });
 

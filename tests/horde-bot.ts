@@ -5,8 +5,8 @@ import { MODULES } from '../src/sim/content/modules.ts';
 import { PROJECTILE_LIMIT, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 import type { Build, Suit } from '../src/sim/pipeline/types.ts';
 
-/** Moves simply but sensibly: backs away from whatever is close. */
-export function bot(fight: HordeFight, reach: number): Commands {
+/** Moves simply but sensibly: backs away from whatever is within `danger`. */
+export function bot(fight: HordeFight, reach: number, danger = 260): Commands {
   const { player, enemies } = fight;
   let nearest = Infinity;
   let toNearest = 0;
@@ -20,8 +20,8 @@ export function bot(fight: HordeFight, reach: number): Commands {
       nearest = gap;
       toNearest = Math.atan2(dy, dx);
     }
-    if (gap > 260 || e.kind === 'shooter') continue;
-    const fear = (e.radius / 10) * (1 - gap / 260) ** 2 / Math.max(1, Math.hypot(dx, dy));
+    if (gap > danger || e.kind === 'shooter') continue;
+    const fear = (e.radius / 10) * (1 - gap / danger) ** 2 / Math.max(1, Math.hypot(dx, dy));
     moveX -= dx * fear;
     moveY -= dy * fear;
   }
@@ -40,7 +40,10 @@ export function bot(fight: HordeFight, reach: number): Commands {
 
 export function fight(build: Build, suit: Suit, setup: HordeSetup, seed = 1, maxSeconds = 150, shield?: Build): HordeFight {
   const f = new HordeFight({ gun: build, shield }, MODULES, suit, PROJECTILE_LIMIT.laptop, setup, seed);
-  const long = build.placements.some((p) => p.module === 'long-barrel');
-  for (let i = 0; i < maxSeconds * TICKS_PER_SECOND && f.outcome === 'fighting'; i++) f.step(bot(f, long ? 480 : 220));
+  const has = (id: string) => build.placements.some((p) => p.module === id);
+  const reach = has('long-barrel') || has('rail-barrel') ? 480 : has('nova-ring') ? 90 : has('mine-layer') ? 25 : 220;
+  // A nova only pays off up close.
+  const danger = has('nova-ring') ? 60 : 260;
+  for (let i = 0; i < maxSeconds * TICKS_PER_SECOND && f.outcome === 'fighting'; i++) f.step(bot(f, reach, danger));
   return f;
 }

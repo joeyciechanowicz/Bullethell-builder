@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Fingers } from './fingers.ts';
-import { cellAt, dps, load, module, openEmpty, palette, openGrid } from './helpers.ts';
+import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 
 /** Modules appear above the finger holding them; this undoes touchLift in Builder.tsx. */
 function fingerFor(y: number, screenHeight: number): number {
@@ -8,7 +8,7 @@ function fingerFor(y: number, screenHeight: number): number {
 }
 
 async function middle(page: Page, name: string): Promise<{ x: number; y: number }> {
-  await palette(page, name).scrollIntoViewIfNeeded();
+  await (await showInPalette(page, name)).scrollIntoViewIfNeeded();
   const box = (await palette(page, name).boundingBox())!;
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
@@ -159,6 +159,19 @@ const cutOff = (page: Page, selector: string, edges: Edges) =>
     edges,
   );
 
+/** Opens each group of modules in turn, checking that all of it can be seen. */
+async function everyGroupFits(page: Page, edges: Edges): Promise<void> {
+  const groups = await page.getByRole('group', { name: 'Kind of module' }).getByRole('button').all();
+  expect(groups.length).toBeGreaterThan(2);
+  for (const group of groups) {
+    await group.tap();
+    await expect(group).toHaveAttribute('aria-pressed', 'true');
+    expect(await page.locator('.palette-item:visible').count()).toBeGreaterThan(0);
+    expect(await cutOff(page, '.groups button, .is-open .palette-item', edges)).toEqual([]);
+    expect(await page.locator('.palette').evaluate((e) => e.scrollHeight - e.clientHeight)).toBeLessThanOrEqual(0);
+  }
+}
+
 for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: number; height: number; edges?: Edges }>({
   // Measured from a screenshot of the Claude app on an iPhone.
   'upright in the Claude app': { width: 375, height: 812, edges: { top: 104, bottom: 34, left: 0, right: 0 } },
@@ -180,7 +193,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     }
     // Held sideways, the tools are icons with no visible label.
     expect(await cutOff(page, upright ? '.top button, .top .meter, .tools button, .tabs button' : '.top button, .top .meter, .tabs button', edges)).toEqual([]);
-    if (upright) expect(await cutOff(page, '.palette-item', edges)).toEqual([]);
+    if (upright) await everyGroupFits(page, edges);
 
     await page.locator('.tabs button').last().tap();
     await expect(page.getByTestId('dps')).toHaveText('74');
@@ -201,7 +214,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     // The shield gets the very same space.
     await openGrid(page, 'Shield');
     await load(page, 'Mirror shield');
-    if (upright) expect(await cutOff(page, '.palette-item', edges)).toEqual([]);
+    if (upright) await everyGroupFits(page, edges);
     await page.locator('.tabs button').last().tap();
     await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
     expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
