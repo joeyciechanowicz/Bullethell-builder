@@ -1,12 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Expedition } from '../src/sim/combat/expedition.ts';
-import { MODULES } from '../src/sim/content/modules.ts';
+import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { Fingers } from './fingers.ts';
-import { playerAt } from './helpers.ts';
+import { openGrid, playerAt, showInPalette } from './helpers.ts';
 
 test.setTimeout(90_000);
+// Loot is only kept outside the test lab, where a new player starts.
+test.use({ storageState: { cookies: [], origins: [] } });
 
 const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('gun-builder.loot') ?? 'null'));
 
@@ -51,7 +53,7 @@ test('an expedition remembers what to look for, moves with one thumb, and asks b
 test('what was brought home is kept, and shown before the next expedition', async ({ page }) => {
   await page.addInitScript(() => {
     const modules = { gate: { common: 2, rare: 1, epic: 0 }, conduit: { common: 9 }, nonsense: { common: 1 } };
-    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 120, cores: 1, modules, wanted: 'warhead' }));
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 120, cores: 1, modules, wanted: 'warhead', started: true }));
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore' }).tap();
@@ -80,6 +82,8 @@ test('falling loses the haul', async ({ page }) => {
 
 /** With this in place of chance, the map is always the same, so the test can work out where things are. */
 const CHANCE = 0.37;
+
+const shieldOnly = (name: string) => !worksIn((Object.keys(MODULES) as ModuleId[]).find((id) => MODULES[id].name === name)!, 'gun');
 
 /** Close enough to a crate or an exit to stay inside its circle. */
 const BESIDE = 35;
@@ -128,8 +132,12 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const { modules, scrap } = await stored(page);
     expect(Object.keys(modules).length).toBeGreaterThan(0);
     expect(scrap).toBeGreaterThan(0);
-    await result.getByRole('button', { name: 'Go again' }).tap();
-    await expect(page.getByRole('region', { name: 'Stores' }).getByRole('listitem').first()).toBeVisible();
+    const found = await result.getByRole('listitem').filter({ hasText: 'New' }).first().textContent();
+    await result.getByRole('button', { name: 'Back to builder' }).tap();
+    // Ready to build with.
+    const name = found!.replace(/( × \d+)? New$/, '');
+    await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');
+    await expect((await showInPalette(page, name)).locator('.left')).toContainText(/[1-9]/);
   });
 }
 

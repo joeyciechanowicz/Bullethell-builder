@@ -1,8 +1,9 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
+import { owned, placedCount, type Shortage, shortages } from '../sim/collection.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { STARTERS } from '../sim/content/starters.ts';
+import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
 import { SUITS } from '../sim/content/tuning.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { buildLoad, checkPlacement, layoutWarnings, placeShape } from '../sim/pipeline/grid.ts';
@@ -17,7 +18,7 @@ import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
-import { type Builds, loadWork, NO_SHIELD, saveWork } from './storage.ts';
+import { type Builds, loadLoot, loadWork, type Mode, NO_SHIELD, saveLoot, saveWork } from './storage.ts';
 import { Tool, usePress } from './Tool.tsx';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
@@ -76,12 +77,30 @@ function useMedia(query: string): boolean {
   return matches;
 }
 
+const plural = (module: ModuleId) => `${MODULES[module].name}s`;
+
+function describe(short: readonly Shortage[]): string {
+  if (short.length === 0) return '';
+  return `Needs ${short.map(({ module, count }) => `${count} more ${count === 1 ? MODULES[module].name : plural(module)}`).join(', ')}`;
+}
+
 function turned(rotation: Rotation): Rotation {
   return ((rotation + 1) % 4) as Rotation;
 }
 
-export function Builder() {
-  const [work] = useState(() => loadWork() ?? { builds: { gun: STARTERS[0].build, shield: NO_SHIELD }, suit: { ...SUITS.early } });
+interface BuilderProps {
+  mode: Mode;
+  onMode(mode: Mode): void;
+}
+
+/** What you wear the first time. The starting set has everything it needs. */
+function firstBuilds(mode: Mode): Builds {
+  return { gun: STARTERS[0].build, shield: mode === 'gear' ? STARTER_SHIELDS[0].build : NO_SHIELD };
+}
+
+export function Builder({ mode, onMode }: BuilderProps) {
+  const [work] = useState(() => loadWork(mode) ?? { builds: firstBuilds(mode), suit: { ...SUITS.early } });
+  const [loot, setLoot] = useState(loadLoot);
   /** Which grid is open. Everything on screen but the suit's limits belongs to it. */
   const [kind, setKind] = useState<GridKind>('gun');
   const [gun, changeGun] = useReducer(edit, work.builds.gun, createEditor);
@@ -97,7 +116,8 @@ export function Builder() {
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [shieldBench, setShieldBench] = useState<ShieldBenchResult | null>(null);
-  const [notice, setNotice] = useState('');
+  // Anyone who was here before there was gear to own will wonder where their work went.
+  const [notice, setNotice] = useState(() => (mode === 'gear' && !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : ''));
   const [screen, setScreen] = useState<'range' | 'horde' | 'expedition' | 'debug' | null>(null);
   /** What phones show beside or below the grid. Larger screens show everything. */
   const [openTab, setTab] = useState<Tab>('modules');
@@ -111,19 +131,26 @@ export function Builder() {
   let tab = openTab === 'details' && !chosen ? 'modules' : openTab;
   // Held sideways, the modules are always in view and need no tab.
   if (tab === 'modules' && !upright) tab = 'results';
+  const other = builds[kind === 'gun' ? 'shield' : 'gun'];
   /** Weight and power are shared, so the other grid's modules count too. */
-  const otherLoad = useMemo(() => buildLoad(builds[kind === 'gun' ? 'shield' : 'gun'], MODULES), [builds, kind]);
+  const otherLoad = useMemo(() => buildLoad(other, MODULES), [other]);
+  /** Copies you could still place. The lab never runs out. */
+  const left = (module: ModuleId) => (mode === 'lab' ? Infinity : owned(loot, module) - placedCount(module, [build, other]));
+  /** What you would need to wear this along with the other grid, or nothing if you have it all. */
+  const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(shortages(loot, [next, other])));
   const ownLoad = buildLoad(build, MODULES);
   const load = { weight: ownLoad.weight + otherLoad.weight, idlePower: ownLoad.idlePower + otherLoad.idlePower };
   const warnings = useMemo(() => {
     const list = layoutWarnings(build, MODULES, kind);
     if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy for this suit' });
     if (load.idlePower > suit.idlePowerCap) list.unshift({ placementId: null, message: 'Needs more power than this suit has' });
+    const short = lacking(build);
+    if (short) list.unshift({ placementId: null, message: short });
     return list;
-  }, [builds, kind, suit]);
+  }, [builds, kind, suit, loot]);
 
   // Saved along with the edit itself, so closing the page straight after loses nothing.
-  useLayoutEffect(() => saveWork(builds, suit), [builds, suit]);
+  useLayoutEffect(() => saveWork(mode, builds, suit), [builds, suit]);
 
   useEffect(() => {
     // Let the edit appear before spending time on the test.
@@ -154,6 +181,18 @@ export function Builder() {
     return { x: at.x / CELL, y: at.y / CELL };
   }, []);
 
+  const check = (placement: Placement): { ok: true } | { ok: false; message: string } => {
+    const module = placement.module as ModuleId;
+    const isNew = !build.placements.some((p) => p.id === placement.id);
+    if (isNew && left(module) <= 0) return { ok: false, message: allPlaced(module) };
+    return checkPlacement(build, placement, MODULES, suit, otherLoad);
+  };
+
+  const allPlaced = (module: ModuleId) => {
+    const count = owned(loot, module);
+    return count === 1 ? `Your only ${MODULES[module].name} is in use` : `All ${count} of your ${plural(module)} are in use`;
+  };
+
   /** Where a held module would land, or null when it is away from the grid. */
   const landing = (placement: Placement, grab: Point, at: Point): Ghost | null => {
     const cell = toCells(at);
@@ -169,16 +208,26 @@ export function Builder() {
       x: keepInside(cell.x - grab.x, build.width, 'x'),
       y: keepInside(cell.y - grab.y, build.height, 'y'),
     };
-    return { placement: spot, ok: checkPlacement(build, spot, MODULES, suit, otherLoad).ok };
+    return { placement: spot, ok: check(spot).ok };
   };
 
   const heldAt = (d: Drag): Point => ({ x: d.at.x, y: d.at.y - (d.touch ? touchLift(d.at.y) : 0) });
 
   const place = (placement: Placement) => {
-    const result = checkPlacement(build, placement, MODULES, suit, otherLoad);
+    const result = check(placement);
+    const isNew = !build.placements.some((p) => p.id === placement.id);
     if (result.ok) dispatch({ type: 'put', placement });
     else setNotice(result.message);
+    // That was the last one, so there is nothing more to place.
+    if (result.ok && isNew && left(placement.module as ModuleId) === 1) setArmed(null);
     return result.ok;
+  };
+
+  /** A module taken off here can be in the other grid by now, so there may be no going back. */
+  const travel = (type: 'undo' | 'redo') => {
+    const short = lacking(edit(editor, { type }).build);
+    if (short && short !== lacking(build)) setNotice(`Can't ${type}. ${short}`);
+    else dispatch({ type });
   };
 
   const armedPlacement = (a: { module: ModuleId; rotation: Rotation }): Placement => ({
@@ -260,6 +309,7 @@ export function Builder() {
   };
 
   const pressPalette = (module: ModuleId, e: TargetedPointerEvent<HTMLElement>) => {
+    if (left(module) <= 0) return setNotice(allPlaced(module));
     startDrag(e, { id: freshId(build), module, x: 0, y: 0, rotation: 0 }, true);
   };
 
@@ -270,6 +320,7 @@ export function Builder() {
   };
 
   const addFromKeyboard = (module: ModuleId) => {
+    if (left(module) <= 0) return setNotice(allPlaced(module));
     const base = { id: freshId(build), module, rotation: 0 as Rotation };
     const spot = firstFreeSpot({ build, catalog: MODULES, suit, otherLoad }, base);
     if (spot) {
@@ -395,8 +446,8 @@ export function Builder() {
     if (dialogOpen || screen || (e.target as Element).closest?.('input')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
-      if (key === 'z') dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
-      else if (key === 'y') dispatch({ type: 'redo' });
+      if (key === 'z') travel(e.shiftKey ? 'redo' : 'undo');
+      else if (key === 'y') travel('redo');
       else return;
       e.preventDefault();
       return;
@@ -426,7 +477,7 @@ export function Builder() {
   const shownShield = builds.shield.placements.length > 0 ? shieldBench : null;
   let hint = notice;
   if (ghost && !ghost.ok) {
-    const result = checkPlacement(build, ghost.placement, MODULES, suit, otherLoad);
+    const result = check(ghost.placement);
     if (!result.ok) hint = result.message;
   }
   if (!hint && armed) hint = `Tap the grid to place ${MODULES[armed.module].name}`;
@@ -467,12 +518,14 @@ export function Builder() {
             Test fire
           </button>
           <button type="button" class="primary" onClick={() => setScreen('expedition')}>
-            Explore
+            {mode === 'lab' ? 'Practice' : 'Explore'}
           </button>
         </header>
 
         <Palette
           kind={kind}
+          left={left}
+          owned={(module) => mode === 'lab' || owned(loot, module) > 0}
           armed={armed?.module ?? null}
           removing={held !== null && !held.isNew}
           onPress={pressPalette}
@@ -500,8 +553,8 @@ export function Builder() {
             />
           </div>
           <div class="tools" role="toolbar" aria-label="Edit">
-            <Tool label="Undo" icon="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" disabled={editor.past.length === 0} onPress={() => dispatch({ type: 'undo' })} />
-            <Tool label="Redo" icon="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" disabled={editor.future.length === 0} onPress={() => dispatch({ type: 'redo' })} />
+            <Tool label="Undo" icon="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" disabled={editor.past.length === 0} onPress={() => travel('undo')} />
+            <Tool label="Redo" icon="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" disabled={editor.future.length === 0} onPress={() => travel('redo')} />
             <Tool label="Rotate" icon="M19 12a7 7 0 1 1-2-5M17 2v5h-5" disabled={!drag && !armed && !chosen} onPress={rotate} />
             <Tool label="Remove" icon="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" disabled={!chosen} onPress={remove} />
             {zoom.scale > 1 && <Tool label="Fit" icon="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" onPress={() => setZoom(NO_ZOOM)} />}
@@ -536,6 +589,7 @@ export function Builder() {
 
         {dialog === 'upgrades' && (
           <UpgradesDialog
+            mode={mode}
             suit={suit}
             builds={builds}
             onChange={setSuit}
@@ -547,6 +601,9 @@ export function Builder() {
           <BuildsDialog
             kind={kind}
             build={build}
+            mode={mode}
+            onMode={onMode}
+            lacking={lacking}
             onClose={() => setDialog(null)}
             onLoad={(next: Build, name, suitId) => {
               const own = buildLoad(next, MODULES);
@@ -573,7 +630,19 @@ export function Builder() {
         <RangeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
       )}
       {screen === 'horde' && <HordeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
-      {screen === 'expedition' && <ExpeditionScreen loadout={builds} suit={suit} onLeave={() => setScreen(null)} />}
+      {screen === 'expedition' && (
+        <ExpeditionScreen
+          loadout={builds}
+          suit={suit}
+          loot={loot}
+          practice={mode === 'lab'}
+          onLoot={(next) => {
+            setLoot(next);
+            return saveLoot(next);
+          }}
+          onLeave={() => setScreen(null)}
+        />
+      )}
       {screen === 'debug' && <DebugScreen build={builds.gun} suit={suit} onLeave={() => setScreen(null)} />}
     </>
   );

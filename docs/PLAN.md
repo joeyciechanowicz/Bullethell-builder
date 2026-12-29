@@ -355,7 +355,9 @@ deeper. Back at base, upgrade and rebuild.
 - **You choose a module to look for** before setting out. It turns up more often, in the zones that
   have it, so you can farm for it.
 - **Staying longer than 4 minutes** brings more and tougher enemies every minute, in every zone.
-- The builder as it is now stays, as a **test lab** where everything is unlocked.
+- The first builder stays, as a **test lab** where everything is unlocked. It keeps its own work,
+  and expeditions from there are practice: nothing found is kept. The Builds dialog switches
+  between it and your gear.
 
 ### Where modules come from
 
@@ -366,7 +368,12 @@ deeper. Back at base, upgrade and rebuild.
 | From the middle zone | Heavy feeder, igniter, chiller, compressor, crossover, overflow valve, heat sink, delay coil, reflector |
 | Deepest zone | Rail barrel, nova ring, warhead, resonator, furnace accelerator, heat engine, pulse emitter |
 
-Every copy is an item of its own, so a gun with four generators needs four of them.
+Every copy is an item of its own, so a gun with four generators needs four of them. The gun and
+shield share what you own.
+
+You begin with 1 bullet feeder, 2 generators, 1 accelerator, 1 scatter muzzle, 2 radiators,
+1 collector and 1 absorber. The simplest gun and shield use all but a generator and a radiator,
+and weigh exactly what the first suit can carry.
 
 ### Stars and tiers
 

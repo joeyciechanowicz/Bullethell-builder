@@ -1,4 +1,4 @@
-import type { Haul } from '../sim/combat/expedition.ts';
+import { type Loot, startingLoot, withStartingSet } from '../sim/collection.ts';
 import { type Tier, TIERS, zoneOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
@@ -7,7 +7,12 @@ import { resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 
-const WORK_KEY = 'gun-builder.work';
+/** Where you build: with what you own, or in the test lab, where everything is unlocked. */
+export type Mode = 'gear' | 'lab';
+
+const MODE_KEY = 'gun-builder.mode';
+/** The lab came first, so its key is the plain one. */
+const WORK_KEYS: Readonly<Record<Mode, string>> = { gear: 'gun-builder.gear', lab: 'gun-builder.work' };
 const SAVED_KEY = 'gun-builder.saved';
 const HORDE_KEY = 'gun-builder.horde';
 const LOOT_KEY = 'gun-builder.loot';
@@ -50,8 +55,14 @@ export type Builds = Readonly<Record<GridKind, Build>>;
 
 export const NO_SHIELD: Build = { ...SHIELD_GRIDS[0], placements: [] };
 
-export function loadWork(): { builds: Builds; suit: Suit } | null {
-  const data = read(WORK_KEY);
+export const loadMode = (): Mode => (read(MODE_KEY) === 'lab' ? 'lab' : 'gear');
+
+export function saveMode(mode: Mode): void {
+  write(MODE_KEY, mode);
+}
+
+export function loadWork(mode: Mode): { builds: Builds; suit: Suit } | null {
+  const data = read(WORK_KEYS[mode]);
   if (!isRecord(data) || typeof data.code !== 'string') return null;
   // Work saved before grids could be upgraded was always in the second size.
   const gun = readBuild('gun', data.code, data.grid ?? 1);
@@ -78,10 +89,10 @@ function readSuit(data: unknown): Suit {
   return suit;
 }
 
-export function saveWork({ gun, shield }: Builds, suit: Suit): void {
+export function saveWork(mode: Mode, { gun, shield }: Builds, suit: Suit): void {
   const level = (kind: GridKind, build: Build) =>
     GRID_SIZES[kind].findIndex((g) => g.width === build.width && g.height === build.height);
-  write(WORK_KEY, {
+  write(WORK_KEYS[mode], {
     code: encodeBuild(gun),
     suit,
     grid: level('gun', gun),
@@ -120,43 +131,24 @@ export function saveHorde(setup: HordeSetup): void {
   write(HORDE_KEY, setup);
 }
 
-/** Everything brought home from expeditions. */
-export interface Loot {
-  scrap: number;
-  cores: number;
-  /** How many of each module, by tier. */
-  modules: Partial<Record<ModuleId, Record<Tier, number>>>;
-  /** What the last expedition was looking for. */
-  wanted: ModuleId | null;
-}
-
 const isLoot = (id: unknown): id is ModuleId => typeof id === 'string' && Object.hasOwn(MODULES, id) && zoneOf(id as ModuleId) >= 0;
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
 
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
+  if (!isRecord(data)) return startingLoot();
   const loot: Loot = { scrap: 0, cores: 0, modules: {}, wanted: null };
-  if (!isRecord(data)) return loot;
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
   if (isLoot(data.wanted)) loot.wanted = data.wanted;
-  if (!isRecord(data.modules)) return loot;
-  for (const [id, tiers] of Object.entries(data.modules)) {
+  for (const [id, tiers] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
     if (!isLoot(id) || !isRecord(tiers)) continue;
     loot.modules[id] = Object.fromEntries(TIERS.map((tier) => [tier, count(tiers[tier])])) as Record<Tier, number>;
   }
-  return loot;
+  // Loot from before there was a starting set.
+  return data.started === true ? loot : withStartingSet(loot);
 }
 
 export function saveLoot(loot: Loot): boolean {
-  return write(LOOT_KEY, loot);
-}
-
-export function bank(loot: Loot, haul: Haul): Loot {
-  const modules = { ...loot.modules };
-  for (const { module, tier } of haul.modules) {
-    const had = modules[module] ?? { common: 0, rare: 0, epic: 0 };
-    modules[module] = { ...had, [tier]: had[tier] + 1 };
-  }
-  return { ...loot, scrap: loot.scrap + haul.scrap, cores: loot.cores + haul.cores, modules };
+  return write(LOOT_KEY, { ...loot, started: true });
 }

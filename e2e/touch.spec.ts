@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FOUND_FROM } from '../src/sim/content/loot.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 
@@ -233,13 +234,31 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     expect(box.y + box.height).toBeLessThanOrEqual(size.height - edges.bottom);
     await dialog.getByRole('button', { name: 'Close' }).tap();
 
-    await page.getByRole('button', { name: 'Explore' }).tap();
+    await page.getByRole('button', { name: 'Practice' }).tap();
     expect(await cutOff(page, 'dialog h2, .wanted span, .wanted small, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
     expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
   });
 }
+
+test('a full collection still fits an upright phone, numbers and all', async ({ page }) => {
+  const edges = { top: 104, bottom: 34, left: 0, right: 0 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await reserveEdges(page, edges);
+  const modules = Object.fromEntries(FOUND_FROM.flat().map((id) => [id, { common: 88, rare: 0, epic: 0 }]));
+  await page.addInitScript((modules) => {
+    localStorage.setItem('gun-builder.mode', '"gear"');
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, wanted: null, started: true }));
+  }, modules);
+  await page.goto('/');
+  expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
+  await everyGroupFits(page, edges);
+  await openGrid(page, 'Shield');
+  await everyGroupFits(page, edges);
+  await page.getByRole('button', { name: 'Explore' }).tap();
+  expect(await cutOff(page, '.dialog-action button', edges)).toEqual([]);
+});
 
 test('modules can be picked up, and removed, from an upright phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 708 });

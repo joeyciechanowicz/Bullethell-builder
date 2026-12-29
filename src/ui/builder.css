@@ -232,6 +232,29 @@ button[aria-pressed='true'] {
   background: var(--raised);
 }
 
+/* Every copy is already placed. */
+.palette-item.is-spent .module-picture,
+.palette-item.is-spent > span {
+  opacity: 0.45;
+}
+
+.palette-item .left {
+  margin-left: 6px;
+  color: var(--accent);
+}
+
+.lacking {
+  color: var(--bad);
+}
+
+.found-list .new {
+  color: var(--good);
+}
+
+.places button {
+  flex: 1;
+}
+
 .palette-item small {
   display: flex;
   flex-wrap: wrap;
@@ -1461,6 +1484,7 @@ dialog::backdrop {
   }
 
   .palette-item {
+    position: relative;
     grid-template: 26px auto / 1fr;
     justify-items: center;
     align-content: start;
@@ -1476,6 +1500,19 @@ dialog::backdrop {
 
   .palette-item small {
     display: none;
+  }
+
+  /* In the corner of the picture, so names keep their room. */
+  .palette-item .left {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 15px);
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .left .unseen {
+    right: 0;
   }
 
   .module-picture {

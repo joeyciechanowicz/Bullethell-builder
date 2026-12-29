@@ -9,12 +9,23 @@ export interface Found {
   tier: Tier;
 }
 
-/** Modules everyone begins with. More copies turn up in every zone. */
-const STARTING: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber'];
+/**
+ * What everyone begins with: enough for the simplest gun and shield, and a little to play with.
+ * More copies turn up in every zone.
+ */
+export const STARTING_SET = {
+  feeder: 1,
+  generator: 2,
+  accelerator: 1,
+  'scatter-muzzle': 1,
+  radiator: 2,
+  collector: 1,
+  absorber: 1,
+} as const satisfies Partial<Record<ModuleId, number>>;
 
 /** What each zone adds to the zones before it. Conduits are never loot, as everyone has plenty. */
 export const FOUND_FROM: readonly (readonly ModuleId[])[] = [
-  [...STARTING, 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
+  [...(Object.keys(STARTING_SET) as ModuleId[]), 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
   ['heavy-feeder', 'igniter', 'chiller', 'compressor', 'crossover', 'overflow-valve', 'heat-sink', 'delay-coil', 'reflector'],
   ['rail-barrel', 'nova-ring', 'warhead', 'resonator', 'furnace-accelerator', 'heat-engine', 'pulse-emitter'],
 ];

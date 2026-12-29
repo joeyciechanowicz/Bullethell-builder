@@ -24,6 +24,10 @@ const GROUPS: { name: string; modules: ModuleId[] }[] = [
 
 interface PaletteProps {
   kind: GridKind;
+  /** Modules never owned are left out. */
+  owned(module: ModuleId): boolean;
+  /** Copies still to place, or Infinity. */
+  left(module: ModuleId): number;
   armed: ModuleId | null;
   /** A placed module is being dragged, so dropping it here removes it. */
   removing: boolean;
@@ -31,13 +35,13 @@ interface PaletteProps {
   onKeyboardAdd(module: ModuleId): void;
 }
 
-export function Palette({ kind, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
-  const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind)) })).filter(
+export function Palette({ kind, owned, left, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
+  const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind) && owned(id)) })).filter(
     (g) => g.modules.length > 0,
   );
   /** Remembered for each grid, as they have different groups. */
   const [picked, setPicked] = useState<Partial<Record<GridKind, string>>>({});
-  const open = picked[kind] ?? groups[0].name;
+  const open = groups.find(({ name }) => name === picked[kind])?.name ?? groups[0].name;
   return (
     <nav class="palette" aria-label="Modules">
       <div class="groups" role="group" aria-label="Kind of module">
@@ -50,11 +54,12 @@ export function Palette({ kind, armed, removing, onPress, onKeyboardAdd }: Palet
           <h2>{group.name}</h2>
           {group.modules.map((id) => {
             const def = MODULES[id];
+            const count = left(id);
             return (
               <button
                 key={id}
                 type="button"
-                class="palette-item"
+                class={`palette-item ${count <= 0 ? 'is-spent' : ''}`}
                 aria-pressed={armed === id}
                 title={def.description}
                 onPointerDown={(e) => onPress(id, e)}
@@ -64,6 +69,13 @@ export function Palette({ kind, armed, removing, onPress, onKeyboardAdd }: Palet
                 <ModulePicture module={id} />
                 <span>
                   {def.name}
+                  {count < Infinity && (
+                    <b class="left" title="Left to place">
+                      <span class="unseen">, </span>
+                      {Math.max(0, count)}
+                      <span class="unseen"> left</span>
+                    </b>
+                  )}
                   <small>
                     <span>Weight {def.weight}</span>
                     {def.idlePower > 0 && <span>Power {def.idlePower}</span>}
