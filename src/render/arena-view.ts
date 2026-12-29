@@ -1,5 +1,5 @@
 import { type Application, BitmapText, Container, Graphics, Particle, ParticleContainer, Sprite, type Texture } from 'pixi.js';
-import { type Arena, ARENA_SIZE, type StepResult } from '../sim/combat/arena.ts';
+import type { Arena, ArenaSize, StepResult } from '../sim/combat/arena.ts';
 import type { Blast, Target } from '../sim/combat/projectiles.ts';
 import { MINE_SECONDS, TICKS_PER_SECOND } from '../sim/content/tuning.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
@@ -62,7 +62,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly targetMark = new Graphics();
   /** Bursts outwards when a shot the ring was counting down to leaves. */
   private readonly release = new Graphics();
-  private readonly ground = new Graphics();
+  protected readonly ground = new Graphics();
   private readonly blastLayer = new Graphics();
   private blasts: (Blast & { age: number; color?: number })[] = [];
   private ringShown = false;
@@ -93,7 +93,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.release.circle(0, 0, RING_RADIUS).stroke({ width: 4, color: RING_COLOR });
     this.release.alpha = 0;
 
-    this.world.addChild(floor(), this.ground, this.targets, this.blastLayer, this.shotLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
+    this.world.addChild(floor(arena.size), this.ground, this.targets, this.blastLayer, this.shotLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
     app.stage.addChild(this.world);
   }
 
@@ -135,6 +135,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
 
     this.drawRing(ahead, elapsed);
 
+    this.ground.clear();
+    this.drawGround();
     this.drawMines();
     this.drawBlasts(elapsed);
     this.drawTargets(ahead, elapsed);
@@ -181,8 +183,10 @@ export abstract class ArenaView<A extends Arena = Arena> {
       .stroke({ width: 4, color, alpha: 0.55 + progress * 0.45, cap: 'round' });
   }
 
+  /** For anything that lies on the floor. */
+  protected drawGround(): void {}
+
   private drawMines(): void {
-    this.ground.clear();
     for (const { x, y, damage, age, chill, burn } of this.arena.projectiles.mines) {
       const color = burn > 0 ? BURNING_SHOT : chill > 0 ? CHILLED_SHOT : SHOT;
       const size = Math.min(13, 5 + Math.sqrt(damage) * 0.8);
@@ -269,8 +273,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
     };
     this.world.scale.set(scale);
     this.world.position.set(
-      place(this.arena.player.x, width, ARENA_SIZE.width),
-      place(this.arena.player.y, height, ARENA_SIZE.height),
+      place(this.arena.player.x, width, this.arena.size.width),
+      place(this.arena.player.y, height, this.arena.size.height),
     );
   }
 }
@@ -289,8 +293,7 @@ export function polygon(sides: number): [number, number][] {
   });
 }
 
-function floor(): Graphics {
-  const { width, height } = ARENA_SIZE;
+function floor({ width, height }: Readonly<ArenaSize>): Graphics {
   const g = new Graphics();
   for (let x = 100; x < width; x += 100) g.moveTo(x, 0).lineTo(x, height);
   for (let y = 100; y < height; y += 100) g.moveTo(0, y).lineTo(width, y);

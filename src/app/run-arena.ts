@@ -14,7 +14,7 @@ interface ArenaRun<Scene extends ArenaScene> {
   /** Loads the graphics. */
   open(): Promise<Scene>;
   step(commands: Commands, scene: Scene): void;
-  report(): void;
+  report(scene: Scene): void;
   fail(): void;
 }
 
@@ -41,7 +41,7 @@ export function runArena<Scene extends ArenaScene>(parent: HTMLElement, run: Are
       opened.draw(ahead, elapsed / 1000);
       if (now - reportedAt < REPORT_INTERVAL) return;
       reportedAt = now;
-      run.report();
+      run.report(opened);
     };
     request = requestAnimationFrame(frame);
   };

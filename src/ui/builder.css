@@ -9,6 +9,8 @@
   --accent: #ffe45c;
   --good: #5cf2d6;
   --bad: #ff8078;
+  --rare: #6fb4ff;
+  --epic: #d58cff;
 }
 
 * {
@@ -702,6 +704,8 @@ select {
 /* Firing range */
 .range {
   position: fixed;
+  /* Nothing in here takes part in layout, so this only records what the phone reserves. */
+  padding-bottom: env(safe-area-inset-bottom);
   z-index: 10;
   inset: 0;
   background: var(--ground);
@@ -825,6 +829,81 @@ select {
 
 .fight-result .row button {
   flex: 1;
+}
+
+.range-damage.haul b {
+  color: var(--accent);
+  font-size: 20px;
+}
+
+.range-damage.haul {
+  line-height: 1.25;
+}
+
+.found-note {
+  flex: 1 0 100%;
+  text-align: center;
+  text-shadow: 0 0 6px var(--ground);
+}
+
+.wanted {
+  display: grid;
+  gap: 4px;
+}
+
+.found-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 6px 0;
+  list-style: none;
+}
+
+.found-list li {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--raised);
+  font-size: 13px;
+}
+
+.tier-rare {
+  color: var(--rare);
+}
+
+.tier-epic {
+  color: var(--epic);
+}
+
+.choices {
+  display: grid;
+  gap: 8px;
+}
+
+.choice {
+  display: grid;
+  grid-template-columns: 48px 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  text-align: left;
+}
+
+.choice .module-picture {
+  justify-self: center;
+  max-width: 48px;
+  max-height: 48px;
+}
+
+.choice small {
+  display: block;
+}
+
+.choice-rare {
+  border-color: var(--rare);
+}
+
+.choice-epic {
+  border-color: var(--epic);
 }
 
 .stick {
@@ -1117,6 +1196,12 @@ dialog::backdrop {
     padding: 3px 8px;
   }
 
+  .top > button {
+    padding: 0 6px;
+    font-size: 14px;
+    white-space: nowrap;
+  }
+
   .meter {
     width: 104px;
   }
@@ -1131,6 +1216,31 @@ dialog::backdrop {
     width: min(640px, calc(100% - 24px));
     /* Leaves the way back to the builder uncovered. */
     margin-bottom: 8px;
+  }
+
+  .fight-result.one-column {
+    grid-template-columns: 1fr;
+    width: min(460px, calc(100% - 24px));
+  }
+
+  .fight-result:has(.choices) {
+    width: min(720px, calc(100% - 24px));
+  }
+
+  .choices {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .choice {
+    grid-template-columns: 1fr;
+    align-content: start;
+    gap: 6px;
+    line-height: 1.25;
+  }
+
+  .choice .module-picture {
+    justify-self: start;
+    height: 32px;
   }
 
   .fight-result h2,
@@ -1196,22 +1306,20 @@ dialog::backdrop {
     display: block;
   }
 
-  .bench-actions button[aria-label='Fight a horde'] {
-    display: none;
-  }
-
   .bench {
-    grid-template-columns: 1fr 110px;
+    grid-template-columns: 1fr 158px;
     align-items: center;
   }
 
   .bench-main,
   .bench-actions {
-    margin: 0 0 8px;
+    margin: 0 0 4px;
   }
 
   .bench-actions {
-    grid-template-columns: 1fr;
+    grid-template-columns: none;
+    grid-auto-columns: 1fr;
+    grid-auto-flow: column;
   }
 
   .bench dl,
@@ -1220,6 +1328,7 @@ dialog::backdrop {
   }
 
   .bench dl {
+    row-gap: 0;
     font-size: 14px;
   }
 

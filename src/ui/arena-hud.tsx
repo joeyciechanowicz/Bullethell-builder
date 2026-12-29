@@ -1,3 +1,4 @@
+import type { Covered } from '../render/battle-view.ts';
 import { PROJECTILE_LIMIT } from '../sim/content/tuning.ts';
 import type { Pipeline } from '../sim/pipeline/pipeline.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
@@ -9,6 +10,13 @@ export const projectileLimit = usesTouch ? PROJECTILE_LIMIT.phone : PROJECTILE_L
 export const CONTROLS_HELP = usesTouch
   ? 'Hold anywhere and push to move. Your gun fires at the nearest enemy by itself'
   : 'Move with WASD, or hold and drag the mouse. Your gun fires at the nearest enemy by itself';
+
+/** How much of the arena the gauges and the phone's own bars cover. */
+export function coveredBy(gauges: HTMLElement): Covered {
+  const { bottom, left, right } = gauges.getBoundingClientRect();
+  const reserved = parseFloat(getComputedStyle(gauges.closest('.range')!).paddingBottom);
+  return { top: bottom, right: innerWidth - right, bottom: reserved, left };
+}
 
 export interface GunReading {
   /** All from 0 to 1. */

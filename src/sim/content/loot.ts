@@ -1,0 +1,57 @@
+import { MODULES, type ModuleId } from './modules.ts';
+
+export const TIERS = ['common', 'rare', 'epic'] as const;
+export type Tier = (typeof TIERS)[number];
+
+/** A module lying around, or on its way home. */
+export interface Found {
+  module: ModuleId;
+  tier: Tier;
+}
+
+/** Modules everyone begins with. More copies turn up in every zone. */
+const STARTING: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber'];
+
+/** What each zone adds to the zones before it. Conduits are never loot, as everyone has plenty. */
+export const FOUND_FROM: readonly (readonly ModuleId[])[] = [
+  [...STARTING, 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
+  ['heavy-feeder', 'igniter', 'chiller', 'compressor', 'crossover', 'overflow-valve', 'heat-sink', 'delay-coil', 'reflector'],
+  ['rail-barrel', 'nova-ring', 'warhead', 'resonator', 'furnace-accelerator', 'heat-engine', 'pulse-emitter'],
+];
+
+/** How often a zone gives one of its own modules, rather than one from an earlier zone. */
+const OWN_SHARE = 0.55;
+/** How often it is the module you set out to find, in the zones that have it. */
+const WANTED_SHARE = 0.4;
+
+/** Chance of each tier, by zone. */
+const TIER_CHANCES: readonly Readonly<Record<Tier, number>>[] = [
+  { common: 1, rare: 0, epic: 0 },
+  { common: 0.88, rare: 0.12, epic: 0 },
+  { common: 0.62, rare: 0.3, epic: 0.08 },
+];
+
+const pick = <T>(items: readonly T[], random: () => number): T => items[Math.floor(random() * items.length)];
+
+/** The first zone a module is found in, or -1 for one that is never loot. */
+export const zoneOf = (module: ModuleId): number => FOUND_FROM.findIndex((modules) => modules.includes(module));
+
+export function rollFound(zone: number, wanted: ModuleId | null, random: () => number): Found {
+  let module: ModuleId;
+  if (wanted && zoneOf(wanted) >= 0 && zoneOf(wanted) <= zone && random() < WANTED_SHARE) module = wanted;
+  else {
+    const from = zone === 0 || random() < OWN_SHARE ? zone : Math.floor(random() * zone);
+    module = pick(FOUND_FROM[from], random);
+  }
+  const chances = TIER_CHANCES[zone];
+  const roll = random();
+  const tier = roll < chances.epic ? 'epic' : roll < chances.epic + chances.rare ? 'rare' : 'common';
+  return { module, tier };
+}
+
+/** Carried modules slow you down by this share of what they weigh when worn. */
+const CARRIED_SHARE = 0.35;
+
+export function carriedWeight(modules: readonly Found[]): number {
+  return modules.reduce((sum, { module }) => sum + MODULES[module].weight, 0) * CARRIED_SHARE;
+}

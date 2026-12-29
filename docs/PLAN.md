@@ -17,8 +17,8 @@ first: is building weapons this way fun and deep enough to carry half the game?
 | Shield | The same pipeline in reverse: incoming hits are processed |
 | Combat | Horde shooter |
 | Death | Lose that run's haul, keep your equipped gear |
-| Loot | Fixed stats per module type, plus rare quirks that change behaviour |
-| Upgrades | Branching choices with trade-offs |
+| Loot | Modules, found as loot. A small set is there from the start |
+| Upgrades | Duplicates raise a module through common, rare and epic, with 5 stars in each. Legendaries are one of a kind and get their own upgrades |
 | Look | Neon vector, drawn in code |
 | Tech | TypeScript and PixiJS |
 | Main device | **A phone, held upright.** The game is optimised for mobile first; larger screens get the same game with more room |
@@ -212,17 +212,7 @@ Decided for later:
 - Blocked hits charge the battery only through a **rare** module, the siphon.
 - No healing for now. It may become a group of modules used instead of a shield.
 
-### Upgrades and quirks
-
-These come after the full set. Each module gets a choice of two upgrades, and rare finds
-have quirks. Examples:
-
-- **Explosion generator**: 50% more charge with double heat, *or* a 1x2 footprint
-  with 30% less charge.
-- **Accelerator**: a bigger boost for already fast packets, *or* half the power draw.
-- **Splitter**: a third output, *or* an adjustable split ratio.
-- **Quirks**: an extra output port, works best when hot, passes every fourth packet
-  through instantly.
+Upgrades are planned in [section 7](#7-progress).
 
 ## 4. Sandbox features
 
@@ -283,7 +273,7 @@ src/
   sim/        Pure game logic: no graphics, no browser APIs
     pipeline/   Grid, ports, packets, heat, power (used by gun and shield)
     combat/     Player, enemies, projectiles, collisions
-    content/    Modules, upgrades, quirks and enemies, defined as data
+    content/    Modules, enemies, zones and loot, defined as data
   render/     PixiJS combat view
   ui/         Builder, debugger, menus and saves (Preact, with an SVG grid)
   app/        Game loop, input
@@ -324,7 +314,13 @@ tests with both mouse and emulated touch.
 | 7. Shield | Second grid and 4 shield modules | It reuses the gun's pipeline code without a separate copy |
 | 8. Full module set | The 16 modules in section 3, in groups | Each has a horde or a build it is right for, and one it is wrong for |
 | 9. Tuning | Automated build search, playtest | The checks below are answered |
-| 10. Progress | Unlocks, upgrades and quirks, then a storyline | To be planned once the set is complete |
+| 10. Expedition | One map with three zones, crates, exits and carried loot | A run takes 3 to 5 minutes, and going deeper is a real decision |
+| 11. Collection | Starting set, crates, and a builder that only offers what you own | You can go from the starting set to a gun built from loot |
+| 12. Stars and tiers | Spare copies raise modules, on a workshop tab | An upgrade can be made in a few taps on a phone |
+| 13. Legendaries | The first five, with upgrades that change their name | Each one changes how you build |
+| 14. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
+| 15. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
+| 16. Storyline | Planned separately | The loop is fun without it |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -344,18 +340,87 @@ using that module. The full search can overlook the rarer ones.
 
 If these fail, change the pipeline rules before building expeditions.
 
-## 7. After the sandbox
+## 7. Progress
 
-**Phase 2: the full loop.** One expedition map, with rising danger the longer you stay
-and extraction points to bank your haul. Loot is modules, upgrade materials, suit
-parts and bigger gun grids. Carried loot counts against suit weight, so a lighter build can
-bring more home. A home base holds the workshop and storage, and is the only place to
-rebuild. Each run should bring back at least one thing worth redesigning around, which is
-what keeps the 50/50 split honest.
+### The loop
 
-**Phase 3: content.** More regions, each pushing a different kind of build: cold areas
-that favour hot guns, armoured enemies that favour single heavy shots, dense swarms
-that favour splitting. Then bosses, more modules and deeper upgrades.
+Build at base, go on an expedition of 3 to 5 minutes, pick up loot, then leave with it or push
+deeper. Back at base, upgrade and rebuild.
+
+- **One map with three zones.** Each is more dangerous than the last, and has better loot.
+- **Exits in every zone** bank the haul. Dying loses the haul, but never your gear.
+- **Loot is heavy.** Picked-up modules slow you down like the ones you wear, so greed makes the
+  way out harder.
+- **Crates offer 3 modules and you take one**, so bad luck can't block the gun you have in mind.
+- **You choose a module to look for** before setting out. It turns up more often, in the zones that
+  have it, so you can farm for it.
+- **Staying longer than 4 minutes** brings more and tougher enemies every minute, in every zone.
+- The builder as it is now stays, as a **test lab** where everything is unlocked.
+
+### Where modules come from
+
+| | Modules |
+|---|---|
+| From the start | Bullet feeder, generator, accelerator, scatter muzzle, radiator, collector, absorber, and unlimited conduits |
+| Every zone | Splitter, merger, gate, heat pipe, coolant pump, long barrel, mine layer, heat feeder, deflector plate |
+| From the middle zone | Heavy feeder, igniter, chiller, compressor, crossover, overflow valve, heat sink, delay coil, reflector |
+| Deepest zone | Rail barrel, nova ring, warhead, resonator, furnace accelerator, heat engine, pulse emitter |
+
+Every copy is an item of its own, so a gun with four generators needs four of them.
+
+### Stars and tiers
+
+A module climbs through three tiers, **common, rare and epic**, with **5 stars** in each.
+
+- **3 spare copies of the same tier**, and some scrap, add one star.
+- At 5 stars, 3 more spares lift it to 1 star in the next tier.
+- Each step adds a little: more damage for modules that deal it, less weight or power for the
+  rest. A 5-star epic is about 30% better than a new common.
+
+| Goal | Copies, if made only from commons |
+|---|---|
+| 5-star common | 13 |
+| 1-star rare | 16 |
+| 1-star epic | 256 |
+| 5-star epic | 3,328 |
+
+Deeper zones also drop rares and epics, each worth many commons. A good run in the deepest zone
+might bring 6 commons, 3 rares and a quarter of an epic of the module you want, which makes a
+5-star epic about 30 runs of farming. It is meant to be a serious effort.
+
+Spares count at the same tier, whatever their stars. Needing 3 copies with the same number of
+stars at every step would take 3 to the power of 14, nearly 5 million commons.
+
+### Legendaries
+
+- **One of a kind.** Each is found once, only one can be placed, and each does something no other
+  module can.
+- **Upgraded one by one**, five times each, with cores from the deepest zone. The last upgrades
+  cost the most.
+- **Every upgrade is a choice of stat, and adds its syllable to the name**: power *ka*, cooling
+  *ve*, lightness *li*, low power use *no*, speed *zi*. Echo chamber becomes Echo Ka, Echo Kave,
+  and so on. The same choices in the same order always give the same name.
+- **Choices are permanent**, apart from a very costly reset.
+
+| First legendaries | What they do |
+|---|---|
+| Siphon | Blocked hits charge the battery |
+| Echo chamber | Every fourth packet comes out twice |
+| Sunheart | A generator that can't overheat, but heats everything around it |
+| Singularity barrel | Shots drag enemies together |
+| Phase link | Joins two spots on the grid with no conduits between them |
+
+### Materials
+
+- **Scrap**, from every zone and from breaking down spares, pays for stars and tiers.
+- **Cores**, one or two a run from the deepest zone, pay for legendaries.
+- Suit limits and bigger grids cost both.
+
+### Later
+
+More maps, each pushing a different kind of build: cold areas that favour hot guns, armoured
+enemies that favour single heavy shots, dense swarms that favour splitting. Then bosses, a group
+of healing modules, and more legendaries.
 
 ## 8. Main risks
 

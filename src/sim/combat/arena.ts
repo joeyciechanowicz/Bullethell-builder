@@ -12,7 +12,13 @@ const DT = 1 / TICKS_PER_SECOND;
 /** Burn weaker than this is dealt at once, so fires go out instead of fading forever. */
 const EMBERS = 0.05;
 
-export const ARENA_SIZE = { width: 2000, height: 1200 };
+export interface ArenaSize {
+  width: number;
+  height: number;
+}
+
+/** Where guns are tested. Expeditions have a map of their own. */
+export const ARENA_SIZE: Readonly<ArenaSize> = { width: 2000, height: 1200 };
 
 /** What the player wants to do, whichever device they are using. The gun fires by itself. */
 export interface Commands {
@@ -44,7 +50,8 @@ export interface StepResult {
 /** What every place to shoot in shares: a player who moves, their gun, and its shots. */
 export abstract class Arena {
   readonly player: { x: number; y: number; aim: number };
-  readonly speed: number;
+  readonly size: Readonly<ArenaSize>;
+  speed: number;
   readonly projectiles: Projectiles;
   readonly gun: Pipeline;
   readonly shield: Shield;
@@ -53,15 +60,16 @@ export abstract class Arena {
   private readonly autoAim: AutoAim;
   private readonly spread = createRandom(1);
 
-  constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }) {
+  constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }, size = ARENA_SIZE) {
     const { gun: build, shield = NO_SHIELD } = loadout;
+    this.size = size;
     this.player = { ...start, aim: 0 };
     this.gun = new Pipeline(build, catalog, suit);
     this.forecast = new ShotForecast(this.gun);
     this.autoAim = new AutoAim(this.gun);
     this.speed = moveSpeed(buildLoad(build, catalog).weight + buildLoad(shield, catalog).weight);
     this.shield = new Shield(shield, catalog, suit, this.gun.supply);
-    this.projectiles = new Projectiles(projectileLimit);
+    this.projectiles = new Projectiles(projectileLimit, size);
   }
 
   /** What the gun is aiming at. */
@@ -75,7 +83,7 @@ export abstract class Arena {
     p.x += (moveX / length) * this.speed * DT;
     p.y += (moveY / length) * this.speed * DT;
     for (const o of obstacles) keepApart(p, o, o.radius + PLAYER_RADIUS);
-    keepInside(p, PLAYER_RADIUS);
+    keepInside(p, PLAYER_RADIUS, this.size);
   }
 
   protected shoot(shot: Shot): void {
@@ -107,9 +115,9 @@ export function keepApart(body: { x: number; y: number }, other: { x: number; y:
   body.y = other.y + awayY * gap;
 }
 
-export function keepInside(body: { x: number; y: number }, radius: number): void {
-  body.x = Math.max(radius, Math.min(ARENA_SIZE.width - radius, body.x));
-  body.y = Math.max(radius, Math.min(ARENA_SIZE.height - radius, body.y));
+export function keepInside(body: { x: number; y: number }, radius: number, size: Readonly<ArenaSize>): void {
+  body.x = Math.max(radius, Math.min(size.width - radius, body.x));
+  body.y = Math.max(radius, Math.min(size.height - radius, body.y));
 }
 
 /** How fast a chilled target goes, as a share of its usual speed. Big ones take more to slow. */
