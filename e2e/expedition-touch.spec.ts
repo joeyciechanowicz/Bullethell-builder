@@ -1,10 +1,12 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Expedition } from '../src/sim/combat/expedition.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
-import { STARTERS } from '../src/sim/content/starters.ts';
+import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
+import { placedCount } from '../src/sim/collection.ts';
+import { encodeBuild } from '../src/ui/build-code.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { Fingers } from './fingers.ts';
-import { openGrid, playerAt, showInPalette } from './helpers.ts';
+import { load, openGrid, playerAt, showInPalette } from './helpers.ts';
 
 test.setTimeout(90_000);
 // Loot is only kept outside the test lab, where a new player starts.
@@ -64,8 +66,13 @@ test('what was brought home is kept, and shown before the next expedition', asyn
 });
 
 test('falling loses the haul', async ({ page }) => {
+  test.setTimeout(150_000);
   await page.setViewportSize({ width: 375, height: 640 });
   await page.goto('/');
+  // Unarmed, so it doesn't take long.
+  await load(page, 'Empty grid');
+  await openGrid(page, 'Shield');
+  await load(page, 'Empty grid');
   await setOut(page);
   // Straight into the deeper zones, where standing still ends quickly.
   await page.keyboard.down('KeyW');
@@ -74,7 +81,7 @@ test('falling loses the haul', async ({ page }) => {
     const leave = page.getByRole('button', { name: 'Leave them, stay light' });
     if (await leave.isVisible()) await leave.tap();
     await expect(result).toBeVisible({ timeout: 100 });
-  }).toPass({ timeout: 75_000 });
+  }).toPass({ timeout: 120_000 });
   await expect(result).toContainText('Everything you carried is lost');
   await expect(result.getByRole('button', { name: 'Go again' })).toBeInViewport({ ratio: 1 });
   expect((await stored(page)).scrap).toBe(0);
@@ -84,6 +91,18 @@ test('falling loses the haul', async ({ page }) => {
 const CHANCE = 0.37;
 
 const shieldOnly = (name: string) => !worksIn((Object.keys(MODULES) as ModuleId[]).find((id) => MODULES[id].name === name)!, 'gun');
+
+/** Gear that can hold its own in the first zone, however slowly the page runs, and the modules it takes. */
+function goodGear() {
+  const gun = STARTERS.find((s) => s.name === 'Cooled loop')!.build;
+  const shield = STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build;
+  const ids = Object.keys(MODULES) as ModuleId[];
+  const modules = Object.fromEntries(ids.map((id) => [id, { common: placedCount(id, [gun, shield]) }]).filter(([, n]) => (n as { common: number }).common > 0));
+  return {
+    gear: { code: encodeBuild(gun), shield: encodeBuild(shield, 'shield'), grid: 1, shieldGrid: 0, suit: SUITS.mid },
+    loot: { scrap: 0, cores: 0, modules, wanted: null, started: true },
+  };
+}
 
 /** Close enough to a crate or an exit to stay inside its circle. */
 const BESIDE = 35;
@@ -110,7 +129,12 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     test.setTimeout(150_000);
     const map = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 10, null, CHANCE * 2 ** 32);
     await page.setViewportSize(size);
-    await page.addInitScript((chance) => (Math.random = () => chance), CHANCE);
+    await page.addInitScript(({ chance, gear, loot }) => {
+      Math.random = () => chance;
+      if (localStorage.getItem('gun-builder.gear')) return;
+      localStorage.setItem('gun-builder.gear', JSON.stringify(gear));
+      localStorage.setItem('gun-builder.loot', JSON.stringify(loot));
+    }, { chance: CHANCE, ...goodGear() });
     await page.goto('/');
     await setOut(page);
 
@@ -121,7 +145,10 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     for (const button of await crate.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
     // Presses right after it opens don't count.
     await page.waitForTimeout(400);
-    await choices.first().tap();
+    const choice = choices.first();
+    const name = (await choice.getAttribute('aria-label'))!.replace(/^(Common|Rare|Epic) /, '');
+    const isNew = (await choice.textContent())!.includes('new to you');
+    await choice.tap();
     await expect(crate).toHaveCount(0);
     await expect(page.getByTestId('haul')).toContainText(/[1-9]\d* modules?/);
 
@@ -129,13 +156,12 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     await walkTo(page, map.exits[0], () => result.isVisible());
     await expect(result).toContainText('Home with your haul');
     await expect(result.getByRole('button', { name: 'Go again' })).toBeInViewport({ ratio: 1 });
-    const { modules, scrap } = await stored(page);
-    expect(Object.keys(modules).length).toBeGreaterThan(0);
+    const { scrap } = await stored(page);
     expect(scrap).toBeGreaterThan(0);
-    const found = await result.getByRole('listitem').filter({ hasText: 'New' }).first().textContent();
+    const found = result.getByRole('listitem').filter({ hasText: name }).first();
+    await expect(found).toContainText(isNew ? 'New' : name);
     await result.getByRole('button', { name: 'Back to builder' }).tap();
-    // Ready to build with.
-    const name = found!.replace(/( × \d+)? New$/, '');
+    // Ready to build with, as the gear uses every copy there was before.
     await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');
     await expect((await showInPalette(page, name)).locator('.left')).toContainText(/[1-9]/);
   });
