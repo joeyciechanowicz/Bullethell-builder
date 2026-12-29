@@ -1,4 +1,6 @@
-import { MODULES } from '../sim/content/modules.ts';
+import type { Haul } from '../sim/combat/expedition.ts';
+import { type Tier, TIERS, zoneOf } from '../sim/content/loot.ts';
+import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
 import { GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
@@ -8,14 +10,19 @@ import { decodeBuild, encodeBuild } from './build-code.ts';
 const WORK_KEY = 'gun-builder.work';
 const SAVED_KEY = 'gun-builder.saved';
 const HORDE_KEY = 'gun-builder.horde';
+const LOOT_KEY = 'gun-builder.loot';
 
 export interface SavedBuild {
   name: string;
   code: string;
 }
 
-/** Storage can be blocked or hold anything, so reads fall back and writes may be dropped. */
+/** What could not be stored, so that it lasts at least until the page is closed. */
+const unsaved = new Map<string, unknown>();
+
+/** Storage can be blocked or hold anything, so reads fall back. */
 function read(key: string): unknown {
+  if (unsaved.has(key)) return unsaved.get(key);
   try {
     return JSON.parse(localStorage.getItem(key) ?? 'null');
   } catch {
@@ -23,11 +30,14 @@ function read(key: string): unknown {
   }
 }
 
+/** Returns whether it will still be there next time. */
 function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    unsaved.delete(key);
     return true;
   } catch {
+    unsaved.set(key, value);
     return false;
   }
 }
@@ -108,4 +118,45 @@ export function loadHorde(): HordeSetup {
 
 export function saveHorde(setup: HordeSetup): void {
   write(HORDE_KEY, setup);
+}
+
+/** Everything brought home from expeditions. */
+export interface Loot {
+  scrap: number;
+  cores: number;
+  /** How many of each module, by tier. */
+  modules: Partial<Record<ModuleId, Record<Tier, number>>>;
+  /** What the last expedition was looking for. */
+  wanted: ModuleId | null;
+}
+
+const isLoot = (id: unknown): id is ModuleId => typeof id === 'string' && Object.hasOwn(MODULES, id) && zoneOf(id as ModuleId) >= 0;
+const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
+
+export function loadLoot(): Loot {
+  const data = read(LOOT_KEY);
+  const loot: Loot = { scrap: 0, cores: 0, modules: {}, wanted: null };
+  if (!isRecord(data)) return loot;
+  loot.scrap = count(data.scrap);
+  loot.cores = count(data.cores);
+  if (isLoot(data.wanted)) loot.wanted = data.wanted;
+  if (!isRecord(data.modules)) return loot;
+  for (const [id, tiers] of Object.entries(data.modules)) {
+    if (!isLoot(id) || !isRecord(tiers)) continue;
+    loot.modules[id] = Object.fromEntries(TIERS.map((tier) => [tier, count(tiers[tier])])) as Record<Tier, number>;
+  }
+  return loot;
+}
+
+export function saveLoot(loot: Loot): boolean {
+  return write(LOOT_KEY, loot);
+}
+
+export function bank(loot: Loot, haul: Haul): Loot {
+  const modules = { ...loot.modules };
+  for (const { module, tier } of haul.modules) {
+    const had = modules[module] ?? { common: 0, rare: 0, epic: 0 };
+    modules[module] = { ...had, [tier]: had[tier] + 1 };
+  }
+  return { ...loot, scrap: loot.scrap + haul.scrap, cores: loot.cores + haul.cores, modules };
 }

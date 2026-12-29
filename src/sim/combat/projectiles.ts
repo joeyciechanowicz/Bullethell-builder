@@ -11,7 +11,7 @@ import {
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
 import type { Shot } from '../pipeline/types.ts';
-import { ARENA_SIZE } from './arena.ts';
+import { ARENA_SIZE, type ArenaSize } from './arena.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -91,10 +91,13 @@ export class Projectiles {
   extra = 0;
   /** What found no room, added to the next shot that does. */
   private waiting = NOTHING;
-  private readonly grid = new SpatialGrid(ARENA_SIZE.width, ARENA_SIZE.height, 40, TARGET_LIMIT);
+  private readonly grid: SpatialGrid;
+  private readonly size: Readonly<ArenaSize>;
   private biggest = 0;
 
-  constructor(limit: number) {
+  constructor(limit: number, size = ARENA_SIZE) {
+    this.size = size;
+    this.grid = new SpatialGrid(size.width, size.height, 40, TARGET_LIMIT);
     this.limit = limit;
     this.x = new Float32Array(limit);
     this.y = new Float32Array(limit);
@@ -172,7 +175,7 @@ export class Projectiles {
       this.x[i] += dx;
       this.y[i] += dy;
       this.reach[i] -= travel;
-      const outside = this.x[i] < 0 || this.y[i] < 0 || this.x[i] > ARENA_SIZE.width || this.y[i] > ARENA_SIZE.height;
+      const outside = this.x[i] < 0 || this.y[i] < 0 || this.x[i] > this.size.width || this.y[i] > this.size.height;
       if (outside || this.reach[i] <= 0) this.remove(i);
     }
   }

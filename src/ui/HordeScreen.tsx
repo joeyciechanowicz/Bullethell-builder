@@ -14,7 +14,7 @@ import {
 } from '../sim/content/enemies.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
-import { CONTROLS_HELP, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
+import { CONTROLS_HELP, coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
 import { loadHorde, saveHorde } from './storage.ts';
 
@@ -131,6 +131,7 @@ interface FightProps extends HordeScreenProps {
 
 function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: FightProps) {
   const arena = useRef<HTMLDivElement>(null);
+  const gauges = useRef<HTMLDivElement>(null);
   const [fight] = useState(() => new HordeFight(loadout, MODULES, suit, projectileLimit, setup, Math.random() * 2 ** 32));
   const [hud, setHud] = useState<Hud>({ health: PLAYER_HEALTH, left: fight.total, room: 1, gun: NO_READING });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
@@ -148,7 +149,10 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
         view.record(fight.step(commands));
         if (fight.outcome !== 'fighting' && !timer) timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
-      report: () => {
+      report: (view) => {
+        // One last frame can come after the screen has closed.
+        if (!gauges.current) return;
+        view.covered = coveredBy(gauges.current);
         setHud({ health: fight.health, left: fight.left, room: fight.shield.pipeline.room, gun: readGun(fight.gun, suit) });
         parent.dataset.player = `${Math.round(fight.player.x)},${Math.round(fight.player.y)}`;
       },
@@ -169,7 +173,7 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
   return (
     <>
       <div class="range-arena" ref={arena} data-testid="arena" />
-      <div class="range-top">
+      <div class="range-top" ref={gauges}>
         <button type="button" aria-label="Back to builder" onClick={onLeave}>
           Back<span class="roomy-only"> to builder</span>
         </button>

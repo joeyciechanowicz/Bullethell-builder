@@ -231,6 +231,13 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     const box = (await dialog.boundingBox())!;
     expect(box.y).toBeGreaterThanOrEqual(edges.top);
     expect(box.y + box.height).toBeLessThanOrEqual(size.height - edges.bottom);
+    await dialog.getByRole('button', { name: 'Close' }).tap();
+
+    await page.getByRole('button', { name: 'Explore' }).tap();
+    expect(await cutOff(page, 'dialog h2, .wanted span, .wanted small, .dialog-action button', edges)).toEqual([]);
+    await page.getByRole('button', { name: 'Set out' }).tap();
+    await page.locator('[data-testid=arena][data-player]').waitFor();
+    expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
   });
 }
 

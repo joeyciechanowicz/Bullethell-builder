@@ -11,6 +11,7 @@ import { DebugScreen } from './DebugScreen.tsx';
 import { BuildsDialog, type SuitId, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
+import { ExpeditionScreen } from './ExpeditionScreen.tsx';
 import { HordeScreen } from './HordeScreen.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
@@ -97,7 +98,7 @@ export function Builder() {
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [shieldBench, setShieldBench] = useState<ShieldBenchResult | null>(null);
   const [notice, setNotice] = useState('');
-  const [screen, setScreen] = useState<'range' | 'horde' | 'debug' | null>(null);
+  const [screen, setScreen] = useState<'range' | 'horde' | 'expedition' | 'debug' | null>(null);
   /** What phones show beside or below the grid. Larger screens show everything. */
   const [openTab, setTab] = useState<Tab>('modules');
   const [dialog, setDialog] = useState<'upgrades' | 'builds' | null>(null);
@@ -462,11 +463,11 @@ export function Builder() {
           <button type="button" onClick={() => setDialog('builds')}>
             Builds
           </button>
-          <button type="button" class="primary" onClick={() => setScreen('range')}>
+          <button type="button" onClick={() => setScreen('range')}>
             Test fire
           </button>
-          <button type="button" class="upright-only" aria-label="Fight a horde" onClick={() => setScreen('horde')}>
-            Fight
+          <button type="button" class="primary" onClick={() => setScreen('expedition')}>
+            Explore
           </button>
         </header>
 
@@ -572,6 +573,7 @@ export function Builder() {
         <RangeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
       )}
       {screen === 'horde' && <HordeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
+      {screen === 'expedition' && <ExpeditionScreen loadout={builds} suit={suit} onLeave={() => setScreen(null)} />}
       {screen === 'debug' && <DebugScreen build={builds.gun} suit={suit} onLeave={() => setScreen(null)} />}
     </>
   );
