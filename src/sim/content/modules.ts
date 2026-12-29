@@ -1,4 +1,4 @@
-import { E, N, S, W, type Cell, type ModuleDef, type Packet } from '../pipeline/types.ts';
+import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet } from '../pipeline/types.ts';
 
 /** Reads a shape drawn with '#' for filled cells. */
 function shape(...rows: string[]): Cell[] {
@@ -23,6 +23,10 @@ const GENERATOR_CHARGE = 20;
 const ACCELERATOR_VELOCITY = 0.25;
 const COMPRESSOR_PACKETS = 3;
 const IGNITER_HEAT = 5;
+const ABSORBER_CHARGE = 15;
+/** Heat per point of damage, on top of what every module pays. */
+const ABSORBER_HEAT = 1;
+const REFLECTOR_HEAT = 0.75;
 export const DEFAULT_GATE_THRESHOLD = 40;
 
 /** Unrotated modules point up: packets enter from the south and leave to the north. */
@@ -213,6 +217,75 @@ const defs = [
     venting: 4,
     coolant: { heatPerSecond: 30, energyPerSecond: 8 },
   },
+  {
+    id: 'collector',
+    name: 'Collector',
+    description: 'Takes hits into the shield. Up to 6 can wait; more go straight to you',
+    cells: shape('##'),
+    inputs: [],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 4,
+    idlePower: 1,
+    heatCapacity: 50,
+    venting: 4,
+    collector: { queue: 6, intervalTicks: 4 },
+  },
+  {
+    id: 'absorber',
+    name: 'Absorber',
+    description: 'Removes up to 15 damage from each hit and turns it into heat',
+    cells: shape('#', '#'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 5,
+    idlePower: 3,
+    heatCapacity: 60,
+    venting: 6,
+    stopsHits: true,
+    process: (p, { efficiency }) => {
+      const absorbed = Math.min(p.charge, ABSORBER_CHARGE * efficiency);
+      const left = scaled(p, 1 - absorbed / p.charge);
+      return {
+        ticks: 12,
+        nominalDamage: absorbed,
+        heat: absorbed * ABSORBER_HEAT,
+        absorbed,
+        outputs: [left.charge > 0 ? left : null],
+      };
+    },
+  },
+  {
+    id: 'delay-coil',
+    name: 'Delay coil',
+    description: 'Holds up to 6 hits for 1.5 seconds each, to spread out a burst',
+    cells: shape('##', '##'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 6,
+    idlePower: 2,
+    heatCapacity: 60,
+    venting: 8,
+    delay: { ticks: 90, capacity: 6 },
+  },
+  {
+    id: 'reflector',
+    name: 'Reflector',
+    description: 'Fires what is left of a hit at the nearest enemy. Runs hot',
+    cells: shape('#', '#'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [],
+    weight: 7,
+    idlePower: 4,
+    heatCapacity: 60,
+    venting: 5,
+    stopsHits: true,
+    process: (p) => ({
+      ticks: 15,
+      nominalDamage: p.charge,
+      heat: p.charge * REFLECTOR_HEAT,
+      shot: shot(p, { pellets: 1, spread: 0, range: 1 }),
+    }),
+  },
   conduit('conduit', 'Conduit', N),
   conduit('conduit-right', 'Right-turn conduit', E),
   conduit('conduit-left', 'Left-turn conduit', W),
@@ -241,3 +314,18 @@ function shot(p: Packet, barrel: { pellets: number; spread: number; range: numbe
 export type ModuleId = (typeof defs)[number]['id'];
 
 export const MODULES = Object.fromEntries<ModuleDef>(defs.map((d) => [d.id, d])) as Record<ModuleId, ModuleDef>;
+
+const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
+  'feeder',
+  'generator',
+  'accelerator',
+  'igniter',
+  'long-barrel',
+  'scatter-muzzle',
+]);
+const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'absorber', 'delay-coil', 'reflector']);
+
+/** Whether a module can go in this kind of grid. Routing and cooling work in both. */
+export function worksIn(module: string, kind: GridKind): boolean {
+  return !(kind === 'gun' ? SHIELD_ONLY : GUN_ONLY).has(module);
+}

@@ -12,6 +12,7 @@ const COLORS = {
   route: '#b9a5ee',
   fire: '#5cf2d6',
   cool: '#62b8ff',
+  shield: '#a4ee68',
 };
 
 interface Art {
@@ -35,6 +36,10 @@ const ART: Record<ModuleId, Art> = {
   'scatter-muzzle': { color: COLORS.fire, icon: 'M12 19V5M8.5 18L5 7M15.5 18L19 7', turns: true },
   radiator: { color: COLORS.cool, icon: 'M6 5v14M10 5v14M14 5v14M18 5v14M4 9h16M4 15h16' },
   'coolant-pump': { color: COLORS.cool, icon: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9' },
+  collector: { color: COLORS.shield, icon: 'M4 5l6 8v7h4v-7l6-8M9 5l3 3 3-3' },
+  absorber: { color: COLORS.shield, icon: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12h6' },
+  'delay-coil': { color: COLORS.shield, icon: 'M12 3a9 9 0 1 1-9 9M12 7v5l4 2M3 5v7h7' },
+  reflector: { color: COLORS.shield, icon: 'M4 5h16M7 20l5-14 5 14M14.5 17.5L17 20l1.5-3' },
   conduit: { color: COLORS.route, icon: 'M12 19V6M8 10l4-4 4 4', turns: true },
   'conduit-right': { color: COLORS.route, icon: 'M9 19v-7h9M14 8l4 4-4 4', turns: true },
   'conduit-left': { color: COLORS.route, icon: 'M15 19v-7H6M10 8l-4 4 4 4', turns: true },
@@ -50,12 +55,14 @@ interface ModuleShapeProps {
   rotation: Rotation;
   /** Which ports are connected. Leave out where connections mean nothing, as in the module list. */
   connected?: { inputs: boolean[]; outputs: boolean[] };
+  /** Unconnected outputs are meant to be there, so they get no warning color. */
+  openExits?: boolean;
   tone?: 'normal' | 'good' | 'bad';
   /** Leaves out the module's own colour, where colour means something else. */
   plain?: boolean;
 }
 
-export function ModuleShape({ module, shape, rotation, connected, tone = 'normal', plain = false }: ModuleShapeProps) {
+export function ModuleShape({ module, shape, rotation, connected, openExits = false, tone = 'normal', plain = false }: ModuleShapeProps) {
   const art = ART[module as ModuleId];
   const color = tone === 'bad' ? '#ff5a4f' : art.color;
   const center = iconCenter(shape.cells);
@@ -72,7 +79,7 @@ export function ModuleShape({ module, shape, rotation, connected, tone = 'normal
         <PortMark key={`in${i}`} port={port} flow={((port.dir + 2) % 4) as Dir} loose={connected?.inputs[i] === false} />
       ))}
       {shape.outputs.map((port, i) => (
-        <PortMark key={`out${i}`} port={port} flow={port.dir} loose={connected?.outputs[i] === false} out />
+        <PortMark key={`out${i}`} port={port} flow={port.dir} loose={!openExits && connected?.outputs[i] === false} out />
       ))}
     </g>
   );

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { BENCH_SECONDS, benchTest } from '../src/sim/bench.ts';
+import { BENCH_SECONDS, benchTest, shieldTest } from '../src/sim/bench.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
-import { STARTERS } from '../src/sim/content/starters.ts';
+import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { GUN_GRIDS, STAGE_GRIDS, SUITS } from '../src/sim/content/tuning.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../src/sim/pipeline/arrange.ts';
 import { buildLoad, layoutWarnings } from '../src/sim/pipeline/grid.ts';
+import type { Build } from '../src/sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from '../src/ui/build-code.ts';
 import { createEditor, edit, freshId, type EditorAction } from '../src/ui/editor.ts';
 import { layout, run, TEST_SUIT } from './helpers.ts';
@@ -15,7 +16,7 @@ const feeder = { id: 'm1', module: 'feeder', x: 0, y: 0, rotation: 0 } as const;
 describe('starter guns', () => {
   it.each(STARTERS)('$name is complete, fits its suit and fires', ({ build, suit }) => {
     expect(layoutWarnings(build, MODULES)).toEqual([]);
-    expect(build).toMatchObject(STAGE_GRIDS[suit]);
+    expect(build).toMatchObject(STAGE_GRIDS[suit].gun);
     const load = buildLoad(build, MODULES);
     expect(load.weight).toBeLessThanOrEqual(SUITS[suit].weightCap);
     expect(load.idlePower).toBeLessThanOrEqual(SUITS[suit].idlePowerCap);
@@ -136,6 +137,16 @@ describe('build codes', () => {
   it('come back in the smallest grid that holds them', () => {
     expect(decodeBuild(encodeBuild(STARTERS[0].build))).toMatchObject(GUN_GRIDS[0]);
     expect(decodeBuild(encodeBuild(layout([['generator', 8, 6], ['feeder', 0, 0]], 10, 8)))).toMatchObject(GUN_GRIDS[3]);
+  });
+
+  it('keep guns and shields apart', () => {
+    for (const { build } of STARTER_SHIELDS) {
+      const text = encodeBuild(build, 'shield');
+      const test = (shield: Build) => shieldTest(shield, STARTERS[0].build, MODULES, SUITS.mid);
+      expect(test(decodeBuild(text, 'shield')!)).toEqual(test(build));
+      expect(decodeBuild(text)).toBeNull();
+      expect(decodeBuild(text.replace('SHIELD1-', 'GUN1-'))).toBeNull();
+    }
   });
 
   const code = (data: unknown) => `GUN1-${btoa(JSON.stringify(data))}`;

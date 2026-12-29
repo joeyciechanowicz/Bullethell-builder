@@ -1,7 +1,7 @@
 import type { RefObject, TargetedPointerEvent } from 'preact';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { compileGrid, placeShape } from '../sim/pipeline/grid.ts';
-import type { Build, Placement } from '../sim/pipeline/types.ts';
+import type { Build, GridKind, Placement } from '../sim/pipeline/types.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
 
 /** Room around the grid, so edge outlines aren't cut off. */
@@ -20,6 +20,7 @@ export interface Ghost {
 }
 
 interface GridViewProps {
+  kind: GridKind;
   build: Build;
   selected: string | null;
   /** The module being dragged is drawn as a ghost instead. */
@@ -34,7 +35,7 @@ interface GridViewProps {
 }
 
 export function GridView(props: GridViewProps) {
-  const { build, selected, hidden, ghost, zoom } = props;
+  const { kind, build, selected, hidden, ghost, zoom } = props;
   const width = build.width * CELL;
   const height = build.height * CELL;
   const nodes = compileGrid(build, MODULES);
@@ -46,7 +47,7 @@ export function GridView(props: GridViewProps) {
       class="grid"
       viewBox={`${-MARGIN} ${-MARGIN} ${width + MARGIN * 2} ${height + MARGIN * 2}`}
       role="group"
-      aria-label="Gun grid"
+      aria-label={kind === 'gun' ? 'Gun grid' : 'Shield grid'}
       onPointerDown={props.onPressGrid}
     >
       <g ref={props.contentRef} transform={`translate(${zoom.x} ${zoom.y}) scale(${zoom.scale})`}>
@@ -72,6 +73,7 @@ export function GridView(props: GridViewProps) {
                 shape={shape}
                 rotation={placement.rotation}
                 connected={{ inputs: node.fedInputs, outputs: node.links.map((l) => l !== null) }}
+                openExits={kind === 'shield'}
               />
             </g>
           );

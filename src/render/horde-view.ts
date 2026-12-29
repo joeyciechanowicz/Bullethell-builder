@@ -16,6 +16,9 @@ const MAX_ENEMY_SHOTS = 300;
 const BURNING = 0xffb066;
 const HURT_COLOR = 0xff3048;
 
+const BUBBLE_RADIUS = 40;
+const BUBBLE_COLOR = 0xa4ee68;
+
 const MAX_POPS = 60;
 const POP_SECONDS = 0.3;
 /** Seconds an enemy takes to fade in, so none appears out of nowhere. */
@@ -40,6 +43,9 @@ export class HordeView extends ArenaView<HordeFight> {
   private readonly popLayer = new Graphics();
   private pops: Pop[] = [];
   private readonly healthBar = new Graphics();
+  /** The shield, which fades as it runs out of room and lights up as it catches a hit. */
+  private readonly bubble = new Graphics();
+  private caught = 0;
   private readonly markers = new Graphics();
   /** A red tint over the whole screen. Rises and fades smoothly, so it never flickers. */
   private readonly hurtTint = new Sprite(Texture.WHITE);
@@ -54,7 +60,7 @@ export class HordeView extends ArenaView<HordeFight> {
     }
     this.enemyShots = this.pool(this.keep(glowDot(ENEMY_SHOT, ENEMY_SHOT_RADIUS * 2)), MAX_ENEMY_SHOTS);
     this.targets.addChild(this.popLayer);
-    this.world.addChild(this.healthBar);
+    this.world.addChild(this.bubble, this.healthBar);
     this.hurtTint.tint = HURT_COLOR;
     app.stage.addChild(this.hurtTint, this.markers);
   }
@@ -75,6 +81,7 @@ export class HordeView extends ArenaView<HordeFight> {
       const { x, y, radius, kind } = enemy;
       if (this.pops.length < MAX_POPS) this.pops.push({ x, y, radius, color: LOOKS[kind].color, age: 0 });
     }
+    if (this.arena.shield.caught) this.caught = 1;
     this.pain = Math.min(1, this.pain + result.hurt / 25);
   }
 
@@ -104,6 +111,7 @@ export class HordeView extends ArenaView<HordeFight> {
     });
 
     this.drawPops(elapsed);
+    this.drawBubble(elapsed);
     this.drawHealth();
     this.drawMarkers();
     this.pain = Math.max(0, this.pain - elapsed * 1.2);
@@ -134,14 +142,26 @@ export class HordeView extends ArenaView<HordeFight> {
     }
   }
 
+  private drawBubble(elapsed: number): void {
+    const { player, shield, outcome } = this.arena;
+    this.caught = Math.max(0, this.caught - elapsed * 5);
+    this.bubble.clear();
+    const alpha = Math.max(shield.pipeline.room * 0.4, this.caught * 0.9);
+    if (alpha === 0 || outcome === 'lost') return;
+    this.bubble
+      .circle(player.x, player.y, BUBBLE_RADIUS + this.caught * 3)
+      .fill({ color: BUBBLE_COLOR, alpha: this.caught * 0.12 })
+      .stroke({ width: 2 + this.caught * 2, color: BUBBLE_COLOR, alpha });
+  }
+
   /** Under the player, where it can be read without looking away from the fight. */
   private drawHealth(): void {
     const { player, health } = this.arena;
     this.healthBar.clear();
     if (health === PLAYER_HEALTH || health === 0) return;
     const share = health / PLAYER_HEALTH;
-    this.healthBar.rect(player.x - 22, player.y + 38, 44, 5).fill({ color: 0x4a4159 });
-    this.healthBar.rect(player.x - 22, player.y + 38, 44 * share, 5).fill({ color: share > 0.35 ? 0x5cf2d6 : 0xff8078 });
+    this.healthBar.rect(player.x - 22, player.y + 50, 44, 5).fill({ color: 0x4a4159 });
+    this.healthBar.rect(player.x - 22, player.y + 50, 44 * share, 5).fill({ color: share > 0.35 ? 0x5cf2d6 : 0xff8078 });
   }
 
   /** Arrows at the edge of the screen, pointing at enemies beyond it. */

@@ -18,7 +18,7 @@ const dummy = (dx: number, dy: number, path?: Dummy['path']): Dummy => {
 };
 
 function range(build: Build, dummies: Dummy[], seconds = 0): FiringRange {
-  const r = new FiringRange(build, MODULES, TEST_SUIT, 3000, dummies);
+  const r = new FiringRange({ gun: build }, MODULES, TEST_SUIT, 3000, dummies);
   for (let i = 0; i < seconds * 60; i++) r.step(still);
   return r;
 }

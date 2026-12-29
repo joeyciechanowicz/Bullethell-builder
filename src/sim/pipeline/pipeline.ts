@@ -12,6 +12,7 @@ import {
   RESTART_BELOW,
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
+import { Battery } from './battery.ts';
 import { compileGrid, type GridNode } from './grid.ts';
 import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
 
@@ -23,12 +24,18 @@ const COOLANT_TARGET = COOL_BELOW / 2;
 export type PipelineEvent =
   | { type: 'shot'; placementId: string; shot: Shot }
   | { type: 'burst'; placementId: string; heat: number }
+  /** Shield: damage that got to the end of the grid. */
+  | { type: 'leaked'; placementId: string; charge: number }
   | { type: 'overheated'; placementId: string }
   | { type: 'restarted'; placementId: string };
 
 export interface PipelineOptions {
   /** Set false to hold every module at working temperature. */
   thermal?: boolean;
+  /** Packets that leave by an unconnected output, or get stuck, reach the player. */
+  shield?: boolean;
+  /** Another grid's battery to draw from. That grid keeps it filled, so it must step first. */
+  battery?: Battery;
   /** Told about every packet's movements. */
   observer?: PipelineObserver;
 }
@@ -60,6 +67,10 @@ export interface PipelineTotals {
   /** Heat from adding damage and from bursts. */
   heatMade: number;
   bursts: number;
+  /** Shield: damage caught, and where it went. What was sent back counts as fired. */
+  caught: number;
+  absorbed: number;
+  leaked: number;
 }
 
 export interface ModuleStatus {
@@ -89,7 +100,12 @@ interface Runtime {
   /** Steps since the packets in the outbox became ready to leave. */
   blockedTicks: number;
   lastInput: number;
-  feederCooldown: number;
+  /** Until a feeder or collector can send its next packet. */
+  cooldown: number;
+  /** Collector: hits waiting to become packets. */
+  queue: number[];
+  /** Delay: when each held packet is due. */
+  due: number[];
 }
 
 interface Move {
@@ -112,8 +128,10 @@ export class Pipeline {
     energyUsed: 0,
     heatMade: 0,
     bursts: 0,
+    caught: 0,
+    absorbed: 0,
+    leaked: 0,
   };
-  battery: number;
   /** Steps completed so far. */
   tick = 0;
   /** 1 normally; lower while the battery cannot keep up. */
@@ -121,15 +139,18 @@ export class Pipeline {
 
   private nodes: Runtime[];
   private readonly thermal: boolean;
-  private readonly suit: Suit;
+  private readonly shield: boolean;
+  private power: Battery;
+  private sharesBattery: boolean;
   private observer?: PipelineObserver;
   private events: PipelineEvent[] = [];
 
   constructor(build: Build, catalog: ModuleCatalog, suit: Suit, options: PipelineOptions = {}) {
     this.thermal = options.thermal ?? true;
-    this.suit = suit;
+    this.shield = options.shield ?? false;
+    this.power = options.battery ?? new Battery(suit);
+    this.sharesBattery = options.battery !== undefined;
     this.observer = options.observer;
-    this.battery = suit.batteryCapacity;
     this.nodes = compileGrid(build, catalog).map((grid) => ({
       grid,
       heat: 0,
@@ -142,21 +163,82 @@ export class Pipeline {
       held: [],
       blockedTicks: 0,
       lastInput: -1,
-      feederCooldown: 0,
+      cooldown: 0,
+      queue: [],
+      due: [],
     }));
   }
 
   /** An independent copy in the same state, for looking ahead. */
   clone(): Pipeline {
     const copy: Pipeline = Object.create(Pipeline.prototype);
-    Object.assign(copy, this, { totals: { ...this.totals }, events: [], observer: undefined });
+    Object.assign(copy, this, {
+      totals: { ...this.totals },
+      events: [],
+      observer: undefined,
+      power: this.power.clone(),
+      sharesBattery: false,
+    });
     copy.nodes = this.nodes.map((n) => ({
       ...n,
       work: n.work && { ...n.work, outputs: n.work.outputs?.map(copyPacket) },
       outbox: n.outbox.map(copyPacket),
       held: n.held.map((p) => ({ ...p })),
+      queue: [...n.queue],
+      due: [...n.due],
     }));
     return copy;
+  }
+
+  /** Energy left. */
+  get battery(): number {
+    return this.power.charge;
+  }
+
+  /** The battery itself, for another grid to share. */
+  get supply(): Battery {
+    return this.power;
+  }
+
+  /** Charge still somewhere in the grid. */
+  get holding(): number {
+    let charge = 0;
+    for (const n of this.nodes) {
+      for (const hit of n.queue) charge += hit;
+      // A module holding packets to fuse keeps the newest in both places.
+      for (const p of n.held) if (p !== n.arrived) charge += p.charge;
+      if (n.arrived) charge += n.arrived.charge;
+      for (const p of n.outbox) charge += p?.charge ?? 0;
+    }
+    return charge;
+  }
+
+  /** How much more its collectors could catch right now, from 0 to 1. */
+  get room(): number {
+    let free = 0;
+    let total = 0;
+    for (const { grid, overheated, queue } of this.nodes) {
+      if (!grid.def.collector) continue;
+      total += grid.def.collector.queue;
+      if (!overheated) free += grid.def.collector.queue - queue.length;
+    }
+    return total === 0 ? 0 : free / total;
+  }
+
+  /** Takes a hit into the collector with the most room. Returns false if none has any. */
+  receive(damage: number): boolean {
+    let best: Runtime | null = null;
+    let most = 0;
+    for (const n of this.nodes) {
+      const { collector } = n.grid.def;
+      if (!collector || n.overheated || collector.queue - n.queue.length <= most) continue;
+      best = n;
+      most = collector.queue - n.queue.length;
+    }
+    if (!best) return false;
+    best.queue.push(damage);
+    this.totals.caught += damage;
+    return true;
   }
 
   /** Whether any module is shut down by heat. */
@@ -199,7 +281,7 @@ export class Pipeline {
   }
 
   private updatePower(): void {
-    this.battery = Math.min(this.suit.batteryCapacity, this.battery + this.suit.recharge * DT);
+    if (!this.sharesBattery) this.power.refill();
     let demand = 0;
     for (const n of this.nodes) demand += this.energyDemand(n);
     // Slowing to match the supply, not just to half, means an empty battery can never
@@ -222,7 +304,7 @@ export class Pipeline {
   }
 
   private spend(energy: number): void {
-    this.battery = Math.max(0, this.battery - energy);
+    this.power.spend(energy);
     this.totals.energyUsed += energy;
   }
 
@@ -245,14 +327,30 @@ export class Pipeline {
       if (n.overheated) continue;
 
       if (def.feeder) {
-        n.feederCooldown = Math.max(0, n.feederCooldown - 1);
-        if (triggerHeld && n.feederCooldown === 0 && isEmpty(n)) {
+        n.cooldown = Math.max(0, n.cooldown - 1);
+        if (triggerHeld && n.cooldown === 0 && isEmpty(n)) {
           const { charge, intervalTicks } = def.feeder;
           n.outbox[0] = { charge, momentum: charge, burn: 0 };
-          n.feederCooldown = intervalTicks;
+          n.cooldown = intervalTicks;
           this.observer?.fed(n.grid.placement.id, n.outbox[0]);
           this.totals.slugCharge += charge;
         }
+      }
+
+      if (def.collector) {
+        n.cooldown = Math.max(0, n.cooldown - 1);
+        if (n.cooldown === 0 && n.queue.length > 0 && isEmpty(n)) {
+          const charge = n.queue.shift()!;
+          n.outbox[0] = { charge, momentum: charge, burn: 0 };
+          n.cooldown = def.collector.intervalTicks;
+          this.observer?.fed(n.grid.placement.id, n.outbox[0]);
+        }
+      }
+
+      if (def.delay && n.held.length > 0 && this.tick >= n.due[0] && isEmpty(n)) {
+        n.outbox[0] = n.held.shift()!;
+        n.due.shift();
+        n.blockedTicks = 0;
       }
 
       if (def.coolant) {
@@ -274,7 +372,7 @@ export class Pipeline {
         n.progress += progress;
         const damageShare = (nominal * progress) / n.work.ticks;
         this.spend(damageShare * ENERGY_PER_DAMAGE);
-        this.addHeat(n, damageShare * HEAT_PER_DAMAGE);
+        this.addHeat(n, damageShare * HEAT_PER_DAMAGE + ((n.work.heat ?? 0) * progress) / n.work.ticks);
         if (n.progress >= n.work.ticks - EPSILON) this.finishWork(n, n.work, draws);
       }
     }
@@ -293,6 +391,7 @@ export class Pipeline {
       const sources = n.grid.neighbours.map((nb) => this.nodes[nb.index]);
       draws.push({ amount: work.drawHeat, sources, packet });
     }
+    this.totals.absorbed += work.absorbed ?? 0;
     if (work.shot) {
       this.totals.shots++;
       this.totals.damageFired += work.shot.damage;
@@ -356,6 +455,7 @@ export class Pipeline {
    * leaving in the same step, which lets a completely full loop keep turning.
    */
   private movePackets(): void {
+    if (this.shield) this.letThrough();
     const candidates = new Map<number, Move[]>();
     this.nodes.forEach((n, from) => {
       n.outbox.forEach((p, output) => {
@@ -412,6 +512,8 @@ export class Pipeline {
       for (const m of moves) leaving.set(m.from, (leaving.get(m.from) ?? 0) + 1);
       const possible = moves.filter((m) => {
         const target = this.nodes[m.to];
+        const { delay } = target.grid.def;
+        if (delay) return target.held.length < delay.capacity;
         const waiting = target.outbox.reduce((count, p) => count + (p ? 1 : 0), 0);
         return !target.work && (leaving.get(m.to) ?? 0) === waiting;
       });
@@ -423,6 +525,11 @@ export class Pipeline {
   private accept(n: Runtime, packet: Packet, input: number): void {
     n.lastInput = input;
     n.progress = 0;
+    if (n.grid.def.delay) {
+      n.held.push(packet);
+      n.due.push(this.tick + n.grid.def.delay.ticks);
+      return;
+    }
     n.arrived = packet;
     const output = this.thermal ? efficiency(temperature(n)) : 1;
     n.work = n.grid.def.process!(packet, {
@@ -433,13 +540,34 @@ export class Pipeline {
     this.observer?.entered(n.grid.placement.id, packet, n.work, output);
   }
 
+  /** Whatever reaches an open end of a shield gets to the player. */
+  private letThrough(): void {
+    for (const n of this.nodes) {
+      n.outbox.forEach((p, output) => {
+        if (!p || n.grid.links[output]) return;
+        n.outbox[output] = null;
+        this.leak(n, p);
+      });
+    }
+  }
+
+  private leak(n: Runtime, { charge }: Packet): void {
+    this.totals.leaked += charge;
+    this.events.push({ type: 'leaked', placementId: n.grid.placement.id, charge });
+  }
+
   private burstJams(): void {
     for (const n of this.nodes) {
-      // A feeder with nowhere to send its slug simply waits.
-      if (n.grid.def.feeder || isEmpty(n)) continue;
+      // Feeders and collectors with nowhere to send a packet simply wait.
+      if (n.grid.def.feeder || n.grid.def.collector || isEmpty(n)) continue;
       if (++n.blockedTicks < JAM_TICKS) continue;
       let heat = 0;
-      for (const p of n.outbox) if (p) heat += p.momentum * BURST_HEAT_PER_DAMAGE + p.burn;
+      for (const p of n.outbox) {
+        if (!p) continue;
+        // A jam must never be a free way to get rid of a hit.
+        if (this.shield) this.leak(n, p);
+        else heat += p.momentum * BURST_HEAT_PER_DAMAGE + p.burn;
+      }
       this.observer?.burst(n.grid.placement.id, n.outbox.filter((p) => p !== null));
       n.outbox.fill(null);
       n.blockedTicks = 0;

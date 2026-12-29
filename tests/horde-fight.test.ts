@@ -15,7 +15,7 @@ const horde = (over: Partial<HordeSetup>): HordeSetup => ({ swarmer: 0, shooter:
 /** For watching enemies without the gun joining in. */
 const unarmed: Build = { width: 6, height: 6, placements: [] };
 const start = (setup: HordeSetup, build: Build = unarmed, seed = 1) =>
-  new HordeFight(build, MODULES, TEST_SUIT, 3000, setup, seed);
+  new HordeFight({ gun: build }, MODULES, TEST_SUIT, 3000, setup, seed);
 const everyone = HORDES[0].setup;
 
 /** The cooled loop with either barrel, so only the barrel differs. */

@@ -21,10 +21,26 @@ first: is building weapons this way fun and deep enough to carry half the game?
 | Upgrades | Branching choices with trade-offs |
 | Look | Neon vector, drawn in code |
 | Tech | TypeScript and PixiJS |
-| Controls | Keyboard and mouse, plus touch, both supported from the first version |
+| Main device | **A phone, held upright.** The game is optimised for mobile first; larger screens get the same game with more room |
+| Controls | Touch first, plus keyboard and mouse, both supported from the first version |
 | Rebuilding | Only at base, never during an expedition |
 | Carried loot | Uses up suit weight, so greed has a cost |
 | Shield feeding the gun | Not at first; possibly a rare module later |
+
+### Mobile first
+
+The game must be optimised for mobile. Every screen and feature is designed for a phone held
+upright, then checked on larger screens, never the other way round.
+
+- **Design for 375 x 674 pixels.** That is what an iPhone 375 wide has left inside the Claude
+  app, after the edges it reserves. Never size anything from the full screen height.
+- **Screen space is scarce.** Something new gets a tab or takes over existing space. It does
+  not get squeezed in beside what is already there.
+- **Nothing important off screen**, and no scrolling to reach a control.
+- **One thumb is enough to play.** Press anywhere to move; everything else is automatic.
+- **Touch targets are at least 44 pixels**, and nothing depends on hover or a keyboard.
+- **60 frames per second on a phone**, with the same number of enemies as on a laptop.
+- **The browser tests check the phone layouts**, reserved edges included.
 
 Everything below is a proposal built on those decisions. All numbers are starting
 points for tuning.
@@ -89,7 +105,8 @@ touches, and a hot generator will cook its neighbours.
   recharges. When it is empty, modules run at half speed or slower, to match what the
   battery can supply. A flat half speed would have let huge packets grow for free.
 - **Build space**: the gun grid starts at 6 x 6 and can be upgraded to 8 x 6, 9 x 7 and
-  10 x 8. Early guns have to be compact, and big loops become possible later.
+  10 x 8. The shield has its own grid, from 5 x 5 up to 7 x 7. Early builds have to be
+  compact, and big loops become possible later.
 
 All of them are upgradeable. Sharing weight and power forces a real choice between
 offence and defence.
@@ -120,18 +137,22 @@ should produce the most inventive builds.
 ### Shield: 4 modules, plus shared parts
 
 An incoming hit becomes a packet with the hit's damage as its charge. Whatever is left
-when it reaches the suit is taken as health damage.
+when it reaches the suit is taken as health damage. In a shield, any output that leads
+nowhere is the way to the suit.
 
 | Module | What it does |
 |---|---|
-| Collector | Takes hits into the grid. When its queue is full, hits go straight to health |
+| Collector | Takes hits into the grid. Up to 6 can wait; after that, hits go straight to health |
 | Absorber | Removes up to 15 charge and turns it into heat |
-| Delay coil | Holds a packet for 1.5 seconds to smooth out bursts |
-| Reflector | Fires what remains back out as a projectile |
+| Delay coil | Holds up to 6 packets for 1.5 seconds each, to smooth out bursts |
+| Reflector | Fires what remains at the nearest enemy. Runs hot |
 
 Splitters, mergers, gates and cooling work in both grids. Splitting a big hit across
 several absorbers is the same trick as splitting before a generator, so what players
 learn in one builder carries over to the other.
+
+A hit stuck in a jam reaches the suit in the end, so jamming is no defence. Gun and shield
+draw on the same battery, so heavy blocking can slow the gun down.
 
 Hordes test this well: many small hits strain the queue, while large hits strain
 absorption.
@@ -155,6 +176,9 @@ freely switchable. Examples:
 - **Bench test**: simulates 30 seconds of fire after every change and reports damage per
   second, peak heat, power use and the busiest module. It runs the real simulation, so
   its numbers match combat. Shorter tests missed guns that overheat later on.
+- **Shield builder**: a second tab in the builder, with its own grid, history, saves and codes.
+  Its test attacks the shield with many small hits, then with few big ones, while the gun
+  fires, and reports the share of damage blocked. The debugger only shows guns so far.
 - **Pipeline debugger**: replays the bench test's 30 seconds, with pause, slow motion, steps
   in both directions, a heat overlay, and any packet's history through each module. It
   lists everything that goes wrong, names the module at fault and jumps to the moment.
@@ -163,7 +187,7 @@ freely switchable. Examples:
   charges up or recovers from overheating, a ring around the player fills until it fires.
 - **Horde test**: three enemy types with adjustable numbers and toughness, arriving from
   all sides. Afterwards it shows where the gun's damage went: enemies, misses, more than
-  was needed to kill, or armour. Each enemy tests something different:
+  was needed to kill, or armour. It also shows how much the shield blocked. Each enemy tests something different:
 
   | Enemy | What it does | What it punishes |
   |---|---|---|
@@ -172,7 +196,7 @@ freely switchable. Examples:
   | Brute | Slow, with armour that takes a set amount off each hit | Damage split into weak hits. Burn ignores armour |
 
   An automatic player confirms this in the tests, by fighting each horde with several guns.
-- **Upgrades**: gun grid size, weight and power caps, with early, mid and late-game presets.
+- **Upgrades**: gun and shield grid sizes, weight and power caps, with early, mid and late-game presets.
 
 ### Controls
 
@@ -190,8 +214,8 @@ freely switchable. Examples:
   Slow guns start charging early enough to be ready. The current target is marked.
 - Nothing may depend on hover or a keyboard shortcut alone.
 - Touch targets are at least 44 pixels, so the grid zooms on small screens.
-- Phones and tablets play in landscape, with a narrower module list so every grid cell
-  stays finger-sized. The builder also works upright.
+- Everything also works with the phone held sideways, with a narrower module list so every
+  grid cell stays finger-sized.
 - On phones, tabs switch between the module list, the selected module and the results, so
   each gets enough room. Nothing important may sit off screen.
 - Phones and the apps showing the page can reserve over 130 pixels of screen height. Layouts

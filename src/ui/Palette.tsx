@@ -1,9 +1,11 @@
 import type { TargetedPointerEvent } from 'preact';
-import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { MODULES, type ModuleId, worksIn } from '../sim/content/modules.ts';
 import { placeShape } from '../sim/pipeline/grid.ts';
+import type { GridKind } from '../sim/pipeline/types.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
 
 const GROUPS: { name: string; modules: ModuleId[] }[] = [
+  { name: 'Hits', modules: ['collector', 'absorber', 'delay-coil', 'reflector'] },
   { name: 'Feed', modules: ['feeder'] },
   { name: 'Charge', modules: ['generator', 'accelerator', 'compressor', 'igniter'] },
   { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel'] },
@@ -13,6 +15,7 @@ const GROUPS: { name: string; modules: ModuleId[] }[] = [
 ];
 
 interface PaletteProps {
+  kind: GridKind;
   armed: ModuleId | null;
   /** A placed module is being dragged, so dropping it here removes it. */
   removing: boolean;
@@ -20,10 +23,11 @@ interface PaletteProps {
   onKeyboardAdd(module: ModuleId): void;
 }
 
-export function Palette({ armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
+export function Palette({ kind, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
+  const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind)) }));
   return (
     <nav class="palette" aria-label="Modules">
-      {GROUPS.map((group) => (
+      {groups.filter((g) => g.modules.length > 0).map((group) => (
         <section key={group.name}>
           <h2>{group.name}</h2>
           {group.modules.map((id) => {

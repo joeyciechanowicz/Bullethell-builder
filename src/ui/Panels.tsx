@@ -1,4 +1,5 @@
-import { BENCH_SECONDS, type BenchResult } from '../sim/bench.ts';
+import type { ComponentChildren } from 'preact';
+import { BENCH_SECONDS, type BenchResult, type ShieldBenchResult } from '../sim/bench.ts';
 import { DEFAULT_GATE_THRESHOLD, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
@@ -23,11 +24,7 @@ interface BenchPanelProps {
 
 export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, onFight }: BenchPanelProps) {
   if (!bench) return null;
-  const module = (id: string) => (
-    <button type="button" class="link" onClick={() => onSelect(id)}>
-      {nameOf(build, id)}
-    </button>
-  );
+  const module = (id: string) => <Link onPress={() => onSelect(id)}>{nameOf(build, id)}</Link>;
   const hot = bench.hottest;
   return (
     <section class="bench" aria-label="Bench test">
@@ -94,21 +91,102 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
         )}
       </dl>
       <p class="quiet bench-note">Trigger held for {BENCH_SECONDS} seconds</p>
-      {warnings.length > 0 && (
-        <ul class="warnings" aria-label="Problems">
-          {warnings.map(({ placementId, message }) => (
-            <li key={`${placementId}${message}`}>
-              {placementId === null ? (
-                message
-              ) : (
-                <button type="button" class="link" onClick={() => onSelect(placementId)}>
-                  {message}
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      )}
+      <Warnings warnings={warnings} onSelect={onSelect} />
+    </section>
+  );
+}
+
+function Link({ onPress, children }: { onPress(): void; children: ComponentChildren }) {
+  return (
+    <button type="button" class="link" onClick={onPress}>
+      {children}
+    </button>
+  );
+}
+
+function Warnings({ warnings, onSelect }: Pick<BenchPanelProps, 'warnings' | 'onSelect'>) {
+  if (warnings.length === 0) return null;
+  return (
+    <ul class="warnings" aria-label="Problems">
+      {warnings.map(({ placementId, message }) => (
+        <li key={`${placementId}${message}`}>
+          {placementId === null ? message : <Link onPress={() => onSelect(placementId)}>{message}</Link>}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export const percent = (share: number): string => `${Math.round(share * 100)}%`;
+
+interface ShieldPanelProps extends Omit<BenchPanelProps, 'bench' | 'onWatch'> {
+  bench: ShieldBenchResult | null;
+}
+
+export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }: ShieldPanelProps) {
+  if (build.placements.length === 0) {
+    return (
+      <section class="bench" aria-label="Shield test">
+        <p class="bench-empty">
+          You have no shield, so every hit reaches you. Start with a collector, or load a starter shield from Builds.
+        </p>
+      </section>
+    );
+  }
+  if (!bench) return null;
+  const hot = bench.hottest;
+  return (
+    <section class="bench" aria-label="Shield test">
+      <h2>Shield test</h2>
+      <p class="bench-main">
+        <strong data-testid="blocked">{percent(bench.stopped)}</strong> <span class="roomy-only">of damage blocked</span>
+        <span class="phone-only">blocked</span>
+      </p>
+      <div class="bench-actions">
+        <button type="button" aria-label="Fight a horde" onClick={onFight}>
+          Fight<span class="roomy-only"> a horde</span>
+        </button>
+      </div>
+      <dl>
+        <dt>Small hits</dt>
+        <dd>{percent(bench.swarm)}</dd>
+        <dt>Big hits</dt>
+        <dd>{percent(bench.brute)}</dd>
+        {bench.missed > 0.005 && (
+          <>
+            <dt>No room to catch</dt>
+            <dd class="bad">{percent(bench.missed)}</dd>
+          </>
+        )}
+        {bench.sentBackPerSecond > 0 && (
+          <>
+            <dt>Sent back</dt>
+            <dd>{bench.sentBackPerSecond.toFixed(0)}/s</dd>
+          </>
+        )}
+        <dt>Power used</dt>
+        <dd class="figure">
+          {bench.energyPerSecond.toFixed(0)} of {suit.recharge}/s
+        </dd>
+        {hot && (
+          <>
+            <dt>
+              Hottest <b class={hot.temperature > 0.75 ? 'bad' : ''}>{percent(hot.temperature)}</b>
+            </dt>
+            <dd>
+              <Link onPress={() => onSelect(hot.placementId)}>{nameOf(build, hot.placementId)}</Link>
+            </dd>
+          </>
+        )}
+        {bench.overheats > 0 && (
+          <>
+            <dt>Overheated</dt>
+            <dd class="bad">{times(bench.overheats)}</dd>
+          </>
+        )}
+      </dl>
+      <p class="quiet bench-note">Under heavy attack for 3 of every 6 seconds, while your gun fires</p>
+      <Warnings warnings={warnings} onSelect={onSelect} />
     </section>
   );
 }

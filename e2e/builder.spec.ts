@@ -171,7 +171,8 @@ test('a bigger grid gives more room, and is remembered', async ({ page }) => {
     await expect(page.getByRole('dialog')).toHaveCount(0);
   };
   await open();
-  await expect(page.getByRole('button', { name: '6 × 6' })).toHaveAttribute('aria-pressed', 'true');
+  const gunGrids = page.getByRole('group', { name: 'Gun grid' }).last();
+  await expect(gunGrids.getByRole('button', { name: '6 × 6' })).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Late game' }).click();
   await expect(page.getByRole('button', { name: '10 × 8' })).toHaveAttribute('aria-pressed', 'true');
   await close();
@@ -183,13 +184,13 @@ test('a bigger grid gives more room, and is remembered', async ({ page }) => {
 
   // The gun now covers too much to go back, until that radiator is gone.
   await open();
-  await expect(page.getByRole('button', { name: '6 × 6' })).toBeDisabled();
+  await expect(gunGrids.getByRole('button', { name: '6 × 6' })).toBeDisabled();
   await expect(page.getByText("so it won't fit a smaller grid")).toBeVisible();
   await close();
   await module(page, 'Radiator').click();
   await page.keyboard.press('Delete');
   await open();
-  await page.getByRole('button', { name: '6 × 6' }).click();
+  await gunGrids.getByRole('button', { name: '6 × 6' }).click();
   await close();
   await expect(grid.locator('.grid-floor')).toHaveAttribute('width', '240');
   await page.keyboard.press('Control+z');

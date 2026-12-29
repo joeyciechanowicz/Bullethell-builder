@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
 import type { BenchResult } from '../sim/bench.ts';
+import type { Loadout } from '../sim/combat/arena.ts';
 import { HordeFight } from '../sim/combat/horde-fight.ts';
 import {
   ENEMIES,
@@ -12,7 +13,7 @@ import {
   TOUGHNESS,
 } from '../sim/content/enemies.ts';
 import { MODULES } from '../sim/content/modules.ts';
-import type { Build, Suit } from '../sim/pipeline/types.ts';
+import type { Suit } from '../sim/pipeline/types.ts';
 import { CONTROLS_HELP, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
 import { loadHorde, saveHorde } from './storage.ts';
@@ -21,13 +22,13 @@ import { loadHorde, saveHorde } from './storage.ts';
 const RESULT_DELAY = 900;
 
 interface HordeScreenProps {
-  build: Build;
+  loadout: Loadout;
   suit: Suit;
   bench: BenchResult | null;
   onLeave(): void;
 }
 
-export function HordeScreen({ build, suit, bench, onLeave }: HordeScreenProps) {
+export function HordeScreen({ loadout, suit, bench, onLeave }: HordeScreenProps) {
   const [setup, setSetup] = useState<HordeSetup>(loadHorde);
   /** Which fight this is, or 0 before the first. Every new number starts one. */
   const [round, setRound] = useState(0);
@@ -45,7 +46,7 @@ export function HordeScreen({ build, suit, bench, onLeave }: HordeScreenProps) {
       {round > 0 && !choosing && (
         <Fight
           key={round}
-          build={build}
+          loadout={loadout}
           suit={suit}
           bench={bench}
           setup={setup}
@@ -117,6 +118,8 @@ function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(s
 interface Hud {
   health: number;
   left: number;
+  /** How much more the shield could catch, from 0 to 1. */
+  room: number;
   gun: GunReading;
 }
 
@@ -126,10 +129,11 @@ interface FightProps extends HordeScreenProps {
   onChange(): void;
 }
 
-function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightProps) {
+function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: FightProps) {
   const arena = useRef<HTMLDivElement>(null);
-  const [fight] = useState(() => new HordeFight(build, MODULES, suit, projectileLimit, setup, Math.random() * 2 ** 32));
-  const [hud, setHud] = useState<Hud>({ health: PLAYER_HEALTH, left: fight.total, gun: NO_READING });
+  const [fight] = useState(() => new HordeFight(loadout, MODULES, suit, projectileLimit, setup, Math.random() * 2 ** 32));
+  const [hud, setHud] = useState<Hud>({ health: PLAYER_HEALTH, left: fight.total, room: 1, gun: NO_READING });
+  const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [problem, setProblem] = useState('');
   const [over, setOver] = useState(false);
@@ -145,7 +149,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
         if (fight.outcome !== 'fighting' && !timer) timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
       report: () => {
-        setHud({ health: fight.health, left: fight.left, gun: readGun(fight.gun, suit) });
+        setHud({ health: fight.health, left: fight.left, room: fight.shield.pipeline.room, gun: readGun(fight.gun, suit) });
         parent.dataset.player = `${Math.round(fight.player.x)},${Math.round(fight.player.y)}`;
       },
       fail: () => setProblem('This browser could not start the fight. It needs WebGL.'),
@@ -177,8 +181,11 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
         <div class="range-damage">
           <strong data-testid="left">{hud.left}</strong> left
         </div>
-        <Gauge label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
-        <GunGauges reading={hud.gun} />
+        <div class="gauges">
+          <Gauge label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
+          {hasShield && <Gauge label="Shield" value={hud.room} bad={hud.room < 0.2} />}
+          <GunGauges reading={hud.gun} />
+        </div>
       </div>
       {(problem || !hasMoved) && !over && (
         <p class="range-help" role="status">
@@ -202,8 +209,7 @@ function Result({ fight, bench, onAgain, onChange }: ResultProps) {
   // Focused so it is read out, and its buttons come next.
   const panel = useRef<HTMLElement>(null);
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
-  const { damageFired, burnFired } = fight.gun.totals;
-  const fired = damageFired + burnFired;
+  const { fired, shield } = fight;
   const missed = Math.max(0, fired - fight.damageDealt - fight.overkill - fight.stoppedByArmour);
   const share = (amount: number) => `${fired === 0 ? 0 : Math.round((amount / fired) * 100)}%`;
   const promised = bench ? Math.round(bench.damagePerSecond + bench.burnPerSecond) : 0;
@@ -222,6 +228,12 @@ function Result({ fight, bench, onAgain, onChange }: ResultProps) {
           <>
             <dt>Health left</dt>
             <dd>{Math.round((fight.health / PLAYER_HEALTH) * 100)}%</dd>
+          </>
+        )}
+        {shield.incoming > 0 && shield.pipeline.totals.caught > 0 && (
+          <>
+            <dt>Shield blocked</dt>
+            <dd>{Math.round(shield.blocked * 100)}%</dd>
           </>
         )}
         <dt>Damage per second</dt>

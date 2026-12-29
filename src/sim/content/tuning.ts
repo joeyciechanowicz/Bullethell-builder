@@ -1,4 +1,4 @@
-import type { GridSize, Suit } from '../pipeline/types.ts';
+import type { GridKind, GridSize, Suit } from '../pipeline/types.ts';
 
 export const TICKS_PER_SECOND = 60;
 
@@ -31,17 +31,25 @@ export const GUN_GRIDS: readonly GridSize[] = [
   { width: 10, height: 8 },
 ];
 
+export const SHIELD_GRIDS: readonly GridSize[] = [
+  { width: 5, height: 5 },
+  { width: 6, height: 6 },
+  { width: 7, height: 7 },
+];
+
+export const GRID_SIZES: Readonly<Record<GridKind, readonly GridSize[]>> = { gun: GUN_GRIDS, shield: SHIELD_GRIDS };
+
 export const SUITS = {
   early: { weightCap: 40, idlePowerCap: 20, batteryCapacity: 60, recharge: 30 },
   mid: { weightCap: 80, idlePowerCap: 45, batteryCapacity: 120, recharge: 60 },
   late: { weightCap: 140, idlePowerCap: 90, batteryCapacity: 240, recharge: 120 },
 } as const satisfies Record<string, Suit>;
 
-/** The gun grid you could expect to have alongside each suit. */
-export const STAGE_GRIDS: Readonly<Record<keyof typeof SUITS, GridSize>> = {
-  early: GUN_GRIDS[0],
-  mid: GUN_GRIDS[1],
-  late: GUN_GRIDS[3],
+/** The grids you could expect to have alongside each suit. */
+export const STAGE_GRIDS: Readonly<Record<keyof typeof SUITS, Readonly<Record<GridKind, GridSize>>>> = {
+  early: { gun: GUN_GRIDS[0], shield: SHIELD_GRIDS[0] },
+  mid: { gun: GUN_GRIDS[1], shield: SHIELD_GRIDS[1] },
+  late: { gun: GUN_GRIDS[3], shield: SHIELD_GRIDS[2] },
 };
 
 /** World units are roughly pixels on a laptop screen. */

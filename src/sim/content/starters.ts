@@ -1,12 +1,12 @@
-import type { Build, ModuleConfig, Rotation } from '../pipeline/types.ts';
+import type { Build, GridKind, ModuleConfig, Rotation } from '../pipeline/types.ts';
 import type { ModuleId } from './modules.ts';
 import { STAGE_GRIDS, type SUITS } from './tuning.ts';
 
 type Entry = [module: ModuleId, x: number, y: number, rotation?: Rotation, config?: ModuleConfig];
 
-function gun(stage: keyof typeof SUITS, ...entries: Entry[]): Pick<Starter, 'suit' | 'build'> {
+function on(kind: GridKind, stage: keyof typeof SUITS, ...entries: Entry[]): Pick<Starter, 'suit' | 'build'> {
   const build = {
-    ...STAGE_GRIDS[stage],
+    ...STAGE_GRIDS[stage][kind],
     placements: entries.map(([module, x, y, rotation = 0, config], i) => ({
       id: `m${i + 1}`,
       module,
@@ -30,7 +30,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Simple repeater',
     hint: 'One line, no cooling. Watch it overheat, then fix it',
-    ...gun(
+    ...on(
+      'gun',
       'early',
       ['feeder', 1, 5, 1],
       ['conduit-left', 3, 5, 1],
@@ -42,7 +43,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Twin charge',
     hint: 'Splits each slug first, so the generator bonus applies twice',
-    ...gun(
+    ...on(
+      'gun',
       'early',
       ['feeder', 1, 5, 1],
       ['conduit-left', 3, 5, 1],
@@ -56,7 +58,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Burner',
     hint: 'An igniter cools the generator and turns its heat into burn',
-    ...gun(
+    ...on(
+      'gun',
       'early',
       ['feeder', 1, 5, 1],
       ['conduit-left', 3, 5, 1],
@@ -68,7 +71,8 @@ export const STARTERS: readonly Starter[] = [
   {
     name: 'Cooled loop',
     hint: 'Packets circle until the gate sees 60 charge',
-    ...gun(
+    ...on(
+      'gun',
       'mid',
       ['feeder', 0, 5, 1],
       ['conduit-left', 2, 5, 1],
@@ -89,3 +93,31 @@ export const STARTERS: readonly Starter[] = [
     ),
   },
 ];
+
+export const STARTER_SHIELDS: readonly Starter[] = [
+  {
+    name: 'Basic shield',
+    hint: 'Takes 15 off every hit, with a radiator to keep it going',
+    ...on('shield', 'early', ['collector', 1, 4], ['absorber', 1, 2], ['radiator', 2, 2]),
+  },
+  {
+    name: 'Mirror shield',
+    hint: 'Sends hits back at the nearest enemy, until it gets too hot',
+    ...on('shield', 'early', ['collector', 1, 4], ['reflector', 1, 2]),
+  },
+  {
+    name: 'Split shield',
+    hint: 'Halves each hit first, so big ones are absorbed twice',
+    ...on(
+      'shield',
+      'mid',
+      ['collector', 2, 5],
+      ['splitter', 1, 3],
+      ['absorber', 1, 1],
+      ['absorber', 3, 1],
+      ['radiator', 2, 1],
+    ),
+  },
+];
+
+export const ALL_STARTERS: Readonly<Record<GridKind, readonly Starter[]>> = { gun: STARTERS, shield: STARTER_SHIELDS };

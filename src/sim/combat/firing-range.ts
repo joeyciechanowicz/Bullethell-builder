@@ -1,6 +1,6 @@
 import { TICKS_PER_SECOND } from '../content/tuning.ts';
-import type { Build, ModuleCatalog, Suit } from '../pipeline/types.ts';
-import { Arena, burnOff, type Commands, type DamageEvent, type StepResult } from './arena.ts';
+import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
+import { Arena, burnOff, type Commands, type DamageEvent, type Loadout, type StepResult } from './arena.ts';
 import type { Target } from './projectiles.ts';
 
 const WINDOW_SECONDS = 5;
@@ -47,8 +47,8 @@ export class FiringRange extends Arena {
   private tick = 0;
   private firstHitAt = -1;
 
-  constructor(build: Build, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, dummies = createDummies()) {
-    super(build, catalog, suit, projectileLimit, PLAYER_START);
+  constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, dummies = createDummies()) {
+    super(loadout, catalog, suit, projectileLimit, PLAYER_START);
     this.dummies = dummies;
   }
 

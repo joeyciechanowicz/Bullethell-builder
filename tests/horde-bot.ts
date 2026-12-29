@@ -38,8 +38,8 @@ export function bot(fight: HordeFight, reach: number): Commands {
   return { moveX, moveY };
 }
 
-export function fight(build: Build, suit: Suit, setup: HordeSetup, seed = 1, maxSeconds = 150): HordeFight {
-  const f = new HordeFight(build, MODULES, suit, PROJECTILE_LIMIT.laptop, setup, seed);
+export function fight(build: Build, suit: Suit, setup: HordeSetup, seed = 1, maxSeconds = 150, shield?: Build): HordeFight {
+  const f = new HordeFight({ gun: build, shield }, MODULES, suit, PROJECTILE_LIMIT.laptop, setup, seed);
   const long = build.placements.some((p) => p.module === 'long-barrel');
   for (let i = 0; i < maxSeconds * TICKS_PER_SECOND && f.outcome === 'fighting'; i++) f.step(bot(f, long ? 480 : 220));
   return f;

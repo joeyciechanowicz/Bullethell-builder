@@ -3,10 +3,13 @@
 A top-down looter shooter for the browser where you engineer your own gun and shield
 from looted modules. See the [game plan](docs/PLAN.md).
 
-**Status:** steps 1 to 6 of the plan. You can build guns by mouse, touch or keyboard, bench
-test them, shoot them at dummies in the firing range, and replay them in the debugger to see
-why they jam or overheat. You can also take them into a fight against a horde you choose. There
-are no shields or expeditions yet. The stress test is at `/stress.html`.
+**The game is optimised for mobile first**: a phone held upright, played with one thumb. See
+[what that means](docs/PLAN.md#mobile-first) before changing any screen.
+
+**Status:** steps 1 to 7 of the plan. You can build a gun and a shield by mouse, touch or keyboard, bench
+test them, shoot at dummies in the firing range, and replay the gun in the debugger to see
+why it jams or overheats. You can also take both into a fight against a horde you choose.
+There are no upgrades to modules or expeditions yet. The stress test is at `/stress.html`.
 
 ## Commands
 
@@ -24,9 +27,9 @@ Needs Node 22 or later.
 
 - `src/sim/pipeline/`: how packets, heat and power move through a grid of modules
 - `src/sim/content/`: module definitions and all tuning numbers
-- `src/sim/combat/`: projectiles, the firing range, the horde fight and the stress test
+- `src/sim/combat/`: projectiles, the shield, the firing range, the horde fight and the stress test
 - `src/app/`: the game clock, and controls for keyboard, mouse and touch
-- `src/ui/`: the gun builder, debugger, range and horde screens
+- `src/ui/`: the gun and shield builder, debugger, range and horde screens
 - `src/render/`: PixiJS views
 - `src/stress/`: the stress test page
 

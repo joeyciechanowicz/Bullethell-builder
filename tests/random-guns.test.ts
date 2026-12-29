@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
+import { MODULES, type ModuleId, worksIn } from '../src/sim/content/modules.ts';
 import {
   COOL_EFFICIENCY,
   ENERGY_PER_DAMAGE,
@@ -16,7 +16,7 @@ import { layout, loopGun, TEST_SUIT } from './helpers.ts';
 
 const GUNS = 400;
 const SECONDS = 40;
-const IDS = Object.keys(MODULES) as ModuleId[];
+const IDS = (Object.keys(MODULES) as ModuleId[]).filter((id) => worksIn(id, 'gun'));
 /** Hot modules and the parts loops are made of come up more often. */
 const PLUG_IN: ModuleId[] = [
   ...IDS, 'generator', 'generator', 'generator', 'accelerator', 'accelerator', 'merger', 'merger', 'gate',
