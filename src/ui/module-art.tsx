@@ -26,8 +26,12 @@ interface Art {
 /** Icons are strokes in a 24 x 24 box. */
 const ART: Record<ModuleId, Art> = {
   feeder: { color: COLORS.feed, icon: 'M7 17V9l1.5-3L10 9v8zM14 17V9l1.5-3L17 9v8zM5 20h14' },
+  'heavy-feeder': { color: COLORS.feed, icon: 'M8 17V9l4-6 4 6v8zM5 20h14' },
+  'heat-feeder': { color: COLORS.feed, icon: 'M10 13V7l2-3 2 3v6zM6 21c0-2 2-2 2-4M11 21c0-2 2-2 2-4M16 21c0-2 2-2 2-4' },
   generator: { color: COLORS.charge, icon: 'M12 3v5M12 16v5M3 12h5M16 12h5M5.6 5.6l3 3M15.4 15.4l3 3M18.4 5.6l-3 3M8.6 15.4l-3 3' },
   accelerator: { color: COLORS.charge, icon: 'M6 12l6-6 6 6M6 19l6-6 6 6', turns: true },
+  'furnace-accelerator': { color: COLORS.charge, icon: 'M6 9l6-6 6 6M12 9c1 3 4 4 4 8a4 4 0 0 1-8 0c0-2 1-2.500 1.500-4 1 .7 1.500 1.300 1.500 2 1-1.500 1.200-3.500 1-6z', turns: true },
+  resonator: { color: COLORS.charge, icon: 'M2 12h3l2-6 3.500 12 3-12 3 12 2-6h3' },
   compressor: { color: COLORS.charge, icon: 'M12 2v6M9 5.5l3 3 3-3M12 22v-6M9 18.5l3-3 3 3M5 12h14' },
   splitter: { color: COLORS.route, icon: 'M12 21v-6L5 8V4M12 15l7-7V4', turns: true },
   merger: { color: COLORS.route, icon: 'M12 3v6l-7 7v4M12 9l7 7v4', turns: true },

@@ -1,3 +1,4 @@
+import { HEAT_PER_DAMAGE } from './tuning.ts';
 import { scaled, sum } from '../pipeline/packet.ts';
 import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot } from '../pipeline/types.ts';
 
@@ -6,8 +7,17 @@ function shape(...rows: string[]): Cell[] {
   return rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [{ x, y }] : [])));
 }
 
+/** How far `value` is from one end to the other, kept between 0 and 1. */
+function between(from: number, to: number, value: number): number {
+  return Math.max(0, Math.min(1, (value - from) / (to - from)));
+}
+
 const GENERATOR_CHARGE = 20;
 const ACCELERATOR_VELOCITY = 0.25;
+/** The furnace accelerator's boost, up to and from these temperatures. */
+const FURNACE = { cool: 0.4, hot: 0.8, least: 0.1, most: 1 };
+/** The resonator gives its full boost to packets this many steps apart, and none beyond the slowest. */
+const RESONATOR = { fast: 8, slow: 20, velocity: 0.5 };
 const COMPRESSOR_PACKETS = 3;
 const IGNITER_HEAT = 5;
 const WARHEAD_SHARE = 0.5;
@@ -39,6 +49,32 @@ const defs = [
     heatCapacity: 50,
     venting: 4,
     feeder: { intervalTicks: 15, charge: 4 },
+  },
+  {
+    id: 'heavy-feeder',
+    name: 'Heavy feeder',
+    description: 'Emits 1 big slug per second. Good against armour, and worth accelerating',
+    cells: shape('##', '##'),
+    inputs: [],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 9,
+    idlePower: 3,
+    heatCapacity: 80,
+    venting: 6,
+    feeder: { intervalTicks: 60, charge: 24 },
+  },
+  {
+    id: 'heat-feeder',
+    name: 'Heat feeder',
+    description: 'Emits 4 slugs per second: half speed when cold, up to 4 times as fast when hot',
+    cells: shape('#', '#'),
+    inputs: [],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 6,
+    idlePower: 3,
+    heatCapacity: 50,
+    venting: 2,
+    feeder: { intervalTicks: 15, charge: 4, velocity: (t) => 0.5 + 3.5 * t },
   },
   {
     id: 'generator',
@@ -80,6 +116,41 @@ const defs = [
       nominalDamage: p.charge * ACCELERATOR_VELOCITY,
       outputs: [{ ...p, momentum: p.momentum + p.charge * ACCELERATOR_VELOCITY * efficiency }],
     }),
+  },
+  {
+    id: 'furnace-accelerator',
+    name: 'Furnace accelerator',
+    description: 'Adds 0.1 velocity when cool, rising to 1 at 80% heat',
+    cells: shape('#', '#'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 7,
+    idlePower: 5,
+    heatCapacity: 60,
+    venting: 5,
+    process: (p, { temperature }) => {
+      const share = between(FURNACE.cool, FURNACE.hot, temperature);
+      const added = p.charge * (FURNACE.least + (FURNACE.most - FURNACE.least) * share);
+      // It makes no heat of its own. If it did, it would always run away or go cold.
+      const heat = -added * HEAT_PER_DAMAGE;
+      return { ticks: 8, nominalDamage: added, heat, outputs: [{ ...p, momentum: p.momentum + added }] };
+    },
+  },
+  {
+    id: 'resonator',
+    name: 'Resonator',
+    description: 'Adds up to 0.5 velocity to packets that arrive close together. Does nothing at under 3 a second',
+    cells: shape('##'),
+    inputs: [{ x: 0, y: 0, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 6,
+    idlePower: 4,
+    heatCapacity: 60,
+    venting: 6,
+    process: (p, { efficiency, sinceLast }) => {
+      const added = p.charge * RESONATOR.velocity * between(RESONATOR.slow, RESONATOR.fast, sinceLast);
+      return { ticks: 4, nominalDamage: added, outputs: [{ ...p, momentum: p.momentum + added * efficiency }] };
+    },
   },
   {
     id: 'compressor',
@@ -392,8 +463,12 @@ export const MODULES = Object.fromEntries<ModuleDef>(defs.map((d) => [d.id, d]))
 
 const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'feeder',
+  'heavy-feeder',
+  'heat-feeder',
   'generator',
   'accelerator',
+  'furnace-accelerator',
+  'resonator',
   'igniter',
   'warhead',
   'chiller',

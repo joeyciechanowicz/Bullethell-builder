@@ -90,7 +90,7 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
       sim.step(true);
       for (const s of sim.status()) {
         overheated ||= s.overheated;
-        if (s.module === 'feeder') continue;
+        if (MODULES[s.module as ModuleId].feeder) continue;
         // Unless it is cooling down, a module must finish its work or shed its packet.
         const moved = s.state === 'idle' || s.progress !== progressAt.get(s.placementId);
         const stuck = moved || s.overheated ? 0 : (stuckFor.get(s.placementId) ?? 0) + 1;
@@ -102,7 +102,7 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
     }
 
     const t = sim.totals;
-    const ceiling = t.slugCharge + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY;
+    const ceiling = t.slugDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY;
     expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling + 1e-6);
     expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade + 1e-6);
     expect(t.energyUsed, `${label}: free energy`).toBeLessThanOrEqual(

@@ -15,10 +15,11 @@ const percent = (share: number) => `${Math.round(share * 100)}%`;
 const BONUS = `${percent(COOL_EFFICIENCY - 1)} more damage`;
 const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
 
-/** Only some modules add damage, so only they gain or lose any with heat. */
-function addsDamage(module: string): boolean {
-  const work = MODULES[module as ModuleId].process?.(plainPacket(1), { efficiency: 1, config: {}, held: [] });
-  return (work?.nominalDamage ?? 0) > 0;
+/** Only some modules do more when cool and less when hot. */
+function dependsOnEfficiency(module: string): boolean {
+  const at = (efficiency: number) =>
+    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, config: {}, held: [] });
+  return JSON.stringify(at(1)) !== JSON.stringify(at(0.5));
 }
 
 export function HeatKey() {
@@ -93,7 +94,7 @@ export function ModulePanel({ run, build, status, followed, onFollow }: ModulePa
   if (stuck) doing = `Can't pass its packet on: ${causeText(build, stuck)}`;
   if (status.overheated) doing = `Shut down until it cools to ${percent(RESTART_BELOW)}`;
   const band = heatBand(status.temperature);
-  const effect = status.overheated || band === 'warm' || !addsDamage(status.module) ? '' : `, adds ${band === 'cool' ? BONUS : PENALTY}`;
+  const effect = status.overheated || band === 'warm' || !dependsOnEfficiency(status.module) ? '' : `, adds ${band === 'cool' ? BONUS : PENALTY}`;
   return (
     <section aria-label="Selected module">
       <h2>{nameOf(build, status.placementId)}</h2>
@@ -195,7 +196,7 @@ function historyRows(build: Build, steps: TraceStep[]): ComponentChildren[] {
     passed = [];
   };
   steps.forEach((step, i) => {
-    const notes = notesFor(step);
+    const notes = notesFor(build, step);
     // Barrels say nothing new, as the shot itself has its own line.
     if (notes.length === 0) return void passed.push(step);
     closePassed();
@@ -215,7 +216,7 @@ function historyRows(build: Build, steps: TraceStep[]): ComponentChildren[] {
   return rows.reverse();
 }
 
-function notesFor(step: TraceStep): string[] {
+function notesFor(build: Build, step: TraceStep): string[] {
   const { before, after } = step;
   const notes: string[] = [];
   if (!before) notes.push('new slug');
@@ -229,8 +230,11 @@ function notesFor(step: TraceStep): string[] {
     if (after.blast !== before.blast) notes.push(`+${tidy(after.blast - before.blast)} blast`);
     if (after.chill !== before.chill) notes.push(`+${tidy(after.chill - before.chill)} chill`);
   }
-  if (step.efficiency !== null && step.efficiency > 1) notes.push(`cool: ${BONUS}`);
-  if (step.efficiency !== null && step.efficiency < 1) notes.push(`too hot: ${PENALTY}`);
+  const module = build.placements.find((p) => p.id === step.placementId)?.module;
+  if (step.efficiency !== null && module && dependsOnEfficiency(module)) {
+    if (step.efficiency > 1) notes.push(`cool: ${BONUS}`);
+    if (step.efficiency < 1) notes.push(`too hot: ${PENALTY}`);
+  }
   const waited = step.leftAt !== null && step.finishedAt !== null ? step.leftAt - step.finishedAt : 0;
   if (waited >= NOTABLE_WAIT) notes.push(`waited ${(waited / 60).toFixed(1)} s to leave`);
   return notes;

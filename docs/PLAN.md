@@ -173,14 +173,17 @@ storyline are layered on after that.
 | Nova ring | 2x2 | A shockwave hits everything within 120 units | Half damage, and shooters stay out of reach |
 | Mine layer | 1x2 | Leaves shots behind you as mines that hit everyone near | No reach, so useless unless enemies chase you |
 
-**Group 2: feeders and speed.**
+**Group 2, built:**
 
-| Module | Strength | Weakness |
-|---|---|---|
-| Heavy feeder | One big slug a second, good against armour | Fewer packets, so generators add less |
-| Heat feeder | Makes slugs faster the hotter it is | Useless when cold |
-| Furnace accelerator | A big speed boost when nearly overheating | Weak when cool, and can shut down |
-| Resonator | Boosts packets that arrive close together | Does nothing for slow guns |
+| Module | Size | Strength | Weakness |
+|---|---|---|---|
+| Heavy feeder | 2x2 | One big slug a second, good against armour and worth accelerating | Fewer packets, so generators add less; slow against swarms |
+| Heat feeder | 1x2 | Slugs are up to 4 times as fast when hot | Half speed when cold |
+| Furnace accelerator | 1x2 | Adds up to 1 velocity from 80% heat, and makes no heat itself | Adds 0.1 when cool, so it needs hot neighbours |
+| Resonator | 1x2 | Adds 0.5 velocity to packets up to 8 steps apart | Adds less to slower guns, and nothing from 20 steps |
+
+The heat feeder and furnace accelerator make a light gun with no cooling at all, which
+nearly matches a cooled one.
 
 **Group 3: routing and heat, for both grids.** The delay coil also starts working in guns.
 

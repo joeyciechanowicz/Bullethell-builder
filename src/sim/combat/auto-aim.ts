@@ -1,5 +1,6 @@
 import { PROJECTILE_RANGE, PROJECTILE_SPEED, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { Pipeline } from '../pipeline/pipeline.ts';
+import type { Shot } from '../pipeline/types.ts';
 import type { Target } from './projectiles.ts';
 
 /** How long to wait for a gun's first shot when measuring it. */
@@ -28,14 +29,24 @@ interface Position {
 export class AutoAim {
   target: Target | null = null;
   private firing = false;
-  private readonly shotSpeed: number;
-  /** Fires at targets nearer than this. */
-  private readonly within: number;
+  private shotSpeed: number;
+  private reach: number;
+  /** How far enemies come while the gun gets going. */
+  private readonly approach: number;
 
   constructor(gun: Pipeline) {
     const { reach, shotSpeed, warmUp } = measure(gun.clone());
     this.shotSpeed = shotSpeed;
-    this.within = reach + warmUp * APPROACH_SPEED;
+    this.reach = reach;
+    this.approach = warmUp * APPROACH_SPEED;
+  }
+
+  /** Some guns shoot further once hot, which measuring them cold can't tell. */
+  learn(shot: Shot): void {
+    const reach = reachOf(shot);
+    if (reach <= this.reach) return;
+    this.reach = reach;
+    if (flies(shot)) this.shotSpeed = PROJECTILE_SPEED * shot.velocity;
   }
 
   /** `aim` is null when there is nothing to aim at. */
@@ -43,7 +54,7 @@ export class AutoAim {
     const target = this.choose(from, targets);
     this.target = target;
     if (!target) return { aim: null, fire: (this.firing = false) };
-    this.firing = gap(from, target) <= this.within + (this.firing ? HOLD_MARGIN : 0);
+    this.firing = gap(from, target) <= this.reach + this.approach + (this.firing ? HOLD_MARGIN : 0);
 
     // Aims where the target will be once a shot gets there.
     let { x, y } = target;
@@ -77,6 +88,14 @@ function gap(from: Position, target: Target): number {
   return Math.hypot(target.x - from.x, target.y - from.y) - target.radius;
 }
 
+function flies({ mine, pulse }: Shot): boolean {
+  return !mine && pulse === 0;
+}
+
+function reachOf({ range, velocity, mine, pulse }: Shot): number {
+  return mine ? MINE_REACH : pulse || PROJECTILE_RANGE * range * velocity;
+}
+
 /** Runs a gun until it fires, to learn how far, how fast and how soon it shoots. */
 function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: number } {
   let reach = 0;
@@ -86,11 +105,10 @@ function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: num
     for (const event of gun.step(true)) {
       if (event.type !== 'shot') continue;
       if (firstShot === -1) firstShot = tick;
-      const { range, velocity, mine, pulse } = event.shot;
-      const distance = mine ? MINE_REACH : pulse || PROJECTILE_RANGE * range * velocity;
+      const distance = reachOf(event.shot);
       if (distance <= reach) continue;
       reach = distance;
-      if (!mine && !pulse) shotSpeed = PROJECTILE_SPEED * velocity;
+      if (flies(event.shot)) shotSpeed = PROJECTILE_SPEED * event.shot.velocity;
     }
   }
   // A gun that never fires still gets its trigger held, so its problems show.

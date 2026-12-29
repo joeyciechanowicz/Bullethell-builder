@@ -160,27 +160,6 @@ export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps
       <p role="status" class="dialog-message">
         {message}
       </p>
-      <h3>Starter {kind}s</h3>
-      <ul class="build-list">
-        {ALL_STARTERS[kind].map((s) => (
-          <li key={s.name}>
-            <span>
-              {s.name}
-              <small>{s.hint}</small>
-            </span>
-            <button type="button" aria-label={`Load ${s.name}`} onClick={() => onLoad(s.build, s.name, s.suit)}>
-              Load
-            </button>
-          </li>
-        ))}
-        <li>
-          <span>Empty grid</span>
-          <button type="button" aria-label="Load Empty grid" onClick={() => onLoad({ ...build, placements: [] }, 'Empty grid')}>
-            Load
-          </button>
-        </li>
-      </ul>
-
       <h3>Your {kind}s</h3>
       <form
         class="row"
@@ -249,6 +228,27 @@ export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps
         />
         <button type="submit">Load</button>
       </form>
+
+      <h3>Starter {kind}s</h3>
+      <ul class="build-list">
+        {ALL_STARTERS[kind].map((s) => (
+          <li key={s.name}>
+            <span>
+              {s.name}
+              <small>{s.hint}</small>
+            </span>
+            <button type="button" aria-label={`Load ${s.name}`} onClick={() => onLoad(s.build, s.name, s.suit)}>
+              Load
+            </button>
+          </li>
+        ))}
+        <li>
+          <span>Empty grid</span>
+          <button type="button" aria-label="Load Empty grid" onClick={() => onLoad({ ...build, placements: [] }, 'Empty grid')}>
+            Load
+          </button>
+        </li>
+      </ul>
     </Dialog>
   );
 }

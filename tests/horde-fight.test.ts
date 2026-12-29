@@ -180,6 +180,12 @@ describe('different builds suit different hordes', () => {
     expect(time(build, 'Firing line')).toBe(150);
   });
 
+  it('one heavy slug suits brutes, and many light ones suit swarms', { timeout: 20_000 }, () => {
+    const [hammer, twin] = ['Hammer', 'Twin charge'].map((name) => STARTERS.find((s) => s.name === name)!.build);
+    expect(time(hammer, 'Brutes')).toBeLessThan(time(twin, 'Brutes') * 0.7);
+    expect(time(twin, 'Swarm')).toBeLessThan(time(hammer, 'Swarm') * 0.7);
+  });
+
   it('a warhead clears swarms faster, but brutes slower', { timeout: 20_000 }, () => {
     const gun = (module: ModuleId) =>
       layout([
