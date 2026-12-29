@@ -14,7 +14,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:browser": "vite build && playwright test",
-    "check": "npm run typecheck && npm test && npm run test:browser"
+    "check": "npm run typecheck && npm test && npm run test:browser",
+    "balance": "node --disable-warning=ExperimentalWarning tools/balance/run.mjs"
   },
   "dependencies": {
     "pixi.js": "^8.24.0",

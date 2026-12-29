@@ -329,6 +329,10 @@ tests with both mouse and emulated touch.
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
 
+`npm run balance -- 240` runs it for 240 seconds on each mix of grid, suit and horde. For every
+module it compares the best build that needs it with the best that doesn't have it. The builds it
+finds are saved in `tools/balance/results`.
+
 ### Is the sandbox good enough to continue?
 
 - At least 4 clearly different builds work at the same suit limits.
