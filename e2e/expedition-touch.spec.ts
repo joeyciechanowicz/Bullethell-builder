@@ -61,7 +61,7 @@ test('what was brought home is kept, and shown before the next expedition', asyn
   await page.getByRole('button', { name: 'Explore' }).tap();
   const stores = page.getByRole('region', { name: 'Stores' });
   await expect(stores).toContainText('120 scrap, 1 core');
-  await expect(stores.getByRole('listitem')).toHaveText(['Gate × 2', 'Gate Rare']);
+  await expect(stores.getByRole('listitem')).toHaveText(['Gate × 3, best Rare 1★']);
   await expect(page.getByRole('combobox', { name: 'Look for' })).toHaveValue('warhead');
 });
 

@@ -614,6 +614,7 @@ export class Pipeline {
       sinceLast,
       input,
       config: n.grid.placement.config ?? {},
+      bonus: n.grid.def.bonus ?? 1,
       held: n.held,
     });
     this.observer?.entered(n.grid.placement.id, packet, n.work, output);

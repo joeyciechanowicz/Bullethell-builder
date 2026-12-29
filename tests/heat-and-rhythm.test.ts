@@ -8,7 +8,7 @@ import type { Build, WorkContext } from '../src/sim/pipeline/types.ts';
 import { layout, RIGHT, run } from './helpers.ts';
 
 const boost = (module: ModuleId, ctx: Partial<WorkContext>) => {
-  const context = { efficiency: 1, temperature: 0.5, sinceLast: Infinity, input: 0, config: {}, held: [], ...ctx };
+  const context = { efficiency: 1, temperature: 0.5, sinceLast: Infinity, input: 0, config: {}, bonus: 1, held: [], ...ctx };
   return MODULES[module].process!(plainPacket(20), context).outputs![0]!.momentum / 20 - 1;
 };
 const starter = (name: string) => STARTERS.find((s) => s.name === name)!.build;

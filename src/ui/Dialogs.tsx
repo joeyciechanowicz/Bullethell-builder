@@ -2,10 +2,12 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ALL_STARTERS } from '../sim/content/starters.ts';
 import { MODULES } from '../sim/content/modules.ts';
-import { GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { gradeOf, STARS } from '../sim/content/loot.ts';
+import { BEST_GRADE, GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild, kindOfCode } from './build-code.ts';
+import { gradeName } from './grades.tsx';
 import { type Builds, loadSaved, type Mode, storeSaved } from './storage.ts';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
@@ -38,8 +40,15 @@ const KINDS: readonly GridKind[] = ['gun', 'shield'];
 const sizeText = ({ width, height }: GridSize) => `${width} × ${height}`;
 const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.height === b.height;
 
+/** What to try in the lab, from new to as good as it gets. */
+const LEVELS = [gradeOf('common'), gradeOf('common', STARS), gradeOf('rare', STARS), BEST_GRADE];
+
 interface UpgradesDialogProps {
   mode: Mode;
+  /** The workshop, or null in the lab, where there is nothing to pay with. */
+  workshop: ComponentChildren;
+  labGrade: number;
+  onLabGrade(grade: number): void;
   suit: Suit;
   builds: Builds;
   onChange(suit: Suit): void;
@@ -48,8 +57,27 @@ interface UpgradesDialogProps {
   onClose(): void;
 }
 
+export function UpgradesDialog({ workshop, onClose, ...suitProps }: UpgradesDialogProps) {
+  const [page, setPage] = useState<'modules' | 'suit'>(workshop ? 'modules' : 'suit');
+  return (
+    <Dialog title="Upgrades" onClose={onClose}>
+      {workshop && (
+        <div class="row places" role="group" aria-label="What to upgrade">
+          <button type="button" aria-pressed={page === 'modules'} onClick={() => setPage('modules')}>
+            Modules
+          </button>
+          <button type="button" aria-pressed={page === 'suit'} onClick={() => setPage('suit')}>
+            Suit and grids
+          </button>
+        </div>
+      )}
+      {page === 'modules' ? workshop : <SuitPage {...suitProps} />}
+    </Dialog>
+  );
+}
+
 /** Stands in for the upgrades you will earn while playing. */
-export function UpgradesDialog({ mode, suit, builds, onChange, onResize, onClose }: UpgradesDialogProps) {
+function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'onClose'>) {
   const resize = (kind: GridKind, size: GridSize) => {
     const resized = sameSize(size, builds[kind]) ? null : resizeGrid(builds[kind], size, MODULES);
     if (resized) onResize(kind, resized);
@@ -71,7 +99,7 @@ export function UpgradesDialog({ mode, suit, builds, onChange, onResize, onClose
     </label>
   );
   return (
-    <Dialog title="Upgrades" onClose={onClose}>
+    <>
       <p class="quiet">
         {mode === 'lab' ? 'Try out what you could have at each stage of the game.' : 'Free for now. Later you will pay for these with scrap and cores.'}
       </p>
@@ -95,6 +123,18 @@ export function UpgradesDialog({ mode, suit, builds, onChange, onResize, onClose
           );
         })}
       </div>
+      {mode === 'lab' && (
+        <>
+          <h3>Modules</h3>
+          <div class="row" role="group" aria-label="Module level">
+            {LEVELS.map((grade) => (
+              <button key={grade} type="button" aria-pressed={labGrade === grade} onClick={() => onLabGrade(grade)}>
+                {grade === 0 ? 'New' : gradeName(grade)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {KINDS.map((kind) => (
         <GridSizes key={kind} kind={kind} build={builds[kind]} onPick={(size) => resize(kind, size)} />
       ))}
@@ -104,7 +144,7 @@ export function UpgradesDialog({ mode, suit, builds, onChange, onResize, onClose
       <p class="quiet">
         Battery holds {suit.batteryCapacity} and regains {suit.recharge} per second.
       </p>
-    </Dialog>
+    </>
   );
 }
 

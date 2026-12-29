@@ -1,9 +1,11 @@
 import { describe, expect, test } from 'vitest';
-import { bank, type Loot, owned, placedCount, shortages, startingLoot } from '../src/sim/collection.ts';
+import { bank, copies, type Loot, owned, placedCount, shortages, startingLoot } from '../src/sim/collection.ts';
+import { gradeOf } from '../src/sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
+import { grades } from './helpers.ts';
 
 const [gun] = STARTERS;
 const [shield] = STARTER_SHIELDS;
@@ -26,7 +28,7 @@ describe('the starting set', () => {
 
 describe('owning modules', () => {
   test('conduits never run out, and copies of every tier count', () => {
-    const loot: Loot = { ...startingLoot(), modules: { gate: { common: 2, rare: 1, epic: 1 } } };
+    const loot: Loot = { ...startingLoot(), modules: { gate: grades({ 0: 2, 5: 1, 10: 1 }) } };
     expect(owned(loot, 'conduit')).toBe(Infinity);
     expect(owned(loot, 'gate')).toBe(4);
     expect(owned(loot, 'igniter')).toBe(0);
@@ -48,7 +50,7 @@ describe('owning modules', () => {
     });
     expect(after).toMatchObject({ scrap: 30, cores: 1 });
     expect(owned(after, 'generator')).toBe(3);
-    expect(after.modules.igniter).toEqual({ common: 0, rare: 2, epic: 0 });
+    expect(copies(after, 'igniter')).toEqual([gradeOf('rare'), gradeOf('rare')]);
     expect(shortages(after, [named('Burner')])).toEqual([]);
     expect(before).toEqual(startingLoot());
   });

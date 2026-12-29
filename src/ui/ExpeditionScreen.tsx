@@ -1,16 +1,18 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
-import { bank, type Loot, owned } from '../sim/collection.ts';
+import { bank, copies, type Loot, owned } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import { Expedition, type Offer } from '../sim/combat/expedition.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
-import { type Found, FOUND_FROM, type Tier, TIERS } from '../sim/content/loot.ts';
+import { type Found, FOUND_FROM, gradeOf, tierOf, TIERS } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { graded } from '../sim/pipeline/graded.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
+import { gradeName, TIER_NAMES, TierName } from './grades.tsx';
 import { ModulePicture } from './Palette.tsx';
 import { usePress } from './Tool.tsx';
 
@@ -20,8 +22,6 @@ const RESULT_DELAY = 700;
 const NOTE_TIME = 2200;
 /** Presses this soon after a crate opens were probably meant for moving. */
 const CHOICE_DELAY = 350;
-
-const TIER_NAMES: Record<Tier, string> = { common: 'Common', rare: 'Rare', epic: 'Epic' };
 
 interface ExpeditionScreenProps {
   loadout: Loadout;
@@ -103,14 +103,23 @@ function PlanDialog({ loot, practice, onStart, onClose }: { loot: Loot; practice
 }
 
 function Stores({ loot }: { loot: Loot }) {
-  const items = FOUND_FROM.flat().flatMap((module) => TIERS.map((tier) => ({ module, tier, count: loot.modules[module]?.[tier] ?? 0 })));
+  const mine = FOUND_FROM.flat().map((module) => ({ module, grades: copies(loot, module) })).filter((m) => m.grades.length > 0);
   return (
     <section aria-label="Stores">
       <h3>Everything you own</h3>
       <p>
         <b>{loot.scrap}</b> scrap, <b>{loot.cores}</b> {loot.cores === 1 ? 'core' : 'cores'}
       </p>
-      <FoundList items={items} />
+      <ul class="found-list" aria-label="Modules">
+        {mine.map(({ module, grades: [best, ...others] }) => (
+          <li key={module}>
+            {MODULES[module].name}
+            {others.length > 0 && ` × ${others.length + 1}`}
+            {best > 0 && others.length > 0 && ', best'}
+            {best > 0 && <b class={`tier-${tierOf(best)}`}> {gradeName(best)}</b>}
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
@@ -130,10 +139,6 @@ function FoundList({ items, isNew }: { items: (Found & { count: number })[]; isN
       ))}
     </ul>
   );
-}
-
-function TierName({ tier }: { tier: Tier }) {
-  return <b class={`tier-${tier}`}> {TIER_NAMES[tier]}</b>;
 }
 
 interface Hud {
@@ -308,7 +313,7 @@ function CrateChoice({ offer, loot, onChoose }: { offer: Offer; loot: Loot; onCh
 }
 
 function Choice({ found: { module, tier }, count, onPick }: { found: Found; count: number; onPick(): void }) {
-  const { name, description, weight } = MODULES[module];
+  const { name, description, weight } = graded(MODULES[module], gradeOf(tier));
   return (
     <button type="button" class={`choice choice-${tier}`} aria-label={`${TIER_NAMES[tier]} ${name}`} {...usePress(onPick)}>
       <ModulePicture module={module} cellSize={16} />

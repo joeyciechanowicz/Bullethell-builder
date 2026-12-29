@@ -1,8 +1,8 @@
 import { type Loot, startingLoot, withStartingSet } from '../sim/collection.ts';
-import { type Tier, TIERS, zoneOf } from '../sim/content/loot.ts';
+import { gradeOf, TIERS, zoneOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
-import { GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { BEST_GRADE, GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
@@ -13,6 +13,7 @@ export type Mode = 'gear' | 'lab';
 const MODE_KEY = 'gun-builder.mode';
 /** The lab came first, so its key is the plain one. */
 const WORK_KEYS: Readonly<Record<Mode, string>> = { gear: 'gun-builder.gear', lab: 'gun-builder.work' };
+const LAB_GRADE_KEY = 'gun-builder.lab-grade';
 const SAVED_KEY = 'gun-builder.saved';
 const HORDE_KEY = 'gun-builder.horde';
 const LOOT_KEY = 'gun-builder.loot';
@@ -59,6 +60,16 @@ export const loadMode = (): Mode => (read(MODE_KEY) === 'lab' ? 'lab' : 'gear');
 
 export function saveMode(mode: Mode): void {
   write(MODE_KEY, mode);
+}
+
+/** How upgraded everything in the lab is. */
+export function loadLabGrade(): number {
+  const grade = count(read(LAB_GRADE_KEY));
+  return grade <= BEST_GRADE ? grade : 0;
+}
+
+export function saveLabGrade(grade: number): void {
+  write(LAB_GRADE_KEY, grade);
 }
 
 export function loadWork(mode: Mode): { builds: Builds; suit: Suit } | null {
@@ -141,9 +152,13 @@ export function loadLoot(): Loot {
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
   if (isLoot(data.wanted)) loot.wanted = data.wanted;
-  for (const [id, tiers] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
-    if (!isLoot(id) || !isRecord(tiers)) continue;
-    loot.modules[id] = Object.fromEntries(TIERS.map((tier) => [tier, count(tiers[tier])])) as Record<Tier, number>;
+  for (const [id, counts] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
+    if (!isLoot(id) || !isRecord(counts)) continue;
+    const grades: number[] = Array(BEST_GRADE + 1).fill(0);
+    // Before there were stars, only the tiers were counted.
+    if (Array.isArray(counts)) grades.forEach((_, grade) => (grades[grade] = count(counts[grade])));
+    else for (const tier of TIERS) grades[gradeOf(tier)] = count(counts[tier]);
+    loot.modules[id] = grades;
   }
   // Loot from before there was a starting set.
   return data.started === true ? loot : withStartingSet(loot);

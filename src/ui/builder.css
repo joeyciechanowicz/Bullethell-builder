@@ -889,6 +889,68 @@ select {
   font-size: 13px;
 }
 
+.grade {
+  white-space: nowrap;
+}
+
+.workshop-list,
+.workbench ul {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.workshop-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+
+.workshop-list .picture {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+}
+
+.workshop-list small,
+.workbench li > small {
+  display: block;
+}
+
+.workshop-list .side {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.workshop-list .side b {
+  color: var(--good);
+}
+
+.workbench {
+  display: grid;
+  gap: 10px;
+}
+
+.dialog-body .workbench header {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.dialog-body .workbench h3 {
+  margin: 0;
+}
+
+.workbench li {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
 .tier-rare {
   color: var(--rare);
 }
@@ -1509,6 +1571,12 @@ dialog::backdrop {
     left: calc(50% + 15px);
     margin: 0;
     font-size: 13px;
+  }
+
+  .palette-item .left.is-many {
+    right: 1px;
+    left: auto;
+    font-size: 11px;
   }
 
   .left .unseen {

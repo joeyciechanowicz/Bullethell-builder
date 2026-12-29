@@ -1,12 +1,14 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
-import { owned, placedCount, type Shortage, shortages } from '../sim/collection.ts';
+import { copies, type Loot, owned, placedCount, type Shortage, shortages, wear } from '../sim/collection.ts';
+import { zoneOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
 import { SUITS } from '../sim/content/tuning.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
-import { buildLoad, checkPlacement, layoutWarnings, placeShape } from '../sim/pipeline/grid.ts';
+import { hundredths } from '../sim/pipeline/graded.ts';
+import { buildLoad, checkPlacement, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
 import { BuildsDialog, type SuitId, UpgradesDialog } from './Dialogs.tsx';
@@ -18,8 +20,9 @@ import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
-import { type Builds, loadLoot, loadWork, type Mode, NO_SHIELD, saveLoot, saveWork } from './storage.ts';
+import { type Builds, loadLabGrade, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLoot, saveWork } from './storage.ts';
 import { Tool, usePress } from './Tool.tsx';
+import { Workshop } from './Workshop.tsx';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
 const DRAG_DISTANCE = { mouse: 4, touch: 10 };
@@ -84,6 +87,11 @@ function describe(short: readonly Shortage[]): string {
   return `Needs ${short.map(({ module, count }) => `${count} more ${count === 1 ? MODULES[module].name : plural(module)}`).join(', ')}`;
 }
 
+const addLoads = (a: Load, b: Load): Load => ({
+  weight: hundredths(a.weight + b.weight),
+  idlePower: hundredths(a.idlePower + b.idlePower),
+});
+
 function turned(rotation: Rotation): Rotation {
   return ((rotation + 1) % 4) as Rotation;
 }
@@ -109,6 +117,17 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const editor = { gun, shield }[kind];
   const dispatch = change[kind];
   const builds = useMemo<Builds>(() => ({ gun: gun.build, shield: shield.build }), [gun.build, shield.build]);
+  const [labGrade, setLabGrade] = useState(loadLabGrade);
+  /** These builds with the copies you would wear, upgrades and all. */
+  const dress = (next: Builds): Builds => {
+    if (mode === 'gear') return wear(loot, next);
+    const level = (b: Build): Build => ({
+      ...b,
+      placements: b.placements.map((p) => (zoneOf(p.module as ModuleId) < 0 ? p : { ...p, grade: labGrade })),
+    });
+    return { gun: level(next.gun), shield: level(next.shield) };
+  };
+  const worn = useMemo(() => dress(builds), [builds, loot, labGrade]);
   const [suit, setSuit] = useState<Suit>(work.suit);
   const [drag, showDrag] = useState<Drag | null>(null);
   const [armed, setArmed] = useState<{ module: ModuleId; rotation: Rotation } | null>(null);
@@ -122,6 +141,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
   /** What phones show beside or below the grid. Larger screens show everything. */
   const [openTab, setTab] = useState<Tab>('modules');
   const [dialog, setDialog] = useState<'upgrades' | 'builds' | null>(null);
+  /** The module to upgrade, if the workshop was opened for one. */
+  const [improving, setImproving] = useState<ModuleId | null>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const contentRef = useRef<SVGGElement>(null);
 
@@ -131,15 +152,21 @@ export function Builder({ mode, onMode }: BuilderProps) {
   let tab = openTab === 'details' && !chosen ? 'modules' : openTab;
   // Held sideways, the modules are always in view and need no tab.
   if (tab === 'modules' && !upright) tab = 'results';
-  const other = builds[kind === 'gun' ? 'shield' : 'gun'];
+  const otherKind = kind === 'gun' ? 'shield' : 'gun';
+  const other = builds[otherKind];
   /** Weight and power are shared, so the other grid's modules count too. */
-  const otherLoad = useMemo(() => buildLoad(other, MODULES), [other]);
+  const otherLoad = useMemo(() => buildLoad(worn[otherKind], MODULES), [worn, kind]);
   /** Copies you could still place. The lab never runs out. */
   const left = (module: ModuleId) => (mode === 'lab' ? Infinity : owned(loot, module) - placedCount(module, [build, other]));
+  /** How upgraded the next copy to be placed is. The best go first. */
+  const nextGrade = (module: ModuleId): number => {
+    if (mode === 'lab') return zoneOf(module) < 0 ? 0 : labGrade;
+    const mine = copies(loot, module);
+    return mine[Math.min(mine.length - 1, placedCount(module, [build, other]))] ?? 0;
+  };
   /** What you would need to wear this along with the other grid, or nothing if you have it all. */
   const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(shortages(loot, [next, other])));
-  const ownLoad = buildLoad(build, MODULES);
-  const load = { weight: ownLoad.weight + otherLoad.weight, idlePower: ownLoad.idlePower + otherLoad.idlePower };
+  const load = addLoads(buildLoad(worn[kind], MODULES), otherLoad);
   const warnings = useMemo(() => {
     const list = layoutWarnings(build, MODULES, kind);
     if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy for this suit' });
@@ -147,23 +174,23 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const short = lacking(build);
     if (short) list.unshift({ placementId: null, message: short });
     return list;
-  }, [builds, kind, suit, loot]);
+  }, [worn, kind, suit]);
 
   // Saved along with the edit itself, so closing the page straight after loses nothing.
   useLayoutEffect(() => saveWork(mode, builds, suit), [builds, suit]);
 
   useEffect(() => {
     // Let the edit appear before spending time on the test.
-    const timer = setTimeout(() => setBench(benchTest(builds.gun, MODULES, suit)), 30);
+    const timer = setTimeout(() => setBench(benchTest(worn.gun, MODULES, suit)), 30);
     return () => clearTimeout(timer);
-  }, [builds.gun, suit]);
+  }, [worn, suit]);
 
   useEffect(() => {
     // Only shown on the shield's tab.
     if (kind !== 'shield' || builds.shield.placements.length === 0) return;
-    const timer = setTimeout(() => setShieldBench(shieldTest(builds.shield, builds.gun, MODULES, suit)), 30);
+    const timer = setTimeout(() => setShieldBench(shieldTest(worn.shield, worn.gun, MODULES, suit)), 30);
     return () => clearTimeout(timer);
-  }, [builds, suit, kind]);
+  }, [worn, suit, kind]);
 
   // A zoomed view of the old grid could leave the new one out of sight.
   useLayoutEffect(() => setZoom(NO_ZOOM), [kind, build.width, build.height]);
@@ -185,7 +212,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const module = placement.module as ModuleId;
     const isNew = !build.placements.some((p) => p.id === placement.id);
     if (isNew && left(module) <= 0) return { ok: false, message: allPlaced(module) };
-    return checkPlacement(build, placement, MODULES, suit, otherLoad);
+    return checkPlacement(worn[kind], isNew ? { ...placement, grade: nextGrade(module) } : placement, MODULES, suit, otherLoad);
   };
 
   const allPlaced = (module: ModuleId) => {
@@ -322,13 +349,14 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const addFromKeyboard = (module: ModuleId) => {
     if (left(module) <= 0) return setNotice(allPlaced(module));
     const base = { id: freshId(build), module, rotation: 0 as Rotation };
-    const spot = firstFreeSpot({ build, catalog: MODULES, suit, otherLoad }, base);
+    const next = { ...base, grade: nextGrade(module) };
+    const spot = firstFreeSpot({ build: worn[kind], catalog: MODULES, suit, otherLoad }, next);
     if (spot) {
-      dispatch({ type: 'put', placement: spot });
+      dispatch({ type: 'put', placement: { ...base, x: spot.x, y: spot.y } });
       return;
     }
     // Room is not the only limit, so ask why the corner was refused.
-    const result = checkPlacement({ ...build, placements: [] }, { ...base, x: 0, y: 0 }, MODULES, suit, load);
+    const result = checkPlacement({ ...build, placements: [] }, { ...next, x: 0, y: 0 }, MODULES, suit, load);
     setNotice(result.ok ? `There is no room for ${MODULES[module].name}` : result.message);
   };
 
@@ -482,6 +510,11 @@ export function Builder({ mode, onMode }: BuilderProps) {
   }
   if (!hint && armed) hint = `Tap the grid to place ${MODULES[armed.module].name}`;
 
+  const keep = (next: Loot): boolean => {
+    setLoot(next);
+    return saveLoot(next);
+  };
+
   const panel = {
     build,
     suit,
@@ -508,7 +541,13 @@ export function Builder({ mode, onMode }: BuilderProps) {
           </p>
           <Meter label="Weight" value={load.weight} cap={suit.weightCap} />
           <Meter label="Power" value={load.idlePower} cap={suit.idlePowerCap} />
-          <button type="button" onClick={() => setDialog('upgrades')}>
+          <button
+            type="button"
+            onClick={() => {
+              setImproving(null);
+              setDialog('upgrades');
+            }}
+          >
             Upgrades
           </button>
           <button type="button" onClick={() => setDialog('builds')}>
@@ -525,6 +564,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
         <Palette
           kind={kind}
           left={left}
+          nextGrade={nextGrade}
           owned={(module) => mode === 'lab' || owned(loot, module) > 0}
           armed={armed?.module ?? null}
           removing={held !== null && !held.isNew}
@@ -577,7 +617,20 @@ export function Builder({ mode, onMode }: BuilderProps) {
         </div>
 
         <aside>
-          {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
+          {chosen && (
+            <Inspector
+              placement={worn[kind].placements.find((p) => p.id === chosen.id) ?? chosen}
+              onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })}
+              onUpgrade={
+                mode === 'gear' && zoneOf(chosen.module as ModuleId) >= 0
+                  ? () => {
+                      setImproving(chosen.module as ModuleId);
+                      setDialog('upgrades');
+                    }
+                  : undefined
+              }
+            />
+          )}
           {kind === 'gun' ? (
             <BenchPanel bench={bench} onWatch={() => setScreen('debug')} {...panel} />
           ) : (
@@ -590,6 +643,14 @@ export function Builder({ mode, onMode }: BuilderProps) {
         {dialog === 'upgrades' && (
           <UpgradesDialog
             mode={mode}
+            workshop={
+              mode === 'gear' && <Workshop loot={loot} placed={(module) => placedCount(module, [build, other])} first={improving} onLoot={keep} />
+            }
+            labGrade={labGrade}
+            onLabGrade={(grade) => {
+              setLabGrade(grade);
+              saveLabGrade(grade);
+            }}
             suit={suit}
             builds={builds}
             onChange={setSuit}
@@ -606,9 +667,9 @@ export function Builder({ mode, onMode }: BuilderProps) {
             lacking={lacking}
             onClose={() => setDialog(null)}
             onLoad={(next: Build, name, suitId) => {
-              const own = buildLoad(next, MODULES);
-              const carries = (s: Suit) =>
-                own.weight + otherLoad.weight <= s.weightCap && own.idlePower + otherLoad.idlePower <= s.idlePowerCap;
+              const dressed = dress({ ...builds, [kind]: next });
+              const both = addLoads(buildLoad(dressed.gun, MODULES), buildLoad(dressed.shield, MODULES));
+              const carries = (s: Suit) => both.weight <= s.weightCap && both.idlePower <= s.idlePowerCap;
               const weak = !carries(suit);
               if (suitId && weak) {
                 const stages = Object.keys(SUITS) as SuitId[];
@@ -627,23 +688,20 @@ export function Builder({ mode, onMode }: BuilderProps) {
         )}
       </div>
       {screen === 'range' && (
-        <RangeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
+        <RangeScreen loadout={worn} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
       )}
-      {screen === 'horde' && <HordeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
+      {screen === 'horde' && <HordeScreen loadout={worn} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
       {screen === 'expedition' && (
         <ExpeditionScreen
-          loadout={builds}
+          loadout={worn}
           suit={suit}
           loot={loot}
           practice={mode === 'lab'}
-          onLoot={(next) => {
-            setLoot(next);
-            return saveLoot(next);
-          }}
+          onLoot={keep}
           onLeave={() => setScreen(null)}
         />
       )}
-      {screen === 'debug' && <DebugScreen build={builds.gun} suit={suit} onLeave={() => setScreen(null)} />}
+      {screen === 'debug' && <DebugScreen build={worn.gun} suit={suit} onLeave={() => setScreen(null)} />}
     </>
   );
 }
@@ -664,7 +722,9 @@ function TabButton({ class: extra, active, disabled, onPress, children }: TabBut
   );
 }
 
-function Meter({ label, value, cap }: { label: string; value: number; cap: number }) {
+function Meter({ label, value: exact, cap }: { label: string; value: number; cap: number }) {
+  // Rounded up, so it never looks as if a build that is too heavy would fit.
+  const value = Math.ceil(exact * 10) / 10;
   return (
     <div class={`meter ${value > cap ? 'over' : ''}`} role="group" aria-label={`${label}: ${value} of ${cap}`}>
       <span>

@@ -84,6 +84,8 @@ export interface WorkContext {
   /** The port the packet came in by. */
   input: number;
   config: ModuleConfig;
+  /** What stars and tiers multiply its effect by. 1 for a new module. */
+  bonus: number;
   /** Packets a module is holding on to between arrivals. */
   held: Packet[];
 }
@@ -125,6 +127,10 @@ export interface ModuleDef {
   conducts?: number;
   /** Tries its other output each time a packet has waited this many steps. */
   overflowTicks?: number;
+  /** What stars and tiers improve. Without one, they make it lighter and use less power. */
+  gains?: 'damage' | 'blocking';
+  /** How much better than new it is at that. Only upgraded modules have one. */
+  bonus?: number;
   /** Handles one arriving packet. */
   process?(packet: Packet, ctx: WorkContext): Work;
 }
@@ -135,6 +141,8 @@ export interface Placement extends Cell {
   module: string;
   rotation: Rotation;
   config?: ModuleConfig;
+  /** How many times this copy has been upgraded. Set when a build is put on, and never saved with it. */
+  grade?: number;
 }
 
 /** The suit carries one grid of each kind. */
