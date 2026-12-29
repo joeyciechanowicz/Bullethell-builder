@@ -1,17 +1,22 @@
 import type { TargetedPointerEvent } from 'preact';
+import { useState } from 'preact/hooks';
 import { MODULES, type ModuleId, worksIn } from '../sim/content/modules.ts';
 import { placeShape } from '../sim/pipeline/grid.ts';
 import type { GridKind } from '../sim/pipeline/types.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
+import { usePress } from './Tool.tsx';
 
+/** On a phone held upright one group shows at a time, with room for 10 modules. */
 const GROUPS: { name: string; modules: ModuleId[] }[] = [
-  { name: 'Hits', modules: ['collector', 'absorber', 'delay-coil', 'reflector'] },
-  { name: 'Feed', modules: ['feeder'] },
-  { name: 'Charge', modules: ['generator', 'accelerator', 'compressor', 'igniter'] },
-  { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel'] },
-  { name: 'Cooling', modules: ['radiator', 'coolant-pump'] },
-  { name: 'Conduits', modules: ['conduit', 'conduit-right', 'conduit-left'] },
-  { name: 'Routing', modules: ['splitter', 'merger', 'gate'] },
+  { name: 'Hits', modules: ['collector', 'absorber', 'reflector'] },
+  { name: 'Charge', modules: ['feeder', 'generator', 'accelerator'] },
+  { name: 'Effects', modules: ['igniter', 'warhead', 'chiller'] },
+  { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel', 'rail-barrel', 'nova-ring', 'mine-layer'] },
+  { name: 'Heat', modules: ['radiator', 'coolant-pump'] },
+  {
+    name: 'Routing',
+    modules: ['conduit', 'conduit-right', 'conduit-left', 'splitter', 'merger', 'gate', 'compressor', 'delay-coil'],
+  },
 ];
 
 interface PaletteProps {
@@ -24,11 +29,21 @@ interface PaletteProps {
 }
 
 export function Palette({ kind, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
-  const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind)) }));
+  const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind)) })).filter(
+    (g) => g.modules.length > 0,
+  );
+  /** Remembered for each grid, as they have different groups. */
+  const [picked, setPicked] = useState<Partial<Record<GridKind, string>>>({});
+  const open = picked[kind] ?? groups[0].name;
   return (
     <nav class="palette" aria-label="Modules">
-      {groups.filter((g) => g.modules.length > 0).map((group) => (
-        <section key={group.name}>
+      <div class="groups" role="group" aria-label="Kind of module">
+        {groups.map(({ name }) => (
+          <GroupButton key={name} name={name} open={name === open} onOpen={() => setPicked({ ...picked, [kind]: name })} />
+        ))}
+      </div>
+      {groups.map((group) => (
+        <section key={group.name} class={group.name === open ? 'is-open' : ''}>
           <h2>{group.name}</h2>
           {group.modules.map((id) => {
             const def = MODULES[id];
@@ -58,6 +73,14 @@ export function Palette({ kind, armed, removing, onPress, onKeyboardAdd }: Palet
       ))}
       {removing && <p class="palette-remove">Drop here to remove</p>}
     </nav>
+  );
+}
+
+function GroupButton({ name, open, onOpen }: { name: string; open: boolean; onOpen(): void }) {
+  return (
+    <button type="button" aria-pressed={open} {...usePress(onOpen)}>
+      {name}
+    </button>
   );
 }
 

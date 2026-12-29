@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { ARENA_SIZE, type Commands } from '../src/sim/combat/arena.ts';
 import { HordeFight } from '../src/sim/combat/horde-fight.ts';
 import { ENEMIES, HORDE_LIMITS, HORDES, type HordeSetup, PLAYER_HEALTH } from '../src/sim/content/enemies.ts';
-import { MODULES } from '../src/sim/content/modules.ts';
+import { type ModuleId, MODULES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { PLAYER_RADIUS, SUITS } from '../src/sim/content/tuning.ts';
 import { layoutWarnings } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
-import { TEST_SUIT } from './helpers.ts';
+import { layout, shotWith, TEST_SUIT } from './helpers.ts';
 import { bot, fight } from './horde-bot.ts';
 
 const idle: Commands = { moveX: 0, moveY: 0 };
@@ -88,10 +88,12 @@ describe('damage', () => {
     const f = fight(build, SUITS[suit], everyone, 3);
     // Let shots in the air and fires finish.
     for (let i = 0; i < 60 * 30; i++) f.step(idle);
-    const { damageFired, burnFired } = f.gun.totals;
     const used = f.damageDealt + f.overkill + f.stoppedByArmour;
     expect(used).toBeGreaterThan(0);
-    expect(used).toBeLessThanOrEqual(damageFired + burnFired + 1e-6);
+    expect(used).toBeLessThanOrEqual(f.fired + 1e-6);
+    // Only these can hurt several enemies with one shot.
+    const several = build.placements.some((p) => ['rail-barrel', 'nova-ring', 'mine-layer'].includes(p.module));
+    if (!several) expect(f.projectiles.extra).toBe(0);
     if (f.outcome === 'won') expect(f.damageDealt).toBeCloseTo(50 * 12 + 8 * 45 + 2 * 360);
   });
 
@@ -123,7 +125,7 @@ describe('damage', () => {
     Object.assign(f.enemies[1], { x: f.player.x + 90, y: f.player.y });
     for (let i = 0; i < 4; i++) {
       f.projectiles.fire(
-        { damage: 6, charge: 6, velocity: 1, burn: 0, pellets: 1, spread: 0, range: 1 },
+        shotWith({ damage: 6 }),
         f.player.x, f.player.y, 0, () => 0.5,
       );
     }
@@ -167,6 +169,35 @@ describe('different builds suit different hordes', () => {
   it('shooters outrange light guns with a scatter muzzle, but not a long barrel', { timeout: 20_000 }, () => {
     expect(layoutWarnings(burner('long-barrel'), MODULES)).toEqual([]);
     expect(time(burner('long-barrel'), 'Firing line')).toBeLessThan(time(burner('scatter-muzzle'), 'Firing line') * 0.5);
+  });
+
+  it.each([
+    ['Mine runner', 'Brutes'],
+    ['Frost nova', 'Swarm'],
+  ])('%s suits %s, but not shooters', { timeout: 20_000 }, (name, suited) => {
+    const { build } = STARTERS.find((s) => s.name === name)!;
+    expect(time(build, suited)).toBeLessThan(60);
+    expect(time(build, 'Firing line')).toBe(150);
+  });
+
+  it('a warhead clears swarms faster, but brutes slower', { timeout: 20_000 }, () => {
+    const gun = (module: ModuleId) =>
+      layout([
+        ['feeder', 0, 11], ['generator', 0, 9], ['accelerator', 0, 7], [module, 0, 6], ['long-barrel', 0, 3],
+        ['radiator', 2, 9], ['radiator', 2, 6], ['radiator', 2, 4],
+      ], 9, 13);
+    expect(time(gun('warhead'), 'Swarm')).toBeLessThan(time(gun('conduit'), 'Swarm') * 0.85);
+    expect(time(gun('warhead'), 'Brutes')).toBeGreaterThan(time(gun('conduit'), 'Brutes') * 1.1);
+  });
+
+  it('a chiller keeps tough swarms off a nova', () => {
+    const { build } = STARTERS.find((s) => s.name === 'Frost nova')!;
+    const warm = { ...build, placements: build.placements.map((p) => (p.module === 'chiller' ? { ...p, module: 'conduit' } : p)) };
+    const tough = { ...HORDES.find((h) => h.name === 'Swarm')!.setup, toughness: 3 };
+    for (const seed of [1, 2, 3]) {
+      expect(fight(build, SUITS.mid, tough, seed).outcome).toBe('won');
+      expect(fight(warm, SUITS.mid, tough, seed).outcome).toBe('lost');
+    }
   });
 
   it.each([

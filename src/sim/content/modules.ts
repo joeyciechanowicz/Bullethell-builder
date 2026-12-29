@@ -1,28 +1,24 @@
-import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet } from '../pipeline/types.ts';
+import { scaled, sum } from '../pipeline/packet.ts';
+import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot } from '../pipeline/types.ts';
 
 /** Reads a shape drawn with '#' for filled cells. */
 function shape(...rows: string[]): Cell[] {
   return rows.flatMap((row, y) => [...row].flatMap((c, x) => (c === '#' ? [{ x, y }] : [])));
 }
 
-function scaled(p: Packet, by: number): Packet {
-  return { charge: p.charge * by, momentum: p.momentum * by, burn: p.burn * by };
-}
-
-function sum(packets: readonly Packet[]): Packet {
-  const total = { charge: 0, momentum: 0, burn: 0 };
-  for (const p of packets) {
-    total.charge += p.charge;
-    total.momentum += p.momentum;
-    total.burn += p.burn;
-  }
-  return total;
-}
-
 const GENERATOR_CHARGE = 20;
 const ACCELERATOR_VELOCITY = 0.25;
 const COMPRESSOR_PACKETS = 3;
 const IGNITER_HEAT = 5;
+const WARHEAD_SHARE = 0.5;
+const WARHEAD_HEAT = 0.15;
+const CHILLER_CHILL = 6;
+const CHILLER_HEAT = 2.5;
+const NOVA_SHARE = 0.5;
+const NOVA_RADIUS = 120;
+/** Velocity above 1 that a rail shot needs for each enemy it goes through. */
+const RAIL_VELOCITY = 0.25;
+const RAIL_MOST = 8;
 const ABSORBER_CHARGE = 15;
 /** Heat per point of damage, on top of what every module pays. */
 const ABSORBER_HEAT = 1;
@@ -167,6 +163,35 @@ const defs = [
     process: (p) => ({ ticks: 8, outputs: [{ ...p }], drawHeat: IGNITER_HEAT }),
   },
   {
+    id: 'warhead',
+    name: 'Warhead',
+    description: 'Turns half the direct damage into a blast around the first enemy hit. Weak against armour',
+    cells: shape('##'),
+    inputs: [{ x: 0, y: 0, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 7,
+    idlePower: 3,
+    heatCapacity: 50,
+    venting: 5,
+    process: (p) => {
+      const turned = (p.momentum - p.blast) * WARHEAD_SHARE;
+      return { ticks: 8, heat: turned * WARHEAD_HEAT, outputs: [{ ...p, blast: p.blast + turned }] };
+    },
+  },
+  {
+    id: 'chiller',
+    name: 'Chiller',
+    description: 'Makes shots slow enemies down. Forces the heat into whatever it touches',
+    cells: shape('#'),
+    inputs: [{ x: 0, y: 0, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 5,
+    idlePower: 3,
+    heatCapacity: 40,
+    venting: 3,
+    process: (p) => ({ ticks: 6, outputs: [{ ...p, chill: p.chill + CHILLER_CHILL }], pushHeat: CHILLER_HEAT }),
+  },
+  {
     id: 'long-barrel',
     name: 'Long barrel',
     description: 'Fires accurately at long range',
@@ -191,6 +216,53 @@ const defs = [
     heatCapacity: 25,
     venting: 3,
     process: (p) => ({ ticks: 3, shot: shot(p, { pellets: 5, spread: 0.7, range: 0.45 }) }),
+  },
+  {
+    id: 'rail-barrel',
+    name: 'Rail barrel',
+    description: 'Every 0.25 velocity above 1 takes the shot through one more enemy. Long and heavy',
+    cells: shape('#', '#', '#', '#'),
+    inputs: [{ x: 0, y: 3, dir: S }],
+    outputs: [],
+    weight: 14,
+    idlePower: 3,
+    heatCapacity: 90,
+    venting: 8,
+    process: (p) => {
+      // Rounded first, as four boosts of 0.25 can add up to a hair under 1.
+      const steps = Math.floor((p.momentum / p.charge - 1) / RAIL_VELOCITY + 1e-6);
+      const pierce = Math.max(0, Math.min(RAIL_MOST, steps));
+      return { ticks: 8, shot: shot(p, { pellets: 1, spread: 0, range: 0.8, pierce }) };
+    },
+  },
+  {
+    id: 'nova-ring',
+    name: 'Nova ring',
+    description: 'Hits everything close around you at once, at half damage. Best when surrounded',
+    cells: shape('##', '##'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [],
+    weight: 9,
+    idlePower: 2,
+    heatCapacity: 110,
+    venting: 9,
+    process: (p) => ({
+      ticks: 8,
+      shot: shot(scaled(p, NOVA_SHARE), { pellets: 1, spread: 0, range: 0, pulse: NOVA_RADIUS }),
+    }),
+  },
+  {
+    id: 'mine-layer',
+    name: 'Mine layer',
+    description: 'Drops shots behind you as mines. Enemies set them off, or they go off after 6 seconds',
+    cells: shape('#', '#'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [],
+    weight: 5,
+    idlePower: 1,
+    heatCapacity: 50,
+    venting: 5,
+    process: (p) => ({ ticks: 6, shot: shot(p, { pellets: 1, spread: 0, range: 0, mine: true }) }),
   },
   {
     id: 'radiator',
@@ -307,8 +379,11 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
   } satisfies ModuleDef;
 }
 
-function shot(p: Packet, barrel: { pellets: number; spread: number; range: number }) {
-  return { damage: p.momentum, charge: p.charge, velocity: p.momentum / p.charge, burn: p.burn, ...barrel };
+type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'pierce' | 'mine' | 'pulse'>>;
+
+function shot({ charge, momentum, burn, blast, chill }: Packet, barrel: Barrel): Shot {
+  const velocity = momentum / charge;
+  return { damage: momentum, charge, velocity, burn, blast, chill, pierce: 0, mine: false, pulse: 0, ...barrel };
 }
 
 export type ModuleId = (typeof defs)[number]['id'];
@@ -320,8 +395,13 @@ const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'generator',
   'accelerator',
   'igniter',
+  'warhead',
+  'chiller',
   'long-barrel',
   'scatter-muzzle',
+  'rail-barrel',
+  'nova-ring',
+  'mine-layer',
 ]);
 const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'absorber', 'delay-coil', 'reflector']);
 

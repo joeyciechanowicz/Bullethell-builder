@@ -92,6 +92,44 @@ export const STARTERS: readonly Starter[] = [
       ['coolant-pump', 5, 1],
     ),
   },
+  {
+    name: 'Rail needle',
+    hint: 'Three accelerators, so each shot goes through a whole line of enemies',
+    ...on(
+      'gun',
+      'mid',
+      ['feeder', 0, 5, 1],
+      ['conduit-left', 2, 5, 1],
+      ['generator', 2, 3],
+      ['accelerator', 2, 1],
+      ['conduit-right', 2, 0],
+      ['accelerator', 3, 0, 1],
+      ['accelerator', 5, 0, 1],
+      ['conduit-right', 7, 0, 1],
+      ['rail-barrel', 7, 1, 2],
+      ['radiator', 4, 3],
+    ),
+  },
+  {
+    name: 'Frost nova',
+    hint: 'Cold shockwaves hit everything around you. Let them get close',
+    ...on(
+      'gun',
+      'mid',
+      ['feeder', 1, 5, 1],
+      ['conduit-left', 3, 5, 1],
+      ['generator', 3, 3],
+      ['chiller', 3, 2],
+      ['nova-ring', 3, 0],
+      ['radiator', 2, 1],
+      ['radiator', 5, 3],
+    ),
+  },
+  {
+    name: 'Mine runner',
+    hint: 'Leaves mines behind you, so keep moving and let them chase',
+    ...on('gun', 'early', ['feeder', 1, 5, 1], ['conduit-left', 3, 5, 1], ['generator', 3, 3], ['mine-layer', 3, 1], ['radiator', 5, 3]),
+  },
 ];
 
 export const STARTER_SHIELDS: readonly Starter[] = [

@@ -12,6 +12,8 @@ const APPROACH_SPEED = 120;
 const SWITCH_MARGIN = 24;
 /** Keeps firing until targets are this far past where it would start. */
 const HOLD_MARGIN = 40;
+/** Mines have no reach, so they are laid once enemies are this near. */
+const MINE_REACH = 380;
 /** Targets rarely keep going one way for longer than this. */
 const LONGEST_LEAD = 0.8;
 /** Leading changes the distance, which changes the lead. This settles in a few rounds. */
@@ -84,10 +86,11 @@ function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: num
     for (const event of gun.step(true)) {
       if (event.type !== 'shot') continue;
       if (firstShot === -1) firstShot = tick;
-      const { range, velocity } = event.shot;
-      if (PROJECTILE_RANGE * range * velocity <= reach) continue;
-      reach = PROJECTILE_RANGE * range * velocity;
-      shotSpeed = PROJECTILE_SPEED * velocity;
+      const { range, velocity, mine, pulse } = event.shot;
+      const distance = mine ? MINE_REACH : pulse || PROJECTILE_RANGE * range * velocity;
+      if (distance <= reach) continue;
+      reach = distance;
+      if (!mine && !pulse) shotSpeed = PROJECTILE_SPEED * velocity;
     }
   }
   // A gun that never fires still gets its trigger held, so its problems show.

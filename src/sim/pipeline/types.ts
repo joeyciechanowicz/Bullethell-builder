@@ -22,6 +22,10 @@ export interface Packet {
   momentum: number;
   /** Damage dealt over time after the hit. */
   burn: number;
+  /** How much of its damage goes off around the first enemy it hits. */
+  blast: number;
+  /** Slows whatever it hits. */
+  chill: number;
 }
 
 export interface ModuleConfig {
@@ -36,11 +40,20 @@ export interface Shot {
   charge: number;
   velocity: number;
   burn: number;
+  /** Part of the damage, not on top of it. */
+  blast: number;
+  chill: number;
   pellets: number;
   /** Total spread in radians. */
   spread: number;
   /** Range multiplier for the barrel, before velocity. */
   range: number;
+  /** How many enemies each projectile goes through before it stops at one. */
+  pierce: number;
+  /** Stays where it was dropped until an enemy comes near, then goes off as one blast. */
+  mine: boolean;
+  /** Hits everything this near to the player at once, instead of flying. 0 for other shots. */
+  pulse: number;
 }
 
 /** What a module decided to do with a packet, fixed at the moment the packet arrives. */
@@ -57,6 +70,8 @@ export interface Work {
   absorbed?: number;
   /** Heat to pull from neighbouring modules into the outgoing packet as burn. */
   drawHeat?: number;
+  /** Heat to force into neighbouring modules, shared equally. */
+  pushHeat?: number;
 }
 
 export interface WorkContext {

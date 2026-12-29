@@ -13,7 +13,7 @@ import {
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
-import { Arena, ARENA_SIZE, burnOff, type Commands, keepApart, keepInside, type Loadout, type StepResult } from './arena.ts';
+import { Arena, ARENA_SIZE, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
 import type { Hit, Target } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
@@ -38,6 +38,8 @@ export interface Enemy extends Target {
   vx: number;
   vy: number;
   burning: number;
+  /** Slows it down until it wears off. */
+  chilled: number;
   /** Seconds until it can strike or shoot again. */
   wait: number;
   /** Seconds since it arrived. */
@@ -97,10 +99,10 @@ export class HordeFight extends Arena {
     return this.tick / TICKS_PER_SECOND;
   }
 
-  /** Damage sent out so far, by the gun and by the shield. */
+  /** Damage sent out so far, by the gun and by the shield. Counts again for each extra enemy one shot hit. */
   get fired(): number {
     const { damageFired, burnFired } = this.gun.totals;
-    return damageFired + burnFired + this.shield.pipeline.totals.damageFired;
+    return damageFired + burnFired + this.shield.pipeline.totals.damageFired + this.projectiles.extra;
   }
 
   get left(): number {
@@ -149,7 +151,7 @@ export class HordeFight extends Arena {
       const at = this.edge();
       keepInside(at, def.radius);
       this.enemies.push({
-        ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, age: 0,
+        ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, age: 0,
         // Spread out, so a group of shooters doesn't fire as one.
         wait: def.gun ? def.gun.seconds * this.random() : 0,
         turn: this.random() < 0.5 ? 1 : -1,
@@ -178,9 +180,10 @@ export class HordeFight extends Arena {
       const toX = player.x - enemy.x;
       const toY = player.y - enemy.y;
       const distance = Math.hypot(toX, toY) || 1;
+      const speed = def.speed * pace(enemy);
       const [ahead, aside] = this.heading(def, enemy, distance);
-      let vx = ((toX * ahead - toY * aside) / distance) * def.speed;
-      let vy = ((toY * ahead + toX * aside) / distance) * def.speed;
+      let vx = ((toX * ahead - toY * aside) / distance) * speed;
+      let vy = ((toY * ahead + toX * aside) / distance) * speed;
       grid.near(enemy.x, enemy.y, enemy.radius + BIGGEST_RADIUS, (j) => {
         const other = enemies[j];
         const dx = enemy.x - other.x;
@@ -203,7 +206,8 @@ export class HordeFight extends Arena {
       keepApart(enemy, player, enemy.radius + PLAYER_RADIUS);
       keepInside(enemy, enemy.radius);
       enemy.age += DT;
-      enemy.wait = Math.max(0, enemy.wait - DT);
+      enemy.wait = Math.max(0, enemy.wait - DT * pace(enemy));
+      thaw(enemy);
     }
   }
 
@@ -215,10 +219,11 @@ export class HordeFight extends Arena {
     return distance < gun.range * 0.75 ? [-0.8, 0.4 * turn] : [0, 0.6 * turn];
   }
 
-  private strike({ target: enemy, damage, burn }: Hit<Enemy>, result: HordeStep): void {
+  private strike({ target: enemy, damage, burn, chill }: Hit<Enemy>, result: HordeStep): void {
     const stopped = Math.min(ENEMIES[enemy.kind].armour, damage * ARMOUR_LIMIT);
     this.stoppedByArmour += stopped;
     enemy.burning += burn;
+    enemy.chilled += chill;
     this.wound(enemy, damage - stopped, false, result);
   }
 

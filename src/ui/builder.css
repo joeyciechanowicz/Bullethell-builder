@@ -64,6 +64,7 @@ input {
 button {
   cursor: pointer;
   touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button:disabled {
@@ -370,6 +371,7 @@ main {
 
 /* Phones only: switches what is shown beside or below the grid. */
 .tabs,
+.groups,
 .upright-only,
 .phone-only {
   display: none;
@@ -1312,7 +1314,7 @@ dialog::backdrop {
     border-width: 1px 0;
   }
 
-  /* Every module at once: nothing to scroll, so any drag picks one up. */
+  /* A whole group at once: nothing to scroll, so any drag picks one up. */
   .palette {
     order: 3;
     display: grid;
@@ -1323,7 +1325,25 @@ dialog::backdrop {
     border: 0;
   }
 
+  .groups {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 4px;
+    padding: 0 4px;
+  }
+
+  .groups button {
+    flex: auto;
+    padding: 0 2px;
+    border-radius: 22px;
+    font-size: 13px;
+  }
+
   .palette section {
+    display: none;
+  }
+
+  .palette section.is-open {
     display: contents;
   }
 
@@ -1372,7 +1392,7 @@ dialog::backdrop {
   }
 }
 
-/* Too short for every module, so the list scrolls and a sideways drag picks one up. */
+/* Too short for a whole group, so the list scrolls and a sideways drag picks one up. */
 @container builder (max-width: 700px) and (max-height: 590px) and (orientation: portrait) {
   .palette-item {
     touch-action: pan-y;

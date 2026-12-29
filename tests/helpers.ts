@@ -40,6 +40,10 @@ export function run(build: Build, held: number, total: number, suit = TEST_SUIT,
   return { sim, events, shots: events.flatMap((e) => (e.type === 'shot' ? [e.shot] : [])) };
 }
 
+export const shotWith = (over: Partial<Shot> = {}): Shot => ({
+  damage: 10, charge: 10, velocity: 1, burn: 0, blast: 0, chill: 0, pellets: 1, spread: 0, range: 1, pierce: 0, mine: false, pulse: 0, ...over,
+});
+
 /** Sends one slug through at working temperature and returns the total damage fired. */
 export function damageOfOneSlug(build: Build): number {
   return run(build, 1, 900, TEST_SUIT, { thermal: false }).sim.totals.damageFired;

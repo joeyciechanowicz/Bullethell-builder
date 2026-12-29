@@ -6,6 +6,17 @@ export const palette = (page: Page, name: string): Locator =>
 export const module = (page: Page, name: string): Locator =>
   page.getByRole('group', { name: /^(Gun|Shield) grid$/ }).getByRole('button', { name });
 
+/** On an upright phone only one group of modules shows at a time, so this opens the right one. */
+export async function showInPalette(page: Page, name: string): Promise<Locator> {
+  const item = palette(page, name);
+  const groups = page.getByRole('group', { name: 'Kind of module' }).getByRole('button');
+  for (const group of await groups.all()) {
+    if (await item.isVisible()) break;
+    await group.click();
+  }
+  return item;
+}
+
 /** Switches between building the gun and the shield. */
 export const openGrid = (page: Page, kind: 'Gun' | 'Shield'): Promise<void> =>
   page.getByRole('group', { name: 'What to build' }).getByRole('button', { name: kind }).click();

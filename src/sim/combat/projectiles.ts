@@ -1,4 +1,10 @@
 import {
+  BLAST_RADIUS,
+  MINE_ARM_SECONDS,
+  MINE_BLAST_RADIUS,
+  MINE_LIMIT,
+  MINE_SECONDS,
+  MINE_TRIGGER,
   PROJECTILE_RADIUS,
   PROJECTILE_RANGE,
   PROJECTILE_SPEED,
@@ -31,9 +37,33 @@ export interface Hit<T extends Target = Target> {
   y: number;
   damage: number;
   burn: number;
+  chill: number;
 }
 
-/** Every shot in the air. Only entries below `count` are alive. */
+export interface Mine {
+  x: number;
+  y: number;
+  damage: number;
+  burn: number;
+  chill: number;
+  age: number;
+}
+
+export interface Blast {
+  x: number;
+  y: number;
+  radius: number;
+  burn: number;
+  chill: number;
+}
+
+/** What a shot delivers. Shared out between its pellets. */
+type Load = Pick<Shot, 'damage' | 'burn' | 'blast' | 'chill'>;
+const NOTHING: Load = { damage: 0, burn: 0, blast: 0, chill: 0 };
+
+type Strike<T extends Target> = (hit: Hit<T>) => void;
+
+/** Every shot in the air, and every mine on the ground. Only entries below `count` are alive. */
 export class Projectiles {
   count = 0;
   readonly limit: number;
@@ -43,11 +73,26 @@ export class Projectiles {
   readonly vy: Float32Array;
   readonly damage: Float64Array;
   readonly burn: Float64Array;
+  /** Part of the damage that goes off at the first hit. */
+  readonly blast: Float64Array;
+  readonly chill: Float64Array;
   /** Distance left before it fades out. */
   readonly reach: Float32Array;
-  /** Damage that found no room, added to the next shot that does. */
-  private waiting = { damage: 0, burn: 0 };
+  /** Enemies it can still go through. */
+  private readonly pierce: Uint8Array;
+  /** Those it already went through. Only kept for shots that pierce. */
+  private readonly passed: (Target[] | null)[] = [];
+  mines: Mine[] = [];
+  /** Fired since the last step, which they go off in. */
+  private pulses: { shot: Shot; x: number; y: number }[] = [];
+  /** Everything that went off in the last step. */
+  blasts: Blast[] = [];
+  /** Damage dealt beyond what was fired, by hitting several targets with one shot. */
+  extra = 0;
+  /** What found no room, added to the next shot that does. */
+  private waiting = NOTHING;
   private readonly grid = new SpatialGrid(ARENA_SIZE.width, ARENA_SIZE.height, 40, TARGET_LIMIT);
+  private biggest = 0;
 
   constructor(limit: number) {
     this.limit = limit;
@@ -57,20 +102,35 @@ export class Projectiles {
     this.vy = new Float32Array(limit);
     this.damage = new Float64Array(limit);
     this.burn = new Float64Array(limit);
+    this.blast = new Float64Array(limit);
+    this.chill = new Float64Array(limit);
     this.reach = new Float32Array(limit);
+    this.pierce = new Uint8Array(limit);
   }
 
   fire(shot: Shot, x: number, y: number, angle: number, random: () => number): void {
-    const crowded = this.count >= this.limit * CROWDED;
-    const pellets = Math.min(crowded ? 1 : shot.pellets, this.limit - this.count);
-    if (pellets === 0) {
-      this.waiting.damage += shot.damage;
-      this.waiting.burn += shot.burn;
+    if (shot.mine) {
+      const { damage, burn, chill } = shot;
+      this.mines.push({ x, y, damage, burn, chill, age: 0 });
       return;
     }
-    const damage = (shot.damage + this.waiting.damage) / pellets;
-    const burn = (shot.burn + this.waiting.burn) / pellets;
-    this.waiting = { damage: 0, burn: 0 };
+    if (shot.pulse > 0) {
+      this.pulses.push({ shot, x, y });
+      return;
+    }
+    const crowded = this.count >= this.limit * CROWDED;
+    const pellets = Math.min(crowded ? 1 : shot.pellets, this.limit - this.count);
+    const load: Load = {
+      damage: shot.damage + this.waiting.damage,
+      burn: shot.burn + this.waiting.burn,
+      blast: shot.blast + this.waiting.blast,
+      chill: shot.chill + this.waiting.chill,
+    };
+    if (pellets === 0) {
+      this.waiting = load;
+      return;
+    }
+    this.waiting = NOTHING;
     const speed = PROJECTILE_SPEED * shot.velocity;
     for (let p = 0; p < pellets; p++) {
       // Each pellet gets its own slice of the spread, so a volley always fans out.
@@ -80,45 +140,32 @@ export class Projectiles {
       this.y[i] = y;
       this.vx[i] = Math.cos(direction) * speed;
       this.vy[i] = Math.sin(direction) * speed;
-      this.damage[i] = damage;
-      this.burn[i] = burn;
+      this.damage[i] = load.damage / pellets;
+      this.burn[i] = load.burn / pellets;
+      this.blast[i] = load.blast / pellets;
+      this.chill[i] = load.chill / pellets;
       this.reach[i] = PROJECTILE_RANGE * shot.range * shot.velocity;
+      this.pierce[i] = shot.pierce;
+      this.passed[i] = shot.pierce > 0 ? [] : null;
     }
   }
 
   /** Moves everything one step, reporting each hit as it lands. */
-  step<T extends Target>(targets: readonly T[], strike: (hit: Hit<T>) => void): void {
-    if (this.count === 0) return;
+  step<T extends Target>(targets: readonly T[], strike: Strike<T>): void {
+    this.blasts = [];
+    if (this.count === 0 && this.mines.length === 0 && this.pulses.length === 0) return;
     this.grid.rebuild(targets);
-    let biggest = 0;
-    for (const t of targets) biggest = Math.max(biggest, t.radius);
+    this.biggest = 0;
+    for (const t of targets) this.biggest = Math.max(this.biggest, t.radius);
+    for (const { shot, x, y } of this.pulses) this.explode(shot, x, y, shot.pulse, targets, strike);
+    this.pulses = [];
+    this.stepMines(targets, strike);
     for (let i = this.count - 1; i >= 0; i--) {
       const speed = Math.hypot(this.vx[i], this.vy[i]);
       const travel = Math.min(speed * DT, this.reach[i]);
       const dx = (this.vx[i] / speed) * travel;
       const dy = (this.vy[i] / speed) * travel;
-
-      // Check the whole path, as fast shots cover more than a target's width in one step.
-      let first = Infinity;
-      let struck: T | null = null;
-      this.grid.near(this.x[i] + dx / 2, this.y[i] + dy / 2, travel / 2 + biggest + PROJECTILE_RADIUS, (index) => {
-        const t = targets[index];
-        if (t.gone) return;
-        const at = firstContact(t.x - this.x[i], t.y - this.y[i], dx, dy, t.radius + PROJECTILE_RADIUS);
-        if (at < first) {
-          first = at;
-          struck = t;
-        }
-      });
-
-      if (struck) {
-        strike({
-          target: struck,
-          x: this.x[i] + dx * first,
-          y: this.y[i] + dy * first,
-          damage: this.damage[i],
-          burn: this.burn[i],
-        });
+      if (this.hitAlong(i, dx, dy, travel, targets, strike)) {
         this.remove(i);
         continue;
       }
@@ -130,12 +177,91 @@ export class Projectiles {
     }
   }
 
-  private remove(i: number): void {
-    const last = --this.count;
-    for (const values of [this.x, this.y, this.vx, this.vy, this.damage, this.burn, this.reach]) {
-      values[i] = values[last];
+  /** Hits everything in one shot's way. Returns whether that stopped it. */
+  private hitAlong<T extends Target>(
+    i: number, dx: number, dy: number, travel: number, targets: readonly T[], strike: Strike<T>,
+  ): boolean {
+    const passed = this.passed[i];
+    for (;;) {
+      // Check the whole path, as fast shots cover more than a target's width in one step.
+      let first = Infinity;
+      let struck: T | null = null;
+      this.grid.near(this.x[i] + dx / 2, this.y[i] + dy / 2, travel / 2 + this.biggest + PROJECTILE_RADIUS, (index) => {
+        const t = targets[index];
+        if (t.gone || passed?.includes(t)) return;
+        const at = firstContact(t.x - this.x[i], t.y - this.y[i], dx, dy, t.radius + PROJECTILE_RADIUS);
+        if (at < first) {
+          first = at;
+          struck = t;
+        }
+      });
+      if (!struck) return false;
+
+      const x = this.x[i] + dx * first;
+      const y = this.y[i] + dy * first;
+      const blast = this.blast[i];
+      const direct = this.damage[i] - blast;
+      if (passed && passed.length > 0) this.extra += direct + this.burn[i];
+      strike({ target: struck, x, y, damage: direct, burn: this.burn[i], chill: this.chill[i] });
+      if (blast > 0) {
+        this.explode({ damage: blast, burn: 0, chill: 0 }, x, y, BLAST_RADIUS, targets, strike);
+        // Only goes off once, however many enemies the rest goes through.
+        this.damage[i] = direct;
+        this.blast[i] = 0;
+      }
+      if (this.pierce[i] === 0) return true;
+      this.pierce[i]--;
+      passed!.push(struck);
     }
   }
+
+  private stepMines<T extends Target>(targets: readonly T[], strike: Strike<T>): void {
+    const tooMany = this.mines.length - MINE_LIMIT;
+    this.mines = this.mines.filter((mine, n) => {
+      mine.age += DT;
+      let due = n < tooMany || mine.age >= MINE_SECONDS;
+      if (!due && mine.age >= MINE_ARM_SECONDS) {
+        this.grid.near(mine.x, mine.y, MINE_TRIGGER + this.biggest, (index) => {
+          const t = targets[index];
+          if (!t.gone && edgeDistance(t, mine.x, mine.y) <= MINE_TRIGGER) due = true;
+          return due;
+        });
+      }
+      if (due) this.explode(mine, mine.x, mine.y, MINE_BLAST_RADIUS, targets, strike);
+      return !due;
+    });
+  }
+
+  private explode<T extends Target>(
+    { damage, burn, chill }: Omit<Load, 'blast'>, x: number, y: number, radius: number, targets: readonly T[], strike: Strike<T>,
+  ): void {
+    this.blasts.push({ x, y, radius, burn, chill });
+    let dealt = 0;
+    this.grid.near(x, y, radius + this.biggest, (index) => {
+      const target = targets[index];
+      // Shots land a little outside what they hit, which should still take all of it.
+      const distance = Math.max(0, edgeDistance(target, x, y) - PROJECTILE_RADIUS);
+      if (target.gone || distance > radius) return;
+      const share = 1 - (0.5 * distance) / radius;
+      dealt += (damage + burn) * share;
+      strike({ target, x: target.x, y: target.y, damage: damage * share, burn: burn * share, chill: chill * share });
+    });
+    this.extra += Math.max(0, dealt - damage - burn);
+  }
+
+  private remove(i: number): void {
+    const last = --this.count;
+    for (const values of [this.x, this.y, this.vx, this.vy, this.damage, this.burn, this.blast, this.chill, this.reach, this.pierce]) {
+      values[i] = values[last];
+    }
+    this.passed[i] = this.passed[last];
+    this.passed[last] = null;
+  }
+}
+
+/** From a point to the nearest part of a target. */
+function edgeDistance(target: Target, x: number, y: number): number {
+  return Math.max(0, Math.hypot(target.x - x, target.y - y) - target.radius);
 }
 
 /** How far along a step, from 0 to 1, a point first touches a circle. Infinity if it misses. */

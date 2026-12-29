@@ -113,7 +113,7 @@ offence and defence.
 
 ## 3. Sandbox modules
 
-### Gun: 12 modules, plus conduit tiles
+### Gun: 12 modules to start with, plus conduit tiles
 
 | Module | Size | What it does |
 |---|---|---|
@@ -134,7 +134,7 @@ The **gate** makes loops usable: circulate a packet until it reaches a chosen ch
 then release it. The **igniter** turns the main cost, heat, into a resource. These two
 should produce the most inventive builds.
 
-### Shield: 4 modules, plus shared parts
+### Shield: 4 modules to start with, plus shared parts
 
 An incoming hit becomes a packet with the hit's damage as its charge. Whatever is left
 when it reaches the suit is taken as health damage. In a shield, any output that leads
@@ -157,10 +157,58 @@ draw on the same battery, so heavy blocking can slow the gun down.
 Hordes test this well: many small hits strain the queue, while large hits strain
 absorption.
 
+### The full set
+
+Every module gets a strength, a cost you feel, and a situation where it is the wrong pick.
+All of them are available from the start until the set is complete. Unlocks, upgrades and a
+storyline are layered on after that.
+
+**Group 1, built:**
+
+| Module | Size | Strength | Weakness |
+|---|---|---|---|
+| Warhead | 1x2 | Turns half the direct damage into a blast around the first enemy hit | The two smaller hits each lose damage to armour |
+| Chiller | 1x1 | Slows enemies, small ones the most, which saves close-range guns | Forces its heat into whatever it touches; mines suffer, as fewer enemies walk onto them |
+| Rail barrel | 1x4 | Goes through one more enemy for every 0.25 velocity above 1 | Long and heavy; slow shots go through nothing and fall short |
+| Nova ring | 2x2 | A shockwave hits everything within 120 units | Half damage, and shooters stay out of reach |
+| Mine layer | 1x2 | Leaves shots behind you as mines that hit everyone near | No reach, so useless unless enemies chase you |
+
+**Group 2: feeders and speed.**
+
+| Module | Strength | Weakness |
+|---|---|---|
+| Heavy feeder | One big slug a second, good against armour | Fewer packets, so generators add less |
+| Heat feeder | Makes slugs faster the hotter it is | Useless when cold |
+| Furnace accelerator | A big speed boost when nearly overheating | Weak when cool, and can shut down |
+| Resonator | Boosts packets that arrive close together | Does nothing for slow guns |
+
+**Group 3: routing and heat, for both grids.** The delay coil also starts working in guns.
+
+| Module | Strength | Weakness |
+|---|---|---|
+| Crossover | Two lines cross in one cell | Heats up from both |
+| Overflow valve | Sends packets aside instead of jamming | They skip the modules ahead |
+| Heat pipe | Moves heat to a radiator elsewhere | Takes 3 cells and cools nothing itself |
+| Heat sink | Soaks up a lot of heat | Gets rid of it slowly |
+| Thermocouple | Turns heat into battery power | Competes with igniters and hot modules for heat |
+
+**Group 4: shield.** The absorber gets slower, so swarms call for plates and brutes for
+absorbers.
+
+| Module | Strength | Weakness |
+|---|---|---|
+| Deflector plate | Takes 4 off each hit, very quickly | Barely helps against big hits |
+| Pulse emitter | Stores blocked damage, then shoves enemies away | Does nothing until full |
+
+Decided for later:
+
+- Blocked hits charge the battery only through a **rare** module, the siphon.
+- No healing for now. It may become a group of modules used instead of a shield.
+
 ### Upgrades and quirks
 
-The sandbox includes two-way upgrades for three modules and a handful of quirks, all
-freely switchable. Examples:
+These come after the full set. Each module gets a choice of two upgrades, and rare finds
+have quirks. Examples:
 
 - **Explosion generator**: 50% more charge with double heat, *or* a 1x2 footprint
   with 30% less charge.
@@ -267,7 +315,9 @@ tests with both mouse and emulated touch.
 | 5. Debugger | Stepping, heat overlay, packet history | You can see why a given build jams or overheats |
 | 6. Horde test | Three enemies, adjustable waves | Different builds clearly suit different waves |
 | 7. Shield | Second grid and 4 shield modules | It reuses the gun's pipeline code without a separate copy |
-| 8. Depth and tuning | Upgrades, quirks, automated build search, playtest | The checks below are answered |
+| 8. Full module set | The 16 modules in section 3, in groups | Each has a horde or a build it is right for, and one it is wrong for |
+| 9. Tuning | Automated build search, playtest | The checks below are answered |
+| 10. Progress | Unlocks, upgrades and quirks, then a storyline | To be planned once the set is complete |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.

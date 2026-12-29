@@ -1,6 +1,6 @@
 import { TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
-import { Arena, burnOff, type Commands, type DamageEvent, type Loadout, type StepResult } from './arena.ts';
+import { Arena, burnOff, pace, thaw, type Commands, type DamageEvent, type Loadout, type StepResult } from './arena.ts';
 import type { Target } from './projectiles.ts';
 
 const WINDOW_SECONDS = 5;
@@ -12,12 +12,15 @@ export interface Dummy extends Target {
   /** Burn damage still to come. */
   burning: number;
   damageTaken: number;
+  chilled: number;
+  /** How far along its path it is, in seconds at full speed. */
+  travelled: number;
 }
 
 export const PLAYER_START = { x: 320, y: 600 };
 
 function dummy(x: number, y: number, radius: number, path?: Dummy['path']): Dummy {
-  return { x, y, radius, home: { x, y }, path, burning: 0, damageTaken: 0 };
+  return { x, y, radius, home: { x, y }, path, burning: 0, damageTaken: 0, chilled: 0, travelled: 0 };
 }
 
 /** Lone dummies at growing distances, a few that move, and a tight group. */
@@ -75,6 +78,7 @@ export class FiringRange extends Arena {
     };
     this.projectiles.step(this.dummies, (hit) => {
       hit.target.burning += hit.burn;
+      hit.target.chilled += hit.chill;
       deal(hit.target, hit.damage, false);
     });
     for (const d of this.dummies) if (d.burning > 0) deal(d, burnOff(d), true);
@@ -85,14 +89,17 @@ export class FiringRange extends Arena {
 
   private moveDummies(): void {
     for (const d of this.dummies) {
+      const speed = pace(d);
+      thaw(d);
       if (!d.path) continue;
+      d.travelled += speed / TICKS_PER_SECOND;
       const turn = (Math.PI * 2) / d.path.seconds;
-      const angle = (this.tick / TICKS_PER_SECOND) * turn;
+      const angle = d.travelled * turn;
       const swing = Math.sin(angle);
       d.x = d.home.x + d.path.x * swing;
       d.y = d.home.y + d.path.y * swing;
-      d.vx = d.path.x * Math.cos(angle) * turn;
-      d.vy = d.path.y * Math.cos(angle) * turn;
+      d.vx = d.path.x * Math.cos(angle) * turn * speed;
+      d.vy = d.path.y * Math.cos(angle) * turn * speed;
     }
   }
 }

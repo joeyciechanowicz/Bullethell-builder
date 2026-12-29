@@ -7,17 +7,15 @@ import { MODULES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { PLAYER_RADIUS, SUITS } from '../src/sim/content/tuning.ts';
 import type { Build, Shot, Suit } from '../src/sim/pipeline/types.ts';
-import { layout } from './helpers.ts';
+import { layout, shotWith as shot } from './helpers.ts';
 
 const idle: Commands = { moveX: 0, moveY: 0 };
 const at = (x: number, y: number, radius = 24): Dummy => ({
-  x, y, radius, home: { x, y }, burning: 0, damageTaken: 0,
+  x, y, radius, home: { x, y }, burning: 0, damageTaken: 0, chilled: 0, travelled: 0,
 });
 const range = (build: Build = STARTERS[0].build, dummies = createDummies(), suit: Suit = SUITS.mid) =>
   new FiringRange({ gun: build }, MODULES, suit, 3000, dummies);
-const shot = (over: Partial<Shot> = {}): Shot => ({
-  damage: 10, charge: 10, velocity: 1, burn: 0, pellets: 1, spread: 0, range: 1, ...over,
-});
+const aimed = STARTERS.filter(({ build }) => !build.placements.some((p) => p.module === 'nova-ring' || p.module === 'mine-layer'));
 const hitsOf = (p: Projectiles, targets: Target[]): Hit[] => {
   const hits: Hit[] = [];
   p.step(targets, (hit) => hits.push(hit));
@@ -25,7 +23,7 @@ const hitsOf = (p: Projectiles, targets: Target[]): Hit[] => {
 };
 
 describe('damage', () => {
-  it.each(STARTERS)('$name deals exactly what the bench test promised', ({ build, suit }) => {
+  it.each(aimed)('$name deals exactly what the bench test promised', ({ build, suit }) => {
     // Close and wide enough that no pellet can miss.
     const r = range(build, [at(PLAYER_START.x + 130, PLAYER_START.y, 100)], SUITS[suit]);
     for (let i = 0; i < BENCH_SECONDS * 60; i++) r.step(idle);
@@ -34,9 +32,10 @@ describe('damage', () => {
     expect(fired / BENCH_SECONDS).toBeCloseTo(bench.damagePerSecond + bench.burnPerSecond);
 
     // Whatever hasn't been dealt yet is still in the air or burning.
-    const { count, damage, burn } = r.projectiles;
+    const { count, damage, burn, x } = r.projectiles;
     let toCome = r.dummies[0].burning;
-    for (let i = 0; i < count; i++) toCome += damage[i] + burn[i];
+    // Those past the dummy went through it, so they have already counted.
+    for (let i = 0; i < count; i++) if (x[i] < r.dummies[0].x) toCome += damage[i] + burn[i];
     expect(r.totalDamage + toCome).toBeCloseTo(fired);
   });
 

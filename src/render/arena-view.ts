@@ -1,7 +1,7 @@
 import { type Application, BitmapText, Container, Graphics, Particle, ParticleContainer, Sprite, type Texture } from 'pixi.js';
 import { type Arena, ARENA_SIZE, type StepResult } from '../sim/combat/arena.ts';
-import type { Target } from '../sim/combat/projectiles.ts';
-import { TICKS_PER_SECOND } from '../sim/content/tuning.ts';
+import type { Blast, Target } from '../sim/combat/projectiles.ts';
+import { MINE_SECONDS, TICKS_PER_SECOND } from '../sim/content/tuning.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
 
 export const GROUND = 0x0c0a10;
@@ -16,6 +16,13 @@ const VISIBLE = { width: 1150, height: 640 };
 /** Tall screens zoom out to show at least this much from side to side. */
 const NARROWEST_VIEW = 560;
 const SHOT_RADIUS = 8;
+
+const CHILLED_SHOT = 0x9fdcff;
+/** Enemies slowed by chill. */
+export const CHILLED = 0x7fc4ff;
+const BLAST = 0xffa24d;
+const BLAST_SECONDS = 0.28;
+const MOST_BLASTS = 40;
 
 const RING_RADIUS = 30;
 const RING_COLOR = 0xffe45c;
@@ -55,6 +62,9 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly targetMark = new Graphics();
   /** Bursts outwards when a shot the ring was counting down to leaves. */
   private readonly release = new Graphics();
+  private readonly ground = new Graphics();
+  private readonly blastLayer = new Graphics();
+  private blasts: (Blast & { age: number })[] = [];
   private ringShown = false;
   private readonly shots: Particle[];
   private readonly shotLayer: ParticleContainer;
@@ -83,7 +93,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.release.circle(0, 0, RING_RADIUS).stroke({ width: 4, color: RING_COLOR });
     this.release.alpha = 0;
 
-    this.world.addChild(floor(), this.targets, this.shotLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
+    this.world.addChild(floor(), this.ground, this.targets, this.blastLayer, this.shotLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
     app.stage.addChild(this.world);
   }
 
@@ -103,6 +113,9 @@ export abstract class ArenaView<A extends Arena = Arena> {
       if (this.ringShown) this.release.alpha = 1;
       this.ringShown = false;
     }
+    for (const blast of this.arena.projectiles.blasts) {
+      if (this.blasts.length < MOST_BLASTS) this.blasts.push({ ...blast, age: 0 });
+    }
     for (const event of damage) this.addNumber(event.target, event.damage, event.burn);
   }
 
@@ -116,6 +129,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
 
     this.drawRing(ahead, elapsed);
 
+    this.drawMines();
+    this.drawBlasts(elapsed);
     this.drawTargets(ahead, elapsed);
     this.drawTargetMark(ahead);
 
@@ -125,7 +140,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
       p.y = projectiles.y[i] + projectiles.vy[i] * ahead;
       // Harder hitting shots look bigger.
       p.scaleX = p.scaleY = Math.min(2.6, 0.55 + Math.sqrt(projectiles.damage[i]) * 0.11) / TEXTURE_SCALE;
-      p.tint = projectiles.burn[i] > 0 ? BURNING_SHOT : SHOT;
+      p.tint = projectiles.burn[i] > 0 ? BURNING_SHOT : projectiles.chill[i] > 0 ? CHILLED_SHOT : SHOT;
     });
 
     this.drawNumbers(elapsed);
@@ -158,6 +173,30 @@ export abstract class ArenaView<A extends Arena = Arena> {
       .moveTo(0, -RING_RADIUS)
       .arc(0, 0, RING_RADIUS, top, top + progress * Math.PI * 2)
       .stroke({ width: 4, color, alpha: 0.55 + progress * 0.45, cap: 'round' });
+  }
+
+  private drawMines(): void {
+    this.ground.clear();
+    for (const { x, y, damage, age, chill, burn } of this.arena.projectiles.mines) {
+      const color = burn > 0 ? BURNING_SHOT : chill > 0 ? CHILLED_SHOT : SHOT;
+      const size = Math.min(13, 5 + Math.sqrt(damage) * 0.8);
+      this.ground.circle(x, y, size).stroke({ width: 2, color });
+      // Shrinks to nothing as it runs out of time.
+      this.ground.circle(x, y, (size - 3) * Math.max(0, 1 - age / MINE_SECONDS)).fill({ color });
+    }
+  }
+
+  private drawBlasts(elapsed: number): void {
+    this.blastLayer.clear();
+    this.blasts = this.blasts.filter((b) => (b.age += elapsed) < BLAST_SECONDS);
+    for (const { x, y, radius, burn, chill, age } of this.blasts) {
+      const share = age / BLAST_SECONDS;
+      const color = burn === 0 && chill > 0 ? CHILLED_SHOT : BLAST;
+      this.blastLayer
+        .circle(x, y, radius * (0.4 + 0.6 * Math.sqrt(share)))
+        .fill({ color, alpha: 0.16 * (1 - share) })
+        .stroke({ width: 3 * (1 - share) + 0.5, color, alpha: 0.9 * (1 - share) });
+    }
   }
 
   /** Four short arcs around the target. */

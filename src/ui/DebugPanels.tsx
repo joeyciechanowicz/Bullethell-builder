@@ -4,7 +4,8 @@ import { COOL_BELOW, COOL_EFFICIENCY, HOT_ABOVE, HOT_EFFICIENCY, RESTART_BELOW }
 import type { Cause, DebugRun, Problem } from '../sim/pipeline/debug-run.ts';
 import type { ModuleStatus } from '../sim/pipeline/pipeline.ts';
 import type { Trace, TraceStep } from '../sim/pipeline/trace.ts';
-import type { Build, Packet } from '../sim/pipeline/types.ts';
+import { plainPacket } from '../sim/pipeline/packet.ts';
+import type { Build, Packet, Shot } from '../sim/pipeline/types.ts';
 import { heatBand } from './DebugGrid.tsx';
 import { nameOf } from './Panels.tsx';
 
@@ -16,8 +17,7 @@ const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
 
 /** Only some modules add damage, so only they gain or lose any with heat. */
 function addsDamage(module: string): boolean {
-  const packet = { charge: 1, momentum: 1, burn: 0 };
-  const work = MODULES[module as ModuleId].process?.(packet, { efficiency: 1, config: {}, held: [] });
+  const work = MODULES[module as ModuleId].process?.(plainPacket(1), { efficiency: 1, config: {}, held: [] });
   return (work?.nominalDamage ?? 0) > 0;
 }
 
@@ -115,8 +115,16 @@ export function ModulePanel({ run, build, status, followed, onFollow }: ModulePa
   );
 }
 
-function describe({ momentum, burn }: Packet): string {
-  return `${tidy(momentum)} damage${burn > 0 ? `, ${tidy(burn)} burn` : ''}`;
+function describe({ momentum, burn, blast, chill }: Packet): string {
+  const parts = [`${tidy(momentum)} damage`];
+  if (blast > 0) parts.push(`${tidy(blast)} of it blast`);
+  if (burn > 0) parts.push(`${tidy(burn)} burn`);
+  if (chill > 0) parts.push(`${tidy(chill)} chill`);
+  return parts.join(', ');
+}
+
+function asPacket({ damage, ...rest }: Shot): Packet {
+  return { ...rest, momentum: damage };
 }
 
 /** One decimal at most, and none when it adds nothing. */
@@ -158,7 +166,7 @@ export function PacketPanel({ run, build, trace, onNextStop, onFollowNext }: Pac
         {end?.type === 'fired' && (
           <li>
             <strong>Fired</strong>
-            <strong>{describe({ charge: 0, momentum: end.shot.damage, burn: end.shot.burn })}</strong>
+            <strong>{describe(asPacket(end.shot))}</strong>
           </li>
         )}
         {end?.type === 'burst' && (
@@ -218,6 +226,8 @@ function notesFor(step: TraceStep): string[] {
     const speed = (p: Packet) => Math.round((p.momentum / p.charge) * 100) / 100;
     if (speed(after) !== speed(before)) notes.push(`speed ${speed(before)} → ${speed(after)}`);
     if (after.burn !== before.burn) notes.push(`+${tidy(after.burn - before.burn)} burn`);
+    if (after.blast !== before.blast) notes.push(`+${tidy(after.blast - before.blast)} blast`);
+    if (after.chill !== before.chill) notes.push(`+${tidy(after.chill - before.chill)} chill`);
   }
   if (step.efficiency !== null && step.efficiency > 1) notes.push(`cool: ${BONUS}`);
   if (step.efficiency !== null && step.efficiency < 1) notes.push(`too hot: ${PENALTY}`);
