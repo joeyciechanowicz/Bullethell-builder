@@ -14,7 +14,8 @@ import { createRandom } from '../src/sim/random.ts';
 import { layout, TEST_SUIT } from './helpers.ts';
 import { fight } from './horde-bot.ts';
 
-const [basic, mirror, split] = STARTER_SHIELDS;
+const starter = (name: string) => STARTER_SHIELDS.find((s) => s.name === `${name} shield`)!;
+const [basic, layered, shockwave, mirror, split] = ['Basic', 'Layered', 'Shockwave', 'Mirror', 'Split'].map(starter);
 const noGun: Build = { width: 6, height: 6, placements: [] };
 
 const worn = (build: Build) => new Shield(build, MODULES, TEST_SUIT, new Battery(TEST_SUIT));
@@ -64,6 +65,29 @@ describe('what happens to a hit', () => {
     expect(take(basic.build, [4]).hurt).toBe(0);
   });
 
+  it('a plate takes 4 off, or more when it is cool', () => {
+    const plate = layout([['deflector', 0, 0], ['collector', 0, 1]]);
+    expect(take(plate, [4, 4, 4]).hurt).toBe(0);
+    expect(take(plate, [25]).hurt).toBeCloseTo(25 - 4.8);
+  });
+
+  it('plates keep up with a swarm and absorbers do not, but only absorbers stop big hits', () => {
+    const test = (build: Build) => shieldTest(build, STARTERS[0].build, MODULES, SUITS.mid);
+    const plate = test(layout([['deflector', 0, 0], ['collector', 0, 1], ['radiator', 2, 0]]));
+    const uncooled = test(layout([['deflector', 0, 0], ['collector', 0, 1]]));
+    const absorber = test(layout([['absorber', 0, 0], ['collector', 0, 2]]));
+    expect(plate.swarm).toBeGreaterThan(0.95);
+    // A swarm heats a plate up, so it needs cooling to keep working.
+    expect(uncooled.swarm).toBeLessThan(plate.swarm - 0.1);
+    expect(absorber.swarm).toBeLessThan(0.5);
+    expect(plate.brute).toBeLessThan(0.25);
+    expect(absorber.brute).toBeGreaterThan(0.5);
+    // One of each does both jobs.
+    const both = test(layered.build);
+    expect(both.swarm).toBeGreaterThan(0.95);
+    expect(both.brute).toBeGreaterThan(absorber.brute);
+  });
+
   it('splitting a big hit first absorbs it twice', () => {
     expect(take(split.build, [25]).hurt).toBe(0);
     expect(take(split.build, [50]).hurt).toBeCloseTo(50 - 36);
@@ -107,9 +131,68 @@ describe('what happens to a hit', () => {
   });
 });
 
+describe('pulse emitter', () => {
+  const pulses = (build: Build, hits: number[]) => {
+    const shield = worn(build);
+    let count = 0;
+    for (let i = 0; i < 60 * 20; i++) {
+      if (i % 60 === 0 && hits.length > 0) shield.hit(hits.shift()!);
+      count += shield.step().pulses.length;
+    }
+    return { count, shield };
+  };
+
+  it('goes off for every 40 damage its neighbours absorb, showing how near it is', () => {
+    const two = pulses(shockwave.build, [15, 15]);
+    expect(two.count).toBe(0);
+    expect(two.shield.pipeline.pulseCharge).toBeCloseTo(30 / 40);
+    expect(pulses(shockwave.build, [15, 15, 15]).count).toBe(1);
+    expect(pulses(shockwave.build, Array(12).fill(15)).count).toBe(4);
+  });
+
+  it('stores nothing from modules it does not touch, and says so', () => {
+    const apart: Build = {
+      ...shockwave.build,
+      placements: shockwave.build.placements.map((p) => (p.module === 'pulse-emitter' ? { ...p, x: 4, y: 0 } : p)),
+    };
+    expect(pulses(apart, Array(12).fill(15)).count).toBe(0);
+    expect(layoutWarnings(apart, MODULES, 'shield')).toMatchObject([{ message: 'Pulse emitter touches nothing that absorbs hits' }]);
+  });
+
+  it('throws small enemies much further than big ones', () => {
+    const thrown = (kind: 'swarmer' | 'brute') => {
+      const setup = { swarmer: 0, shooter: 0, brute: 0, toughness: 1, [kind]: 1 };
+      const f = new HordeFight({ gun: noGun, shield: shockwave.build }, MODULES, TEST_SUIT, 100, setup);
+      f.health = 1e6;
+      let furthest = 0;
+      let pulsed = false;
+      for (let i = 0; i < 60 * 60 && f.outcome === 'fighting'; i++) {
+        if (f.step({ moveX: 0, moveY: 0 }).pulses.length > 0) pulsed = true;
+        const [e] = f.enemies;
+        if (pulsed) furthest = Math.max(furthest, Math.hypot(e.x - f.player.x, e.y - f.player.y) - e.radius - 14);
+      }
+      return furthest;
+    };
+    expect(thrown('brute')).toBeGreaterThan(15);
+    expect(thrown('swarmer')).toBeGreaterThan(thrown('brute') * 2);
+  });
+
+  it('buys time when a swarm has you surrounded', { timeout: 20_000 }, () => {
+    const without = { ...shockwave.build, placements: shockwave.build.placements.filter((p) => p.module !== 'pulse-emitter') };
+    const lasts = (shield: Build) =>
+      [1, 2, 3].reduce((sum, seed) => {
+        const setup = { swarmer: 300, shooter: 0, brute: 0, toughness: 1 };
+        const f = new HordeFight({ gun: STARTERS[1].build, shield }, MODULES, SUITS.mid, 1000, setup, seed);
+        while (f.outcome === 'fighting') f.step({ moveX: 0, moveY: 0 });
+        return sum + f.seconds;
+      }, 0);
+    expect(lasts(shockwave.build)).toBeGreaterThan(lasts(without) * 1.25);
+  });
+});
+
 describe('the suit', () => {
   it('has one battery, so a working shield slows a hungry gun', () => {
-    const suit = { ...TEST_SUIT, batteryCapacity: 10, recharge: 12 };
+    const suit = { ...TEST_SUIT, batteryCapacity: 10, recharge: 16 };
     const fired = (hits: number) => {
       const gun = new Pipeline(STARTERS[0].build, MODULES, suit);
       const shield = new Shield(split.build, MODULES, suit, gun.supply);

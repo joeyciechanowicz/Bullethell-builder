@@ -216,9 +216,14 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await load(page, 'Mirror shield');
     if (upright) await everyGroupFits(page, edges);
     await page.locator('.tabs button').last().tap();
-    await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
-    expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
-    expect(await cutOff(page, '.top button, .tabs button', edges)).toEqual([]);
+    // The second one has the most to say.
+    for (const shield of ['Mirror shield', 'Shockwave shield']) {
+      await load(page, shield);
+      await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
+      expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
+      expect(await cutOff(page, '.top button, .tabs button', edges)).toEqual([]);
+    }
+    await expect(page.getByRole('region', { name: 'Shield test' })).toContainText(/Pulses[1-9]\d*\/min/);
 
     await page.getByRole('button', { name: 'Fight a horde' }).tap();
     const dialog = page.getByRole('dialog', { name: 'Fight a horde' });

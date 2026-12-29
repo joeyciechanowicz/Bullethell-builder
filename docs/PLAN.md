@@ -143,7 +143,7 @@ nowhere is the way to the suit.
 | Module | What it does |
 |---|---|
 | Collector | Takes hits into the grid. Up to 6 can wait; after that, hits go straight to health |
-| Absorber | Removes up to 15 charge and turns it into heat |
+| Absorber | Removes up to 15 charge and turns it into heat. Handles 2 hits a second |
 | Delay coil | Holds up to 6 packets for 1.5 seconds each, to smooth out bursts |
 | Reflector | Fires what remains at the nearest enemy. Runs hot |
 
@@ -199,13 +199,13 @@ in guns too.
 The heat engine only works in guns. Absorbers make more heat than the power they use, so in a
 shield it would let blocked hits charge the battery, which is kept for the siphon.
 
-**Group 4: shield.** The absorber gets slower, so swarms call for plates and brutes for
-absorbers.
+**Group 4, built.** The absorber now takes half a second over each hit, so swarms call for
+plates and brutes for absorbers.
 
-| Module | Strength | Weakness |
-|---|---|---|
-| Deflector plate | Takes 4 off each hit, very quickly | Barely helps against big hits |
-| Pulse emitter | Stores blocked damage, then shoves enemies away | Does nothing until full |
+| Module | Size | Strength | Weakness |
+|---|---|---|---|
+| Deflector plate | 1x2 | Takes 4 off each hit, almost instantly | Barely helps against big hits |
+| Pulse emitter | 2x2 | Stores damage absorbed by modules it touches, and at 40 throws nearby enemies away | Heavy; no use against shooters, and does nothing until full |
 
 Decided for later:
 

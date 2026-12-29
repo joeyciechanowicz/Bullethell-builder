@@ -81,6 +81,7 @@ export class HordeView extends ArenaView<HordeFight> {
       const { x, y, radius, kind } = enemy;
       if (this.pops.length < MAX_POPS) this.pops.push({ x, y, radius, color: LOOKS[kind].color, age: 0 });
     }
+    for (const radius of result.pulses) this.addWave(radius, BUBBLE_COLOR);
     if (this.arena.shield.caught) this.caught = 1;
     this.pain = Math.min(1, this.pain + result.hurt / 25);
   }
@@ -152,6 +153,15 @@ export class HordeView extends ArenaView<HordeFight> {
       .circle(player.x, player.y, BUBBLE_RADIUS + this.caught * 3)
       .fill({ color: BUBBLE_COLOR, alpha: this.caught * 0.12 })
       .stroke({ width: 2 + this.caught * 2, color: BUBBLE_COLOR, alpha });
+    const charge = shield.pipeline.pulseCharge;
+    if (charge === 0) return;
+    // Fills up just outside the bubble until the next pulse.
+    const top = -Math.PI / 2;
+    const reach = BUBBLE_RADIUS + 6;
+    this.bubble
+      .moveTo(player.x, player.y - reach)
+      .arc(player.x, player.y, reach, top, top + charge * Math.PI * 2)
+      .stroke({ width: 3, color: 0xffffff, alpha: 0.7 });
   }
 
   /** Under the player, where it can be read without looking away from the fight. */

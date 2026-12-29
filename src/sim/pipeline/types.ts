@@ -115,6 +115,8 @@ export interface ModuleDef {
   delay?: { ticks: number; capacity: number };
   /** Shield: can keep damage from reaching the player. */
   stopsHits?: boolean;
+  /** Shield: stores the damage its neighbours absorb, and shoves enemies away each time it fills up. */
+  pulse?: { capacity: number; radius: number; heat: number; energy: number };
   /** Actively removes heat from neighbours. */
   coolant?: { heatPerSecond: number; energyPerSecond: number };
   /** Turns heat from neighbours at or above a temperature into battery power. */

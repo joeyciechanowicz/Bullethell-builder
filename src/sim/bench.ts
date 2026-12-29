@@ -84,6 +84,7 @@ export interface ShieldBenchResult {
   /** Share that found no room in a collector. */
   missed: number;
   sentBackPerSecond: number;
+  pulsesPerMinute: number;
   energyPerSecond: number;
   overheats: number;
   hottest: { placementId: string; temperature: number } | null;
@@ -104,6 +105,7 @@ export function shieldTest(shield: Build, gun: Build, catalog: ModuleCatalog, su
     brute: brute.stopped,
     missed: average((r) => r.missed),
     sentBackPerSecond: average((r) => r.sentBack) / BENCH_SECONDS,
+    pulsesPerMinute: (average((r) => r.pulses) * 60) / BENCH_SECONDS,
     energyPerSecond: average((r) => r.energy) / BENCH_SECONDS,
     overheats: both((r) => r.overheats),
     hottest: hottest && { placementId: hottest[0], temperature: hottest[1] },
@@ -116,12 +118,15 @@ function attack(hit: (typeof ATTACKS)['swarm'], build: Build, gunBuild: Build, c
   const wave = WAVE_SECONDS * TICKS_PER_SECOND;
   const peaks = new Map<string, number>();
   let through = 0;
+  let pulses = 0;
   let overheats = 0;
   let wasHot = new Set<string>();
   for (let tick = 0; tick < BENCH_SECONDS * TICKS_PER_SECOND; tick++) {
     if (tick % (wave * 2) < wave && tick % hit.everyTicks === 0) shield.hit(hit.damage);
     gun.step(true);
-    through += shield.step().hurt;
+    const result = shield.step();
+    through += result.hurt;
+    pulses += result.pulses.length;
     const isHot = new Set<string>();
     for (const s of shield.pipeline.status()) {
       peaks.set(s.placementId, Math.max(peaks.get(s.placementId) ?? 0, s.temperature));
@@ -135,6 +140,7 @@ function attack(hit: (typeof ATTACKS)['swarm'], build: Build, gunBuild: Build, c
     stopped: 1 - through / shield.incoming,
     missed: shield.missed / shield.incoming,
     sentBack: totals.damageFired,
+    pulses,
     energy: totals.energyUsed,
     overheats,
     peaks,
