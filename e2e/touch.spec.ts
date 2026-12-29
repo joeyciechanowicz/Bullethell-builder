@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { FOUND_FROM } from '../src/sim/content/loot.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 
@@ -233,13 +234,55 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     expect(box.y + box.height).toBeLessThanOrEqual(size.height - edges.bottom);
     await dialog.getByRole('button', { name: 'Close' }).tap();
 
-    await page.getByRole('button', { name: 'Explore' }).tap();
+    await page.getByRole('button', { name: 'Practice' }).tap();
     expect(await cutOff(page, 'dialog h2, .wanted span, .wanted small, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
     expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
   });
 }
+
+test('a full collection still fits an upright phone, numbers and all', async ({ page }) => {
+  const edges = { top: 104, bottom: 34, left: 0, right: 0 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await reserveEdges(page, edges);
+  // One upgrade short of the best, as those have the most to say.
+  const modules = Object.fromEntries(FOUND_FROM.flat().map((id) => [id, Array.from({ length: 15 }, (_, grade) => (grade === 13 ? 988 : 1))]));
+  await page.addInitScript((modules) => {
+    localStorage.setItem('gun-builder.mode', '"gear"');
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, wanted: null, started: true }));
+  }, modules);
+  await page.goto('/');
+  expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
+  await everyGroupFits(page, edges);
+
+  await module(page, 'Explosion generator').tap();
+  await page.getByRole('button', { name: 'Details' }).tap();
+  expect(await cutOff(page, '.inspector p, .inspector button', edges)).toEqual([]);
+  await page.getByRole('button', { name: 'Upgrade it' }).tap();
+  const tooWide = () =>
+    page.locator('dialog').evaluate((dialog) => {
+      const { right } = dialog.getBoundingClientRect();
+      return [...dialog.querySelectorAll('*')].filter((e) => {
+        const box = (e.closest('li, button') ?? dialog).getBoundingClientRect();
+        return e.getBoundingClientRect().right > Math.min(right, box.right) + 0.5;
+      }).map((e) => e.textContent);
+    });
+  await expect(page.getByRole('button', { name: 'Upgrade Epic 4★' })).toBeEnabled();
+  expect(await tooWide()).toEqual([]);
+  expect(await cutOff(page, 'dialog header button, dialog .places button, [aria-label="Upgrade Epic 4★"]', edges)).toEqual([]);
+  await page.getByRole('button', { name: 'All modules' }).tap();
+  expect(await tooWide()).toEqual([]);
+  // Names keep to one line.
+  const heights = await page.locator('.workshop-list button').evaluateAll((all) => all.map((e) => e.clientHeight));
+  expect(Math.max(...heights)).toBeLessThan(64);
+  await page.getByRole('button', { name: 'Close' }).tap();
+
+  await openGrid(page, 'Shield');
+  await everyGroupFits(page, edges);
+  await page.getByRole('button', { name: 'Explore' }).tap();
+  expect(await cutOff(page, '.dialog-action button', edges)).toEqual([]);
+});
 
 test('modules can be picked up, and removed, from an upright phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 708 });

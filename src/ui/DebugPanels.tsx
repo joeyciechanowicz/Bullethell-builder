@@ -18,7 +18,7 @@ const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
 /** Only some modules do more when cool and less when hot. */
 function dependsOnEfficiency(module: string): boolean {
   const at = (efficiency: number) =>
-    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, input: 0, config: {}, held: [] });
+    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, input: 0, config: {}, bonus: 1, held: [] });
   return JSON.stringify(at(1)) !== JSON.stringify(at(0.5));
 }
 

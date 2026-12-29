@@ -25,6 +25,11 @@ export const BROWNOUT_SPEED = 0.5;
 export const JAM_TICKS = 2 * TICKS_PER_SECOND;
 export const BURST_HEAT_PER_DAMAGE = 0.5;
 
+/** Tiers times stars, less the one a new module has. */
+export const BEST_GRADE = 14;
+/** How much better the last upgrade is than a new module. */
+export const BEST_GAIN = 0.3;
+
 /** Room to build in, from the first upgrade level to the last. */
 export const GUN_GRIDS: readonly GridSize[] = [
   { width: 6, height: 6 },

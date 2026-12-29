@@ -1,3 +1,4 @@
+import { graded, hundredths } from './graded.ts';
 import type { Build, Cell, Dir, GridKind, ModuleCatalog, ModuleDef, Placement, Port, Rotation, Suit } from './types.ts';
 
 const STEP: readonly Cell[] = [
@@ -44,16 +45,17 @@ export interface Load {
 export function buildLoad(build: Build, catalog: ModuleCatalog): Load {
   const load = { weight: 0, idlePower: 0 };
   for (const p of build.placements) {
-    const def = moduleDef(catalog, p.module);
+    const def = moduleDef(catalog, p);
     load.weight += def.weight;
     load.idlePower += def.idlePower;
   }
-  return load;
+  return { weight: hundredths(load.weight), idlePower: hundredths(load.idlePower) };
 }
 
-export function moduleDef(catalog: ModuleCatalog, id: string): ModuleDef {
-  if (!Object.hasOwn(catalog, id)) throw new Error(`Unknown module "${id}"`);
-  return catalog[id];
+/** What this copy of a module can do, upgrades included. */
+export function moduleDef(catalog: ModuleCatalog, { module, grade }: Pick<Placement, 'module' | 'grade'>): ModuleDef {
+  if (!Object.hasOwn(catalog, module)) throw new Error(`Unknown module "${module}"`);
+  return graded(catalog[module], grade);
 }
 
 export type PlacementProblem = 'out-of-bounds' | 'overlap' | 'too-heavy' | 'too-much-power';
@@ -70,7 +72,7 @@ export function checkPlacement(
   suit: Suit,
   otherLoad: Load = { weight: 0, idlePower: 0 },
 ): PlacementResult {
-  const def = moduleDef(catalog, placement.module);
+  const def = moduleDef(catalog, placement);
   const fail = (problem: PlacementProblem, message: string): PlacementResult => ({ ok: false, problem, message });
 
   const cells = placeShape(def, placement).cells;
@@ -80,7 +82,7 @@ export function checkPlacement(
 
   const others = build.placements.filter((p) => p.id !== placement.id);
   for (const other of others) {
-    const otherDef = moduleDef(catalog, other.module);
+    const otherDef = moduleDef(catalog, other);
     const taken = placeShape(otherDef, other).cells;
     if (cells.some((c) => taken.some((t) => t.x === c.x && t.y === c.y))) {
       return fail('overlap', `${otherDef.name} is in the way`);
@@ -91,11 +93,11 @@ export function checkPlacement(
   if (build.placements.some((p) => p.id === placement.id && p.module === placement.module)) return { ok: true };
 
   const load = buildLoad({ ...build, placements: others }, catalog);
-  const weight = load.weight + otherLoad.weight + def.weight;
+  const weight = hundredths(load.weight + otherLoad.weight + def.weight);
   if (weight > suit.weightCap) {
     return fail('too-heavy', `Needs ${weight} weight; your suit carries ${suit.weightCap}`);
   }
-  const idlePower = load.idlePower + otherLoad.idlePower + def.idlePower;
+  const idlePower = hundredths(load.idlePower + otherLoad.idlePower + def.idlePower);
   if (idlePower > suit.idlePowerCap) {
     return fail('too-much-power', `Needs ${idlePower} power; your suit supplies ${suit.idlePowerCap}`);
   }
@@ -128,7 +130,7 @@ export interface GridNode {
 export function compileGrid(build: Build, catalog: ModuleCatalog): GridNode[] {
   const nodes: GridNode[] = build.placements
     .map((placement): GridNode => {
-      const def = moduleDef(catalog, placement.module);
+      const def = moduleDef(catalog, placement);
       const shape = placeShape(def, placement);
       return {
         placement,

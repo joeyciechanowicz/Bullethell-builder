@@ -355,7 +355,9 @@ deeper. Back at base, upgrade and rebuild.
 - **You choose a module to look for** before setting out. It turns up more often, in the zones that
   have it, so you can farm for it.
 - **Staying longer than 4 minutes** brings more and tougher enemies every minute, in every zone.
-- The builder as it is now stays, as a **test lab** where everything is unlocked.
+- The first builder stays, as a **test lab** where everything is unlocked. It keeps its own work,
+  and expeditions from there are practice: nothing found is kept. The Builds dialog switches
+  between it and your gear.
 
 ### Where modules come from
 
@@ -366,7 +368,12 @@ deeper. Back at base, upgrade and rebuild.
 | From the middle zone | Heavy feeder, igniter, chiller, compressor, crossover, overflow valve, heat sink, delay coil, reflector |
 | Deepest zone | Rail barrel, nova ring, warhead, resonator, furnace accelerator, heat engine, pulse emitter |
 
-Every copy is an item of its own, so a gun with four generators needs four of them.
+Every copy is an item of its own, so a gun with four generators needs four of them. The gun and
+shield share what you own.
+
+You begin with 1 bullet feeder, 2 generators, 1 accelerator, 1 scatter muzzle, 2 radiators,
+1 collector and 1 absorber. The simplest gun and shield use all but a generator and a radiator,
+and weigh exactly what the first suit can carry.
 
 ### Stars and tiers
 
@@ -374,8 +381,22 @@ A module climbs through three tiers, **common, rare and epic**, with **5 stars**
 
 - **3 spare copies of the same tier**, and some scrap, add one star.
 - At 5 stars, 3 more spares lift it to 1 star in the next tier.
-- Each step adds a little: more damage for modules that deal it, less weight or power for the
-  rest. A 5-star epic is about 30% better than a new common.
+- Each step adds a little: more damage or blocking for modules that do it, less weight and power for
+  the rest. A 5-star epic is 30% better than a new common. The modules in a gun add to each other,
+  so one made only of those does 1.6 to 2 times the damage.
+- An upgrade never makes a module itself hotter, heavier or hungrier. A better generator does send
+  bigger packets, which are more work for a plain accelerator.
+- **Your best copies go on by themselves**, the gun's first.
+- An upgrade never uses up a copy better than the one it improves, or one you are wearing.
+
+| Tier | Scrap for each step | Scrap from breaking one down |
+|---|---|---|
+| Common | 30 | 5 |
+| Rare | 150 | 40 |
+| Epic | 600 | 200 |
+
+A trip to the first zone brings home about 50 scrap, and a good one through two zones about 330.
+A 5-star epic takes about 9,000 along the way, if most of it comes from the deepest zone.
 
 | Goal | Copies, if made only from commons |
 |---|---|

@@ -3,6 +3,8 @@ import { BENCH_SECONDS, type BenchResult, type ShieldBenchResult } from '../sim/
 import { DEFAULT_GATE_THRESHOLD, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
+import { graded } from '../sim/pipeline/graded.ts';
+import { gainText, Grade } from './grades.tsx';
 
 const SIDES = ['up', 'right', 'down', 'left'];
 
@@ -204,24 +206,37 @@ function times(n: number): string {
 interface InspectorProps {
   placement: Placement;
   onConfigure(config: ModuleConfig): void;
+  /** Left out for modules that can't be upgraded. */
+  onUpgrade?(): void;
 }
 
-export function Inspector({ placement, onConfigure }: InspectorProps) {
-  const def = MODULES[placement.module as ModuleId];
+export function Inspector({ placement, onConfigure, onUpgrade }: InspectorProps) {
+  const { module, grade = 0 } = placement;
+  const def = graded(MODULES[module as ModuleId], grade);
   return (
     <section class="inspector" aria-label="Selected module">
       <h2>{def.name}</h2>
+      {grade > 0 && (
+        <p>
+          <Grade grade={grade} /> {gainText(module as ModuleId, grade)}
+        </p>
+      )}
       <p>{def.description}</p>
       <p class="quiet">Press it twice to turn it</p>
       {def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
       <p class="quiet">
         Weight {def.weight} · Power {def.idlePower} · Sheds {def.venting} heat per second
       </p>
+      {onUpgrade && (
+        <button type="button" onClick={onUpgrade}>
+          Upgrade it
+        </button>
+      )}
     </section>
   );
 }
 
-function GateSettings({ placement, onConfigure }: InspectorProps) {
+function GateSettings({ placement, onConfigure }: Pick<InspectorProps, 'placement' | 'onConfigure'>) {
   const threshold = placement.config?.threshold ?? DEFAULT_GATE_THRESHOLD;
   const swapped = placement.config?.swapped ?? false;
   const sides = placeShape(MODULES.gate, placement).outputs.map((o) => SIDES[o.dir]);

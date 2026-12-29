@@ -58,7 +58,7 @@ export function resizeGrid(build: Build, size: GridSize, catalog: ModuleCatalog)
 }
 
 function extent(build: Build, catalog: ModuleCatalog) {
-  const cells = build.placements.flatMap((p) => placeShape(moduleDef(catalog, p.module), p).cells);
+  const cells = build.placements.flatMap((p) => placeShape(moduleDef(catalog, p), p).cells);
   if (cells.length === 0) return { left: 0, right: 0, top: 0, bottom: 0 };
   const xs = cells.map((c) => c.x);
   const ys = cells.map((c) => c.y);

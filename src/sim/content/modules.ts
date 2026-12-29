@@ -51,6 +51,7 @@ const defs = [
     idlePower: 2,
     heatCapacity: 50,
     venting: 4,
+    gains: 'damage',
     feeder: { intervalTicks: 15, charge: 4 },
   },
   {
@@ -64,6 +65,7 @@ const defs = [
     idlePower: 3,
     heatCapacity: 80,
     venting: 6,
+    gains: 'damage',
     feeder: { intervalTicks: 60, charge: 60 },
   },
   {
@@ -77,6 +79,7 @@ const defs = [
     idlePower: 3,
     heatCapacity: 50,
     venting: 2,
+    gains: 'damage',
     feeder: { intervalTicks: 15, charge: 4, velocity: (t) => 0.5 + 3.5 * t },
   },
   {
@@ -90,15 +93,16 @@ const defs = [
     idlePower: 6,
     heatCapacity: 100,
     venting: 8,
-    process: (p, { efficiency }) => ({
+    gains: 'damage',
+    process: (p, { efficiency, bonus }) => ({
       ticks: 12,
       nominalDamage: GENERATOR_CHARGE,
       // New charge arrives at velocity 1, so it dilutes any speed the packet already had.
       outputs: [
         {
           ...p,
-          charge: p.charge + GENERATOR_CHARGE * efficiency,
-          momentum: p.momentum + GENERATOR_CHARGE * efficiency,
+          charge: p.charge + GENERATOR_CHARGE * efficiency * bonus,
+          momentum: p.momentum + GENERATOR_CHARGE * efficiency * bonus,
         },
       ],
     }),
@@ -114,10 +118,12 @@ const defs = [
     idlePower: 5,
     heatCapacity: 50,
     venting: 4,
-    process: (p, { efficiency }) => ({
+    gains: 'damage',
+    process: (p, { efficiency, bonus }) => ({
       ticks: 8,
-      nominalDamage: p.charge * ACCELERATOR_VELOCITY,
-      outputs: [{ ...p, momentum: p.momentum + p.charge * ACCELERATOR_VELOCITY * efficiency }],
+      // Better feeders and generators send bigger packets, which would overheat it if it didn't keep up.
+      nominalDamage: (p.charge * ACCELERATOR_VELOCITY) / bonus,
+      outputs: [{ ...p, momentum: p.momentum + p.charge * ACCELERATOR_VELOCITY * efficiency * bonus }],
     }),
   },
   {
@@ -131,12 +137,13 @@ const defs = [
     idlePower: 5,
     heatCapacity: 60,
     venting: 5,
-    process: (p, { temperature }) => {
+    gains: 'damage',
+    process: (p, { temperature, bonus }) => {
       const share = between(FURNACE.cool, FURNACE.hot, temperature);
       const added = p.charge * (FURNACE.least + (FURNACE.most - FURNACE.least) * share);
       // It makes no heat of its own. If it did, it would always run away or go cold.
       const heat = -added * HEAT_PER_DAMAGE;
-      return { ticks: 8, nominalDamage: added, heat, outputs: [{ ...p, momentum: p.momentum + added }] };
+      return { ticks: 8, nominalDamage: added, heat, outputs: [{ ...p, momentum: p.momentum + added * bonus }] };
     },
   },
   {
@@ -150,9 +157,10 @@ const defs = [
     idlePower: 4,
     heatCapacity: 60,
     venting: 6,
-    process: (p, { efficiency, sinceLast }) => {
+    gains: 'damage',
+    process: (p, { efficiency, sinceLast, bonus }) => {
       const added = p.charge * RESONATOR.velocity * between(RESONATOR.slow, RESONATOR.fast, sinceLast);
-      return { ticks: 4, nominalDamage: added, outputs: [{ ...p, momentum: p.momentum + added * efficiency }] };
+      return { ticks: 4, nominalDamage: added / bonus, outputs: [{ ...p, momentum: p.momentum + added * efficiency * bonus }] };
     },
   },
   {
@@ -270,7 +278,8 @@ const defs = [
     idlePower: 4,
     heatCapacity: 75,
     venting: 4,
-    process: (p) => ({ ticks: 8, outputs: [{ ...p }], drawHeat: IGNITER_HEAT }),
+    gains: 'damage',
+    process: (p, { bonus }) => ({ ticks: 8, outputs: [{ ...p }], drawHeat: IGNITER_HEAT * bonus }),
   },
   {
     id: 'warhead',
@@ -312,7 +321,8 @@ const defs = [
     idlePower: 0,
     heatCapacity: 75,
     venting: 8,
-    process: (p) => ({ ticks: 6, shot: shot(p, { pellets: 1, spread: 0.02, range: 1 }) }),
+    gains: 'damage',
+    process: (p, { bonus }) => ({ ticks: 6, shot: shot(p, bonus, { pellets: 1, spread: 0.02, range: 1 }) }),
   },
   {
     id: 'scatter-muzzle',
@@ -325,7 +335,8 @@ const defs = [
     idlePower: 0,
     heatCapacity: 25,
     venting: 3,
-    process: (p) => ({ ticks: 3, shot: shot(p, { pellets: 5, spread: 0.7, range: 0.45 }) }),
+    gains: 'damage',
+    process: (p, { bonus }) => ({ ticks: 3, shot: shot(p, bonus, { pellets: 5, spread: 0.7, range: 0.45 }) }),
   },
   {
     id: 'rail-barrel',
@@ -338,11 +349,12 @@ const defs = [
     idlePower: 3,
     heatCapacity: 90,
     venting: 8,
-    process: (p) => {
+    gains: 'damage',
+    process: (p, { bonus }) => {
       // Rounded first, as four boosts of 0.25 can add up to a hair under 1.
       const steps = Math.floor((p.momentum / p.charge - 1) / RAIL_VELOCITY + 1e-6);
       const pierce = Math.max(0, Math.min(RAIL_MOST, steps));
-      return { ticks: 8, shot: shot(p, { pellets: 1, spread: 0, range: 0.8, pierce }) };
+      return { ticks: 8, shot: shot(p, bonus, { pellets: 1, spread: 0, range: 0.8, pierce }) };
     },
   },
   {
@@ -356,9 +368,10 @@ const defs = [
     idlePower: 2,
     heatCapacity: 110,
     venting: 9,
-    process: (p) => ({
+    gains: 'damage',
+    process: (p, { bonus }) => ({
       ticks: 8,
-      shot: shot(scaled(p, NOVA_SHARE), { pellets: 1, spread: 0, range: 0, pulse: NOVA_RADIUS }),
+      shot: shot(p, NOVA_SHARE * bonus, { pellets: 1, spread: 0, range: 0, pulse: NOVA_RADIUS }),
     }),
   },
   {
@@ -372,7 +385,8 @@ const defs = [
     idlePower: 1,
     heatCapacity: 50,
     venting: 5,
-    process: (p) => ({ ticks: 6, shot: shot(scaled(p, MINE_SHARE), { pellets: 1, spread: 0, range: 0, mine: true }) }),
+    gains: 'damage',
+    process: (p, { bonus }) => ({ ticks: 6, shot: shot(p, MINE_SHARE * bonus, { pellets: 1, spread: 0, range: 0, mine: true }) }),
   },
   {
     id: 'radiator',
@@ -462,8 +476,9 @@ const defs = [
     idlePower: 2,
     heatCapacity: 60,
     venting: 8,
+    gains: 'blocking',
     stopsHits: true,
-    process: (p, { efficiency }) => absorb(p, DEFLECTOR_CHARGE * efficiency, 2, DEFLECTOR_HEAT),
+    process: (p, { efficiency, bonus }) => absorb(p, DEFLECTOR_CHARGE * efficiency, bonus, 2, DEFLECTOR_HEAT),
   },
   {
     id: 'absorber',
@@ -476,8 +491,9 @@ const defs = [
     idlePower: 3,
     heatCapacity: 60,
     venting: 6,
+    gains: 'blocking',
     stopsHits: true,
-    process: (p, { efficiency }) => absorb(p, ABSORBER_CHARGE * efficiency, 30, ABSORBER_HEAT),
+    process: (p, { efficiency, bonus }) => absorb(p, ABSORBER_CHARGE * efficiency, bonus, 30, ABSORBER_HEAT),
   },
   {
     id: 'delay-coil',
@@ -503,12 +519,13 @@ const defs = [
     idlePower: 4,
     heatCapacity: 60,
     venting: 5,
+    gains: 'damage',
     stopsHits: true,
-    process: (p) => ({
+    process: (p, { bonus }) => ({
       ticks: 15,
       nominalDamage: p.charge,
       heat: p.charge * REFLECTOR_HEAT,
-      shot: shot(p, { pellets: 1, spread: 0, range: 1 }),
+      shot: shot(p, bonus, { pellets: 1, spread: 0, range: 1 }),
     }),
   },
   {
@@ -546,15 +563,19 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
 }
 
 /** Takes up to `most` charge out of a packet for good. */
-function absorb(p: Packet, most: number, ticks: number, heatPerDamage: number): Work {
-  const absorbed = Math.min(p.charge, most);
+function absorb(p: Packet, most: number, bonus: number, ticks: number, heatPerDamage: number): Work {
+  const absorbed = Math.min(p.charge, most * bonus);
+  // An upgraded one blocks more for the same heat and power.
+  const cost = absorbed / bonus;
   const left = scaled(p, 1 - absorbed / p.charge);
-  return { ticks, nominalDamage: absorbed, heat: absorbed * heatPerDamage, absorbed, outputs: [left.charge > 0 ? left : null] };
+  return { ticks, nominalDamage: cost, heat: cost * heatPerDamage, absorbed, outputs: [left.charge > 0 ? left : null] };
 }
 
 type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'pierce' | 'mine' | 'pulse'>>;
 
-function shot({ charge, momentum, burn, blast, chill }: Packet, barrel: Barrel): Shot {
+/** `share` is how much of the packet's damage the barrel gets out of it. */
+function shot(packet: Packet, share: number, barrel: Barrel): Shot {
+  const { charge, momentum, burn, blast, chill } = scaled(packet, share);
   const velocity = momentum / charge;
   return { damage: momentum, charge, velocity, burn, blast, chill, pierce: 0, mine: false, pulse: 0, ...barrel };
 }

@@ -1,3 +1,4 @@
+import { BEST_GRADE } from '../src/sim/content/tuning.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { Pipeline, type PipelineEvent, type PipelineOptions } from '../src/sim/pipeline/pipeline.ts';
 import type { Build, ModuleConfig, Rotation, Shot, Suit } from '../src/sim/pipeline/types.ts';
@@ -72,4 +73,9 @@ export function loopGun(threshold = 100): Build {
     8,
     6,
   );
+}
+
+/** Owned copies of a module, from how many there are of each grade. */
+export function grades(counts: Record<number, number>): number[] {
+  return Array.from({ length: BEST_GRADE + 1 }, (_, grade) => counts[grade] ?? 0);
 }

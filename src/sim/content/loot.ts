@@ -1,7 +1,21 @@
+import { graded } from '../pipeline/graded.ts';
 import { MODULES, type ModuleId } from './modules.ts';
 
 export const TIERS = ['common', 'rare', 'epic'] as const;
 export type Tier = (typeof TIERS)[number];
+export const STARS = 5;
+
+/** Every upgrade is one grade up: 0 is a new common with 1 star, and 5 a rare with 1 star. */
+export const gradeOf = (tier: Tier, stars = 1): number => TIERS.indexOf(tier) * STARS + stars - 1;
+export const tierOf = (grade: number): Tier => TIERS[Math.floor(grade / STARS)];
+export const starsOf = (grade: number): number => (grade % STARS) + 1;
+
+/** Spare copies of the same tier that go into each upgrade. */
+export const SPARES_PER_STAR = 3;
+/** Scrap for each upgrade, by the tier it starts from. */
+export const STAR_COST: Readonly<Record<Tier, number>> = { common: 30, rare: 150, epic: 600 };
+/** Scrap from breaking one down. Always less than it would save you. */
+export const SCRAP_VALUE: Readonly<Record<Tier, number>> = { common: 5, rare: 40, epic: 200 };
 
 /** A module lying around, or on its way home. */
 export interface Found {
@@ -9,12 +23,23 @@ export interface Found {
   tier: Tier;
 }
 
-/** Modules everyone begins with. More copies turn up in every zone. */
-const STARTING: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber'];
+/**
+ * What everyone begins with: enough for the simplest gun and shield, and a little to play with.
+ * More copies turn up in every zone.
+ */
+export const STARTING_SET = {
+  feeder: 1,
+  generator: 2,
+  accelerator: 1,
+  'scatter-muzzle': 1,
+  radiator: 2,
+  collector: 1,
+  absorber: 1,
+} as const satisfies Partial<Record<ModuleId, number>>;
 
 /** What each zone adds to the zones before it. Conduits are never loot, as everyone has plenty. */
 export const FOUND_FROM: readonly (readonly ModuleId[])[] = [
-  [...STARTING, 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
+  [...(Object.keys(STARTING_SET) as ModuleId[]), 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
   ['heavy-feeder', 'igniter', 'chiller', 'compressor', 'crossover', 'overflow-valve', 'heat-sink', 'delay-coil', 'reflector'],
   ['rail-barrel', 'nova-ring', 'warhead', 'resonator', 'furnace-accelerator', 'heat-engine', 'pulse-emitter'],
 ];
@@ -53,5 +78,5 @@ export function rollFound(zone: number, wanted: ModuleId | null, random: () => n
 const CARRIED_SHARE = 0.35;
 
 export function carriedWeight(modules: readonly Found[]): number {
-  return modules.reduce((sum, { module }) => sum + MODULES[module].weight, 0) * CARRIED_SHARE;
+  return modules.reduce((sum, { module, tier }) => sum + graded(MODULES[module], gradeOf(tier)).weight, 0) * CARRIED_SHARE;
 }

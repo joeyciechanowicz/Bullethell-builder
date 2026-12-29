@@ -2,11 +2,13 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ALL_STARTERS } from '../sim/content/starters.ts';
 import { MODULES } from '../sim/content/modules.ts';
-import { GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { gradeOf, STARS } from '../sim/content/loot.ts';
+import { BEST_GRADE, GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild, kindOfCode } from './build-code.ts';
-import { type Builds, loadSaved, storeSaved } from './storage.ts';
+import { gradeName } from './grades.tsx';
+import { type Builds, loadSaved, type Mode, storeSaved } from './storage.ts';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -38,7 +40,15 @@ const KINDS: readonly GridKind[] = ['gun', 'shield'];
 const sizeText = ({ width, height }: GridSize) => `${width} × ${height}`;
 const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.height === b.height;
 
+/** What to try in the lab, from new to as good as it gets. */
+const LEVELS = [gradeOf('common'), gradeOf('common', STARS), gradeOf('rare', STARS), BEST_GRADE];
+
 interface UpgradesDialogProps {
+  mode: Mode;
+  /** The workshop, or null in the lab, where there is nothing to pay with. */
+  workshop: ComponentChildren;
+  labGrade: number;
+  onLabGrade(grade: number): void;
   suit: Suit;
   builds: Builds;
   onChange(suit: Suit): void;
@@ -47,8 +57,27 @@ interface UpgradesDialogProps {
   onClose(): void;
 }
 
+export function UpgradesDialog({ workshop, onClose, ...suitProps }: UpgradesDialogProps) {
+  const [page, setPage] = useState<'modules' | 'suit'>(workshop ? 'modules' : 'suit');
+  return (
+    <Dialog title="Upgrades" onClose={onClose}>
+      {workshop && (
+        <div class="row places" role="group" aria-label="What to upgrade">
+          <button type="button" aria-pressed={page === 'modules'} onClick={() => setPage('modules')}>
+            Modules
+          </button>
+          <button type="button" aria-pressed={page === 'suit'} onClick={() => setPage('suit')}>
+            Suit and grids
+          </button>
+        </div>
+      )}
+      {page === 'modules' ? workshop : <SuitPage {...suitProps} />}
+    </Dialog>
+  );
+}
+
 /** Stands in for the upgrades you will earn while playing. */
-export function UpgradesDialog({ suit, builds, onChange, onResize, onClose }: UpgradesDialogProps) {
+function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'onClose'>) {
   const resize = (kind: GridKind, size: GridSize) => {
     const resized = sameSize(size, builds[kind]) ? null : resizeGrid(builds[kind], size, MODULES);
     if (resized) onResize(kind, resized);
@@ -70,8 +99,10 @@ export function UpgradesDialog({ suit, builds, onChange, onResize, onClose }: Up
     </label>
   );
   return (
-    <Dialog title="Upgrades" onClose={onClose}>
-      <p class="quiet">Try out what you could have at each stage of the game.</p>
+    <>
+      <p class="quiet">
+        {mode === 'lab' ? 'Try out what you could have at each stage of the game.' : 'Free for now. Later you will pay for these with scrap and cores.'}
+      </p>
       <div class="row">
         {(Object.keys(SUITS) as SuitId[]).map((id) => {
           const preset = SUITS[id];
@@ -92,6 +123,18 @@ export function UpgradesDialog({ suit, builds, onChange, onResize, onClose }: Up
           );
         })}
       </div>
+      {mode === 'lab' && (
+        <>
+          <h3>Modules</h3>
+          <div class="row" role="group" aria-label="Module level">
+            {LEVELS.map((grade) => (
+              <button key={grade} type="button" aria-pressed={labGrade === grade} onClick={() => onLabGrade(grade)}>
+                {grade === 0 ? 'New' : gradeName(grade)}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
       {KINDS.map((kind) => (
         <GridSizes key={kind} kind={kind} build={builds[kind]} onPick={(size) => resize(kind, size)} />
       ))}
@@ -101,7 +144,7 @@ export function UpgradesDialog({ suit, builds, onChange, onResize, onClose }: Up
       <p class="quiet">
         Battery holds {suit.batteryCapacity} and regains {suit.recharge} per second.
       </p>
-    </Dialog>
+    </>
   );
 }
 
@@ -127,27 +170,46 @@ function GridSizes({ kind, build, onPick }: { kind: GridKind; build: Build; onPi
   );
 }
 
+const PLACES: readonly { id: Mode; name: string; hint: string }[] = [
+  { id: 'gear', name: 'My gear', hint: 'Build with what you own, and find more on expeditions.' },
+  { id: 'lab', name: 'Test lab', hint: 'Everything is unlocked, but nothing you find is kept.' },
+];
+
+function Lacking({ text }: { text: string }) {
+  return text ? <small class="lacking">{text}</small> : null;
+}
+
 interface BuildsDialogProps {
   kind: GridKind;
   build: Build;
+  mode: Mode;
+  onMode(mode: Mode): void;
+  /** What you would still need to use a build, or nothing. */
+  lacking(build: Build): string;
   onLoad(build: Build, name: string, suit?: SuitId): void;
   onClose(): void;
 }
 
-export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps) {
+export function BuildsDialog({ kind, build, mode, onMode, lacking, onLoad, onClose }: BuildsDialogProps) {
   const [saved, setSaved] = useState(loadSaved);
   const [name, setName] = useState('');
   const [pasted, setPasted] = useState('');
   const [message, setMessage] = useState('');
   const code = encodeBuild(build, kind);
 
+  const lackingFor = (text: string) => {
+    const saved = decodeBuild(text, kind);
+    return saved ? lacking(saved) : '';
+  };
   const store = (next: typeof saved, done: string) => {
     setSaved(next);
     setMessage(storeSaved(next) ? done : 'This browser is blocking saves. Copy the code below instead.');
   };
   const load = (text: string, from: string) => {
     const loaded = decodeBuild(text, kind);
-    if (loaded) onLoad(loaded, from);
+    const short = loaded && lacking(loaded);
+    if (short) setMessage(`${short}.`);
+    else if (loaded) onLoad(loaded, from);
     else setMessage(
         kindOfCode(text) === kind
           ? `That code isn't a ${kind} this version can read.`
@@ -160,6 +222,14 @@ export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps
       <p role="status" class="dialog-message">
         {message}
       </p>
+      <div class="row places" role="group" aria-label="Where to build">
+        {PLACES.map(({ id, name }) => (
+          <button key={id} type="button" aria-pressed={mode === id} onClick={() => mode !== id && onMode(id)}>
+            {name}
+          </button>
+        ))}
+      </div>
+      <p class="quiet">{PLACES.find((p) => p.id === mode)!.hint}</p>
       <h3>Your {kind}s</h3>
       <form
         class="row"
@@ -183,8 +253,11 @@ export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps
       <ul class="build-list">
         {saved.filter((s) => kindOfCode(s.code) === kind).map((s) => (
           <li key={s.name}>
-            <span>{s.name}</span>
-            <button type="button" aria-label={`Load ${s.name}`} onClick={() => load(s.code, s.name)}>
+            <span>
+              {s.name}
+              <Lacking text={lackingFor(s.code)} />
+            </span>
+            <button type="button" aria-label={`Load ${s.name}`} disabled={lackingFor(s.code) !== ''} onClick={() => load(s.code, s.name)}>
               Load
             </button>
             <button
@@ -235,9 +308,9 @@ export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps
           <li key={s.name}>
             <span>
               {s.name}
-              <small>{s.hint}</small>
+              {lacking(s.build) ? <Lacking text={lacking(s.build)} /> : <small>{s.hint}</small>}
             </span>
-            <button type="button" aria-label={`Load ${s.name}`} onClick={() => onLoad(s.build, s.name, s.suit)}>
+            <button type="button" aria-label={`Load ${s.name}`} disabled={lacking(s.build) !== ''} onClick={() => onLoad(s.build, s.name, s.suit)}>
               Load
             </button>
           </li>

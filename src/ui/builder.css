@@ -232,6 +232,29 @@ button[aria-pressed='true'] {
   background: var(--raised);
 }
 
+/* Every copy is already placed. */
+.palette-item.is-spent .module-picture,
+.palette-item.is-spent > span {
+  opacity: 0.45;
+}
+
+.palette-item .left {
+  margin-left: 6px;
+  color: var(--accent);
+}
+
+.lacking {
+  color: var(--bad);
+}
+
+.found-list .new {
+  color: var(--good);
+}
+
+.places button {
+  flex: 1;
+}
+
 .palette-item small {
   display: flex;
   flex-wrap: wrap;
@@ -866,6 +889,68 @@ select {
   font-size: 13px;
 }
 
+.grade {
+  white-space: nowrap;
+}
+
+.workshop-list,
+.workbench ul {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.workshop-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+}
+
+.workshop-list .picture {
+  display: grid;
+  flex: 0 0 44px;
+  place-items: center;
+}
+
+.workshop-list small,
+.workbench li > small {
+  display: block;
+}
+
+.workshop-list .side {
+  margin-left: auto;
+  text-align: right;
+  white-space: nowrap;
+}
+
+.workshop-list .side b {
+  color: var(--good);
+}
+
+.workbench {
+  display: grid;
+  gap: 10px;
+}
+
+.dialog-body .workbench header {
+  justify-content: flex-start;
+  gap: 12px;
+}
+
+.dialog-body .workbench h3 {
+  margin: 0;
+}
+
+.workbench li {
+  display: grid;
+  gap: 6px;
+  padding: 10px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+
 .tier-rare {
   color: var(--rare);
 }
@@ -1461,6 +1546,7 @@ dialog::backdrop {
   }
 
   .palette-item {
+    position: relative;
     grid-template: 26px auto / 1fr;
     justify-items: center;
     align-content: start;
@@ -1476,6 +1562,25 @@ dialog::backdrop {
 
   .palette-item small {
     display: none;
+  }
+
+  /* In the corner of the picture, so names keep their room. */
+  .palette-item .left {
+    position: absolute;
+    top: 0;
+    left: calc(50% + 15px);
+    margin: 0;
+    font-size: 13px;
+  }
+
+  .palette-item .left.is-many {
+    right: 1px;
+    left: auto;
+    font-size: 11px;
+  }
+
+  .left .unseen {
+    right: 0;
   }
 
   .module-picture {
