@@ -216,5 +216,11 @@ export function layoutWarnings(build: Build, catalog: ModuleCatalog, kind: GridK
       warnings.push({ placementId, message: `${node.def.name} has nothing feeding it` });
     }
   }
+  for (const node of nodes) {
+    if (!node.def.pulse) continue;
+    // Reflectors send hits back, so they have nothing to store.
+    const charged = node.neighbours.some(({ index }) => nodes[index].def.stopsHits && nodes[index].def.outputs.length > 0);
+    if (!charged) warnings.push({ placementId: node.placement.id, message: `${node.def.name} touches nothing that absorbs hits` });
+  }
   return warnings;
 }

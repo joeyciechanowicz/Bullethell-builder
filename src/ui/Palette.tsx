@@ -8,7 +8,7 @@ import { usePress } from './Tool.tsx';
 
 /** On a phone held upright one group shows at a time, with room for 10 modules. */
 const GROUPS: { name: string; modules: ModuleId[] }[] = [
-  { name: 'Hits', modules: ['collector', 'absorber', 'reflector'] },
+  { name: 'Hits', modules: ['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter'] },
   { name: 'Charge', modules: ['feeder', 'heavy-feeder', 'heat-feeder', 'generator', 'accelerator', 'furnace-accelerator', 'resonator'] },
   { name: 'Effects', modules: ['igniter', 'warhead', 'chiller'] },
   { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel', 'rail-barrel', 'nova-ring', 'mine-layer'] },

@@ -52,6 +52,8 @@ const ART: Record<ModuleId, Art> = {
   'heat-sink': { color: COLORS.cool, icon: 'M4 16h16v4H4zM6 16V5M10 16V5M14 16V5M18 16V5' },
   'heat-engine': { color: COLORS.cool, icon: 'M13 2L6 13h5l-1 9 8-12h-6z' },
   collector: { color: COLORS.shield, icon: 'M4 5l6 8v7h4v-7l6-8M9 5l3 3 3-3' },
+  deflector: { color: COLORS.shield, icon: 'M4 9h16M4 13h16M8 20l4-4 4 4', turns: true },
+  'pulse-emitter': { color: COLORS.shield, icon: 'M12 10a2 2 0 1 0 .01 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2' },
   absorber: { color: COLORS.shield, icon: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12h6' },
   'delay-coil': { color: COLORS.route, icon: 'M12 3a9 9 0 1 1-9 9M12 7v5l4 2M3 5v7h7' },
   reflector: { color: COLORS.shield, icon: 'M4 5h16M7 20l5-14 5 14M14.5 17.5L17 20l1.5-3' },

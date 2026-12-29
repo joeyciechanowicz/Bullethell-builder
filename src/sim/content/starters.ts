@@ -199,8 +199,26 @@ export const STARTERS: readonly Starter[] = [
 export const STARTER_SHIELDS: readonly Starter[] = [
   {
     name: 'Basic shield',
-    hint: 'Takes 15 off every hit, with a radiator to keep it going',
+    hint: 'Takes 15 off big hits, but a swarm is too quick for it',
     ...on('shield', 'early', ['collector', 1, 4], ['absorber', 1, 2], ['radiator', 2, 2]),
+  },
+  {
+    name: 'Layered shield',
+    hint: 'A plate stops small hits before they reach the slow absorber',
+    ...on('shield', 'early', ['collector', 1, 4], ['deflector', 1, 3], ['absorber', 1, 1], ['radiator', 2, 1]),
+  },
+  {
+    name: 'Shockwave shield',
+    hint: 'Stores what it blocks, then throws everything near you back',
+    ...on(
+      'shield',
+      'mid',
+      ['collector', 2, 5],
+      ['deflector', 2, 4],
+      ['absorber', 2, 2],
+      ['pulse-emitter', 3, 2],
+      ['radiator', 1, 2],
+    ),
   },
   {
     name: 'Mirror shield',

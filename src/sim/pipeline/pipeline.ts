@@ -27,6 +27,8 @@ export type PipelineEvent =
   | { type: 'burst'; placementId: string; heat: number }
   /** Shield: damage that got to the end of the grid. */
   | { type: 'leaked'; placementId: string; charge: number }
+  /** Shield: shoves away enemies this near. */
+  | { type: 'pulse'; placementId: string; radius: number }
   | { type: 'overheated'; placementId: string }
   | { type: 'restarted'; placementId: string };
 
@@ -115,6 +117,8 @@ interface Runtime {
   queue: number[];
   /** Delay: when each held packet is due. */
   due: number[];
+  /** Pulse: damage stored so far. */
+  stored: number;
 }
 
 interface Move {
@@ -177,6 +181,7 @@ export class Pipeline {
       cooldown: 0,
       queue: [],
       due: [],
+      stored: 0,
     }));
   }
 
@@ -234,6 +239,13 @@ export class Pipeline {
       if (!overheated) free += grid.def.collector.queue - queue.length;
     }
     return total === 0 ? 0 : free / total;
+  }
+
+  /** How near the fullest pulse emitter is to going off, from 0 to 1. */
+  get pulseCharge(): number {
+    let most = 0;
+    for (const { grid, stored } of this.nodes) if (grid.def.pulse) most = Math.max(most, stored / grid.def.pulse.capacity);
+    return Math.min(1, most);
   }
 
   /** Takes a hit into the collector with the most room. Returns false if none has any. */
@@ -389,6 +401,13 @@ export class Pipeline {
         draws.push({ amount: heatPerSecond * DT, sources: this.hotterThan(above, n), packet: null, energyPerHeat });
       }
 
+      if (def.pulse && n.stored >= def.pulse.capacity && this.battery >= def.pulse.energy) {
+        n.stored = 0;
+        this.spend(def.pulse.energy);
+        this.addHeat(n, def.pulse.heat);
+        this.events.push({ type: 'pulse', placementId: n.grid.placement.id, radius: def.pulse.radius });
+      }
+
       if (def.overflowTicks && n.blockedTicks >= def.overflowTicks) this.turnAside(n, def.overflowTicks);
 
       if (n.work) {
@@ -432,13 +451,19 @@ export class Pipeline {
       const into = neighbours.length > 0 ? neighbours.map((nb) => this.nodes[nb.index]) : [n];
       for (const other of into) this.addHeat(other, work.pushHeat / into.length);
     }
-    this.totals.absorbed += work.absorbed ?? 0;
+    if (work.absorbed) this.recordAbsorbed(n, work.absorbed);
     if (work.shot) {
       this.totals.shots++;
       this.totals.damageFired += work.shot.damage;
       this.totals.burnFired += work.shot.burn;
       this.events.push({ type: 'shot', placementId: n.grid.placement.id, shot: work.shot });
     }
+  }
+
+  private recordAbsorbed(n: Runtime, damage: number): void {
+    this.totals.absorbed += damage;
+    const emitters = n.grid.neighbours.map((nb) => this.nodes[nb.index]).filter((nb) => nb.grid.def.pulse);
+    for (const e of emitters) e.stored += damage / emitters.length;
   }
 
   /** Igniters and pumps take heat together, sharing fairly when they compete for a module. */

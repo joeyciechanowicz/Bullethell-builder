@@ -34,17 +34,19 @@ export class Shield {
     this.through += damage;
   }
 
-  /** Call after the gun, which fills their shared battery. */
-  step(): { hurt: number; shots: Shot[] } {
+  /** Call after the gun, which fills their shared battery. `pulses` are the radius of each. */
+  step(): { hurt: number; shots: Shot[]; pulses: number[] } {
     let hurt = this.through;
     const shots: Shot[] = [];
+    const pulses: number[] = [];
     this.through = 0;
     this.caught = this.catching;
     this.catching = false;
     for (const event of this.pipeline.step(false)) {
       if (event.type === 'leaked') hurt += event.charge;
       else if (event.type === 'shot') shots.push(event.shot);
+      else if (event.type === 'pulse') pulses.push(event.radius);
     }
-    return { hurt, shots };
+    return { hurt, shots, pulses };
   }
 }

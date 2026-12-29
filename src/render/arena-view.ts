@@ -64,7 +64,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly release = new Graphics();
   private readonly ground = new Graphics();
   private readonly blastLayer = new Graphics();
-  private blasts: (Blast & { age: number })[] = [];
+  private blasts: (Blast & { age: number; color?: number })[] = [];
   private ringShown = false;
   private readonly shots: Particle[];
   private readonly shotLayer: ParticleContainer;
@@ -117,6 +117,12 @@ export abstract class ArenaView<A extends Arena = Arena> {
       if (this.blasts.length < MOST_BLASTS) this.blasts.push({ ...blast, age: 0 });
     }
     for (const event of damage) this.addNumber(event.target, event.damage, event.burn);
+  }
+
+  /** A ring that spreads out from the player. */
+  protected addWave(radius: number, color: number): void {
+    const { x, y } = this.arena.player;
+    this.blasts.push({ x, y, radius, burn: 0, chill: 0, age: 0, color });
   }
 
   /** `ahead` is how far past the last step to draw; `elapsed` is since the last picture. Both in seconds. */
@@ -189,9 +195,9 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private drawBlasts(elapsed: number): void {
     this.blastLayer.clear();
     this.blasts = this.blasts.filter((b) => (b.age += elapsed) < BLAST_SECONDS);
-    for (const { x, y, radius, burn, chill, age } of this.blasts) {
+    for (const { x, y, radius, burn, chill, age, color: own } of this.blasts) {
       const share = age / BLAST_SECONDS;
-      const color = burn === 0 && chill > 0 ? CHILLED_SHOT : BLAST;
+      const color = own ?? (burn === 0 && chill > 0 ? CHILLED_SHOT : BLAST);
       this.blastLayer
         .circle(x, y, radius * (0.4 + 0.6 * Math.sqrt(share)))
         .fill({ color, alpha: 0.16 * (1 - share) })

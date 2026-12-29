@@ -164,6 +164,12 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
             <dd>{bench.sentBackPerSecond.toFixed(0)}/s</dd>
           </>
         )}
+        {bench.pulsesPerMinute > 0 && (
+          <>
+            <dt>Pulses</dt>
+            <dd>{bench.pulsesPerMinute.toFixed(0)}/min</dd>
+          </>
+        )}
         <dt>Power used</dt>
         <dd class="figure">
           {bench.energyPerSecond.toFixed(0)} of {suit.recharge}/s

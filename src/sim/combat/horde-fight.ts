@@ -26,6 +26,9 @@ const BIGGEST_RADIUS = Math.max(...ENEMY_KINDS.map((kind) => ENEMIES[kind].radiu
 const PUSH = 170;
 /** A touch counts from slightly further than contact, as bodies are kept from overlapping. */
 const TOUCH_MARGIN = 2;
+/** How far a pulse throws a swarmer, and roughly how long that takes. */
+const THROW_DISTANCE = 150;
+const THROW_SECONDS = 0.15;
 /** Shooters show they are about to fire for this long. */
 export const AIM_SECONDS = 0.45;
 export const ENEMY_SHOT_RADIUS = 5;
@@ -40,6 +43,9 @@ export interface Enemy extends Target {
   burning: number;
   /** Slows it down until it wears off. */
   chilled: number;
+  /** Speed it is being thrown at, which soon fades. */
+  thrownX: number;
+  thrownY: number;
   /** Seconds until it can strike or shoot again. */
   wait: number;
   /** Seconds since it arrived. */
@@ -61,6 +67,8 @@ export interface HordeStep extends StepResult {
   /** Damage that got past the shield. */
   hurt: number;
   killed: Enemy[];
+  /** How far each pulse from the shield reached. */
+  pulses: number[];
 }
 
 /** One horde against one gun, until either the horde or the player is gone. */
@@ -110,7 +118,7 @@ export class HordeFight extends Arena {
   }
 
   step(commands: Commands): HordeStep {
-    const result: HordeStep = { fired: false, damage: [], hurt: 0, killed: [] };
+    const result: HordeStep = { fired: false, damage: [], hurt: 0, killed: [], pulses: [] };
     if (this.outcome === 'lost') return result;
 
     this.movePlayer(commands);
@@ -127,8 +135,10 @@ export class HordeFight extends Arena {
 
     this.touch();
     this.moveEnemyShots();
-    const { hurt, shots } = this.shield.step();
+    const { hurt, shots, pulses } = this.shield.step();
     result.hurt = hurt;
+    result.pulses = pulses;
+    for (const radius of pulses) this.shove(radius);
     for (const shot of shots) this.shoot(shot);
     this.health = Math.max(0, this.health - result.hurt);
     this.tick++;
@@ -151,7 +161,7 @@ export class HordeFight extends Arena {
       const at = this.edge();
       keepInside(at, def.radius);
       this.enemies.push({
-        ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, age: 0,
+        ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, thrownX: 0, thrownY: 0, age: 0,
         // Spread out, so a group of shooters doesn't fire as one.
         wait: def.gun ? def.gun.seconds * this.random() : 0,
         turn: this.random() < 0.5 ? 1 : -1,
@@ -197,8 +207,10 @@ export class HordeFight extends Arena {
         vx += dx * push;
         vy += dy * push;
       });
-      enemy.vx = vx;
-      enemy.vy = vy;
+      enemy.vx = vx + enemy.thrownX;
+      enemy.vy = vy + enemy.thrownY;
+      enemy.thrownX *= 1 - DT / THROW_SECONDS;
+      enemy.thrownY *= 1 - DT / THROW_SECONDS;
     }
     for (const enemy of enemies) {
       enemy.x += enemy.vx * DT;
@@ -238,6 +250,20 @@ export class HordeFight extends Arena {
     this.overkill += enemy.burning;
     this.kills++;
     result.killed.push(enemy);
+  }
+
+  /** Throws everything near away from the player. Big ones barely move. */
+  private shove(radius: number): void {
+    const { player } = this;
+    for (const enemy of this.enemies) {
+      const dx = enemy.x - player.x;
+      const dy = enemy.y - player.y;
+      const distance = Math.hypot(dx, dy) || 1;
+      if (distance - enemy.radius > radius) continue;
+      const speed = (THROW_DISTANCE * ENEMIES.swarmer.radius) / enemy.radius / THROW_SECONDS;
+      enemy.thrownX = (dx / distance) * speed;
+      enemy.thrownY = (dy / distance) * speed;
+    }
   }
 
   /** Enemies in contact strike, and shooters in range fire. */

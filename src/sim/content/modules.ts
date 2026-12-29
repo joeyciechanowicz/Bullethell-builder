@@ -1,6 +1,6 @@
 import { HEAT_PER_DAMAGE } from './tuning.ts';
 import { scaled, sum } from '../pipeline/packet.ts';
-import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot } from '../pipeline/types.ts';
+import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot, type Work } from '../pipeline/types.ts';
 
 /** Reads a shape drawn with '#' for filled cells. */
 function shape(...rows: string[]): Cell[] {
@@ -29,6 +29,8 @@ const NOVA_RADIUS = 120;
 /** Velocity above 1 that a rail shot needs for each enemy it goes through. */
 const RAIL_VELOCITY = 0.25;
 const RAIL_MOST = 8;
+const DEFLECTOR_CHARGE = 4;
+const DEFLECTOR_HEAT = 0.25;
 const ABSORBER_CHARGE = 15;
 /** Heat per point of damage, on top of what every module pays. */
 const ABSORBER_HEAT = 1;
@@ -449,9 +451,23 @@ const defs = [
     collector: { queue: 6, intervalTicks: 4 },
   },
   {
+    id: 'deflector',
+    name: 'Deflector plate',
+    description: 'Takes 4 off every hit, almost instantly. Stops small hits, but barely helps with big ones',
+    cells: shape('##'),
+    inputs: [{ x: 0, y: 0, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 5,
+    idlePower: 2,
+    heatCapacity: 60,
+    venting: 8,
+    stopsHits: true,
+    process: (p, { efficiency }) => absorb(p, DEFLECTOR_CHARGE * efficiency, 2, DEFLECTOR_HEAT),
+  },
+  {
     id: 'absorber',
     name: 'Absorber',
-    description: 'Removes up to 15 damage from each hit and turns it into heat',
+    description: 'Removes up to 15 damage from a hit and turns it into heat. Slow: 2 hits a second',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -460,17 +476,7 @@ const defs = [
     heatCapacity: 60,
     venting: 6,
     stopsHits: true,
-    process: (p, { efficiency }) => {
-      const absorbed = Math.min(p.charge, ABSORBER_CHARGE * efficiency);
-      const left = scaled(p, 1 - absorbed / p.charge);
-      return {
-        ticks: 12,
-        nominalDamage: absorbed,
-        heat: absorbed * ABSORBER_HEAT,
-        absorbed,
-        outputs: [left.charge > 0 ? left : null],
-      };
-    },
+    process: (p, { efficiency }) => absorb(p, ABSORBER_CHARGE * efficiency, 30, ABSORBER_HEAT),
   },
   {
     id: 'delay-coil',
@@ -504,6 +510,19 @@ const defs = [
       shot: shot(p, { pellets: 1, spread: 0, range: 1 }),
     }),
   },
+  {
+    id: 'pulse-emitter',
+    name: 'Pulse emitter',
+    description: 'Stores damage absorbed by whatever it touches. At 40, it shoves nearby enemies away',
+    cells: shape('##', '##'),
+    inputs: [],
+    outputs: [],
+    weight: 8,
+    idlePower: 4,
+    heatCapacity: 80,
+    venting: 6,
+    pulse: { capacity: 40, radius: 170, heat: 12, energy: 8 },
+  },
   conduit('conduit', 'Conduit', N),
   conduit('conduit-right', 'Right-turn conduit', E),
   conduit('conduit-left', 'Left-turn conduit', W),
@@ -523,6 +542,13 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
     venting: 2,
     process: (p: Packet) => ({ ticks: 2, outputs: [p] }),
   } satisfies ModuleDef;
+}
+
+/** Takes up to `most` charge out of a packet for good. */
+function absorb(p: Packet, most: number, ticks: number, heatPerDamage: number): Work {
+  const absorbed = Math.min(p.charge, most);
+  const left = scaled(p, 1 - absorbed / p.charge);
+  return { ticks, nominalDamage: absorbed, heat: absorbed * heatPerDamage, absorbed, outputs: [left.charge > 0 ? left : null] };
 }
 
 type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'pierce' | 'mine' | 'pulse'>>;
@@ -555,7 +581,7 @@ const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   // Absorbers make more heat than the power they use, so in a shield hits would charge the battery.
   'heat-engine',
 ]);
-const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'absorber', 'reflector']);
+const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter']);
 
 /** Whether a module can go in this kind of grid. Routing and cooling work in both. */
 export function worksIn(module: string, kind: GridKind): boolean {
