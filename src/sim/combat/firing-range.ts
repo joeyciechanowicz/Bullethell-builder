@@ -63,7 +63,7 @@ export class FiringRange extends Arena {
     this.recent[this.tick % this.recent.length] = 0;
     this.moveDummies();
     this.movePlayer(commands, this.dummies);
-    const fired = this.runGun(commands, this.dummies);
+    const fired = this.runGun(this.dummies);
 
     const damage: DamageEvent[] = [];
     const deal = (target: Dummy, amount: number, burn: boolean) => {

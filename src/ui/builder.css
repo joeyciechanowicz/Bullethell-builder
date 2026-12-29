@@ -810,15 +810,6 @@ select {
   opacity: 0.6;
 }
 
-.stick-aim {
-  border-color: var(--accent);
-  background: rgb(255 228 92 / 0.08);
-}
-
-.stick-aim i {
-  background: var(--accent);
-}
-
 /* Dialogs */
 dialog {
   top: env(safe-area-inset-top);

@@ -13,7 +13,7 @@ import {
 } from '../sim/content/enemies.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Build, Suit } from '../sim/pipeline/types.ts';
-import { CONTROLS_HELP, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun, usedControls } from './arena-hud.tsx';
+import { CONTROLS_HELP, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
 import { loadHorde, saveHorde } from './storage.ts';
 
@@ -130,7 +130,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
   const arena = useRef<HTMLDivElement>(null);
   const [fight] = useState(() => new HordeFight(build, MODULES, suit, projectileLimit, setup, Math.random() * 2 ** 32));
   const [hud, setHud] = useState<Hud>({ health: PLAYER_HEALTH, left: fight.total, gun: NO_READING });
-  const [hasPlayed, setHasPlayed] = useState(false);
+  const [hasMoved, setHasMoved] = useState(false);
   const [problem, setProblem] = useState('');
   const [over, setOver] = useState(false);
 
@@ -140,7 +140,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
     const stop = runArena(parent, {
       open: async () => (await import('../render/horde-view.ts')).HordeView.create(parent, fight, setup),
       step: (commands, view) => {
-        if (usedControls(commands)) setHasPlayed(true);
+        if (commands.moveX || commands.moveY) setHasMoved(true);
         view.record(fight.step(commands));
         if (fight.outcome !== 'fighting' && !timer) timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
@@ -180,7 +180,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
         <Gauge label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
         <GunGauges reading={hud.gun} />
       </div>
-      {(problem || !hasPlayed) && !over && (
+      {(problem || !hasMoved) && !over && (
         <p class="range-help" role="status">
           {problem || CONTROLS_HELP}
         </p>
@@ -199,7 +199,7 @@ interface ResultProps {
 
 /** Shows where the gun's damage went, as a hint at what to rebuild. */
 function Result({ fight, bench, onAgain, onChange }: ResultProps) {
-  // Not the button: letting go of Space, held to fire, would press it.
+  // Focused so it is read out, and its buttons come next.
   const panel = useRef<HTMLElement>(null);
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const { damageFired, burnFired } = fight.gun.totals;

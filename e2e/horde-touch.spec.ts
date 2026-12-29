@@ -19,7 +19,6 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }
     await page.locator('[data-testid=arena][data-player]').waitFor();
     const start = await playerAt(page);
     const fingers = await Fingers.on(page);
-    // One thumb is enough: the gun picks its own targets.
     const move = { id: 1, x: size.width * 0.2, y: size.height * 0.75 };
     await fingers.down(move);
     await fingers.move({ ...move, x: move.x + 45 });

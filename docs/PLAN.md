@@ -178,14 +178,15 @@ freely switchable. Examples:
 
 | Action | Keyboard and mouse | Touch |
 |---|---|---|
-| Move | WASD | Left thumbstick |
-| Aim and fire | Mouse, hold to fire | Automatic, at the nearest enemy. Pushing a right thumbstick takes over |
+| Move | WASD, or hold and drag | Hold and push anywhere |
+| Aim and fire | Automatic | Automatic |
 | Place a module | Drag | Drag, with the module shown above the finger |
 | Rotate | R or double-click | Double tap, on-screen button, or tap the button with a second finger while dragging |
 | Inspect | Hover | Tap |
 | Move around the grid | Scroll and drag | Pinch and two-finger drag |
 
-- Aiming by itself, the gun leads moving enemies and holds fire until shots could reach them.
+- The gun always fires at the nearest enemy by itself, so the skill is in building it and in
+  where you stand. It leads moving enemies and holds fire until shots could reach them.
   Slow guns start charging early enough to be ready. The current target is marked.
 - Nothing may depend on hover or a keyboard shortcut alone.
 - Touch targets are at least 44 pixels, so the grid zooms on small screens.
@@ -226,7 +227,7 @@ src/
   Measured in step 1 on the owner's phone: a steady 60 fps at the full phone load, with
   logic and drawing together under 1 ms per frame.
 - **One input layer.** Mouse, keyboard and touch all become the same actions (move,
-  aim, fire, place, rotate), so game logic never knows which device is in use.
+  place, rotate), so game logic never knows which device is in use.
 
 Tooling: Vite for builds, Vitest for simulation tests, Playwright for builder
 tests with both mouse and emulated touch.
@@ -238,7 +239,7 @@ tests with both mouse and emulated touch.
 | 1. Setup | Project, tests, automated checks, and a rendering stress test | The laptop and phone targets are met with placeholder shapes, checked on a real phone |
 | 2. Pipeline | Grid, packets, heat, power and all 12 gun modules, without graphics | Every row of the damage table in section 2 passes as a test, and no layout can freeze the simulation |
 | 3. Builder | Drag-and-drop grid, suit limits, saves, bench test | A working gun can be built from an empty grid using only the interface, by mouse and by touch |
-| 4. Firing range | Movement, aiming, thumbsticks, projectiles, dummies | Range damage matches the bench test, and both control schemes are comfortable |
+| 4. Firing range | Movement, automatic aim, thumbstick, projectiles, dummies | Range damage matches the bench test, and both control schemes are comfortable |
 | 5. Debugger | Stepping, heat overlay, packet history | You can see why a given build jams or overheats |
 | 6. Horde test | Three enemies, adjustable waves | Different builds clearly suit different waves |
 | 7. Shield | Second grid and 4 shield modules | It reuses the gun's pipeline code without a separate copy |
@@ -277,5 +278,5 @@ that favour splitting. Then bosses, more modules and deeper upgrades.
 | One build beats everything | Automated build search, costs tied to damage added, regions that favour different builds |
 | Extreme builds hurt performance | Stress test in step 1, and the projectile limit |
 | The builder is fiddly on phones | Touch tested from step 3, zoomable grid, module shown above the finger |
-| Aiming by thumbstick is weaker than by mouse | Tried, and two thumbsticks felt clunky. On touch the gun now aims and fires by itself, with the right thumb to take over |
+| Aiming by thumbstick is weaker than by mouse | Tried, and two thumbsticks felt clunky. The gun now aims and fires by itself on every device |
 | Building feels like homework between fights | Quick bench test, saved builds, fast return to combat |

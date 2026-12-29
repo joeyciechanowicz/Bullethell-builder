@@ -13,14 +13,11 @@ const EMBERS = 0.05;
 
 export const ARENA_SIZE = { width: 2000, height: 1200 };
 
-/** What the player wants to do, whichever device they are using. */
+/** What the player wants to do, whichever device they are using. The gun fires by itself. */
 export interface Commands {
   /** Direction to move; longer than 1 counts as 1. */
   moveX: number;
   moveY: number;
-  /** Direction to aim, in radians, or null to aim and fire at the nearest target by itself. */
-  aim: number | null;
-  fire: boolean;
 }
 
 export interface DamageEvent {
@@ -55,7 +52,7 @@ export abstract class Arena {
     this.projectiles = new Projectiles(projectileLimit);
   }
 
-  /** What the gun is aiming at by itself, or null if the player is aiming. */
+  /** What the gun is aiming at. */
   get target(): Target | null {
     return this.autoAim.target;
   }
@@ -70,8 +67,9 @@ export abstract class Arena {
   }
 
   /** Aims and runs the gun for one step. Returns whether it fired. */
-  protected runGun(commands: Commands, targets: readonly Target[]): boolean {
-    const triggerHeld = this.takeAim(commands, targets);
+  protected runGun(targets: readonly Target[]): boolean {
+    const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets);
+    this.player.aim = aim ?? this.player.aim;
     let fired = false;
     for (const event of this.gun.step(triggerHeld)) {
       if (event.type !== 'shot') continue;
@@ -80,18 +78,6 @@ export abstract class Arena {
     }
     this.forecast.step(triggerHeld, fired);
     return fired;
-  }
-
-  /** Returns whether to hold the trigger. */
-  private takeAim(commands: Commands, targets: readonly Target[]): boolean {
-    if (commands.aim !== null) {
-      this.autoAim.rest();
-      this.player.aim = commands.aim;
-      return commands.fire;
-    }
-    const { aim, fire } = this.autoAim.step(this.player, targets);
-    this.player.aim = aim ?? this.player.aim;
-    return fire;
   }
 }
 

@@ -7,9 +7,9 @@ import { STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
 import { layout, RIGHT, TEST_SUIT } from './helpers.ts';
-import { bot, fight } from './horde-bot.ts';
+import { fight } from './horde-bot.ts';
 
-const auto: Commands = { moveX: 0, moveY: 0, aim: null, fire: false };
+const still: Commands = { moveX: 0, moveY: 0 };
 const longGun = layout([['feeder', 0, 0, RIGHT], ['generator', 2, 0, RIGHT], ['long-barrel', 4, 0, RIGHT]]);
 
 const dummy = (dx: number, dy: number, path?: Dummy['path']): Dummy => {
@@ -19,11 +19,11 @@ const dummy = (dx: number, dy: number, path?: Dummy['path']): Dummy => {
 
 function range(build: Build, dummies: Dummy[], seconds = 0): FiringRange {
   const r = new FiringRange(build, MODULES, TEST_SUIT, 3000, dummies);
-  for (let i = 0; i < seconds * 60; i++) r.step(auto);
+  for (let i = 0; i < seconds * 60; i++) r.step(still);
   return r;
 }
 
-describe('aiming by itself', () => {
+describe('aiming', () => {
   it('hits the nearest target, all the way round', () => {
     const near = dummy(0, 130);
     const far = dummy(-200, 0);
@@ -51,31 +51,27 @@ describe('aiming by itself', () => {
     const r = range(STARTERS[0].build, [a, b], 0.1);
     expect(r.target).toBe(a);
     b.x = PLAYER_START.x - 140;
-    r.step(auto);
+    r.step(still);
     expect(r.target).toBe(a);
     b.x = PLAYER_START.x - 100;
-    r.step(auto);
+    r.step(still);
     expect(r.target).toBe(b);
   });
 
-  it('gives way to the player, then takes over again', () => {
-    const r = range(STARTERS[0].build, [dummy(150, 0)], 1);
-    r.step({ ...auto, aim: 2, fire: true });
-    expect(r.player.aim).toBe(2);
+  it('keeps its last aim, and stops, when nothing is left', () => {
+    const gone = dummy(0, 130);
+    const r = range(STARTERS[0].build, [gone], 1);
+    gone.gone = true;
+    const { damageFired } = r.gun.totals;
+    for (let i = 0; i < 120; i++) r.step(still);
     expect(r.target).toBeNull();
-    r.step(auto);
-    expect(r.player.aim).toBeCloseTo(0);
-  });
-
-  it('keeps its last aim when nothing is left', () => {
-    const r = range(STARTERS[0].build, []);
-    r.step({ ...auto, aim: 2 });
-    r.step(auto);
-    expect(r.player.aim).toBe(2);
+    expect(r.player.aim).toBeCloseTo(Math.PI / 2);
+    // Whatever was already on its way through the gun still leaves.
+    expect(r.gun.totals.damageFired - damageFired).toBeLessThan(damageFired);
   });
 });
 
 it.each(STARTERS)('$name: moving well is enough against the Mixed horde', ({ build, suit }) => {
-  const f = fight(build, SUITS[suit], HORDES[0].setup, 1, 150, (f, reach) => ({ ...bot(f, reach), aim: null }));
+  const f = fight(build, SUITS[suit], HORDES[0].setup);
   expect(f.outcome).toBe('won');
 });

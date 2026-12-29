@@ -4,7 +4,7 @@ import type { BenchResult } from '../sim/bench.ts';
 import { FiringRange } from '../sim/combat/firing-range.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Build, Suit } from '../sim/pipeline/types.ts';
-import { CONTROLS_HELP, GunGauges, type GunReading, NO_READING, projectileLimit, readGun, usedControls } from './arena-hud.tsx';
+import { CONTROLS_HELP, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 
 interface RangeScreenProps {
   build: Build;
@@ -18,7 +18,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
   const arena = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [hud, setHud] = useState<{ damagePerSecond: number; gun: GunReading }>({ damagePerSecond: 0, gun: NO_READING });
-  const [hasPlayed, setHasPlayed] = useState(false);
+  const [hasMoved, setHasMoved] = useState(false);
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
       // Graphics load only when needed, so the builder itself opens quickly.
       open: async () => (await import('../render/range-view.ts')).RangeView.create(parent, range),
       step: (commands, view) => {
-        if (usedControls(commands)) setHasPlayed(true);
+        if (commands.moveX || commands.moveY) setHasMoved(true);
         view.record(range.step(commands));
       },
       report: () => {
@@ -36,7 +36,6 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
         const wait = range.forecast.next;
         parent.dataset.charge = wait ? (wait.elapsedTicks / wait.totalTicks).toFixed(2) : '';
         parent.dataset.player = `${Math.round(range.player.x)},${Math.round(range.player.y)}`;
-        parent.dataset.aim = String(Math.round((range.player.aim * 180) / Math.PI));
       },
       fail: () => setProblem('This browser could not start the range. It needs WebGL.'),
     });
@@ -69,7 +68,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
         </div>
         <GunGauges reading={hud.gun} />
       </div>
-      {(problem || !hasPlayed) && (
+      {(problem || !hasMoved) && (
         <p class="range-help" role="status">
           {problem || CONTROLS_HELP}
         </p>

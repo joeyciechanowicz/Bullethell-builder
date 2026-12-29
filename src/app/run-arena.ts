@@ -6,7 +6,6 @@ import { FixedStep } from './fixed-step.ts';
 const REPORT_INTERVAL = 100;
 
 export interface ArenaScene {
-  playerOnScreen(): { x: number; y: number };
   draw(ahead: number, elapsed: number): void;
   destroy(): void;
 }
@@ -15,7 +14,7 @@ interface ArenaRun<Scene extends ArenaScene> {
   /** Loads the graphics. */
   open(): Promise<Scene>;
   step(commands: Commands, scene: Scene): void;
-  report(commands: Commands): void;
+  report(): void;
   fail(): void;
 }
 
@@ -37,12 +36,12 @@ export function runArena<Scene extends ArenaScene>(parent: HTMLElement, run: Are
       request = requestAnimationFrame(frame);
       const elapsed = now - last;
       last = now;
-      const commands = controls.read(opened.playerOnScreen());
+      const commands = controls.read();
       const ahead = clock.advance(elapsed, () => run.step(commands, opened));
       opened.draw(ahead, elapsed / 1000);
       if (now - reportedAt < REPORT_INTERVAL) return;
       reportedAt = now;
-      run.report(commands);
+      run.report();
     };
     request = requestAnimationFrame(frame);
   };

@@ -23,17 +23,9 @@ test('a horde can be chosen, fought and cleared, then fought again', async ({ pa
   await page.locator('[data-testid=arena][data-player]').waitFor();
   expect(await left(page)).toBe(2);
 
-  // Sweeps all the way round, as the swarmers can come from anywhere.
-  const box = (await page.getByTestId('arena').boundingBox())!;
+  // The gun deals with them by itself.
   const result = page.getByRole('region', { name: 'Result' });
-  await page.mouse.move(box.x + box.width / 2 + 150, box.y + box.height / 2);
-  await page.mouse.down();
-  for (let turn = 0; !(await result.isVisible()); turn += 0.5) {
-    await page.mouse.move(box.x + box.width / 2 + Math.cos(turn) * 150, box.y + box.height / 2 + Math.sin(turn) * 150);
-    await page.waitForTimeout(60);
-  }
-  await page.mouse.up();
-  await expect(result).toContainText('Horde cleared');
+  await expect(result).toContainText('Horde cleared', FIGHT);
   await expect(result).toContainText('2 of 2');
 
   await result.getByRole('button', { name: 'Fight again' }).click();
@@ -54,14 +46,9 @@ test('losing says so, and the horde is remembered', async ({ page }) => {
   await setNumber(page, 'Shooters', 0);
   await setNumber(page, 'Brutes', 0);
   await page.getByRole('button', { name: 'Fight 400' }).click();
-  // Standing still while holding Space, and letting go only once it is over.
-  await page.locator('[data-testid=arena][data-player]').waitFor();
-  await page.keyboard.down('Space');
+  // Standing still, which no starter gun survives.
   const result = page.getByRole('region', { name: 'Result' });
   await expect(result).toContainText('You were overwhelmed', FIGHT);
-  await page.keyboard.down('Space');
-  await page.keyboard.up('Space');
-  await expect(result).toBeVisible();
 
   await result.getByRole('button', { name: 'Change horde' }).click();
   await expect(page.getByRole('slider', { name: 'Swarmers' })).toHaveValue('400');

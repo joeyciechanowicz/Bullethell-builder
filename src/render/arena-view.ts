@@ -51,7 +51,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly textures: Texture[] = [];
   private readonly flash: Sprite;
   private readonly ring = new Graphics();
-  /** Marks who the gun is aiming at by itself. */
+  /** Marks who the gun is aiming at. */
   private readonly targetMark = new Graphics();
   /** Bursts outwards when a shot the ring was counting down to leaves. */
   private readonly release = new Graphics();
@@ -94,13 +94,6 @@ export abstract class ArenaView<A extends Arena = Arena> {
   protected keep(texture: Texture): Texture {
     this.textures.push(texture);
     return texture;
-  }
-
-  /** Where the player is on screen, for aiming with the mouse. */
-  playerOnScreen(): { x: number; y: number } {
-    const at = this.world.toGlobal({ x: this.arena.player.x, y: this.arena.player.y });
-    const frame = this.app.canvas.getBoundingClientRect();
-    return { x: at.x + frame.left, y: at.y + frame.top };
   }
 
   /** Takes note of what one simulation step did. */

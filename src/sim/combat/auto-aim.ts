@@ -53,12 +53,6 @@ export class AutoAim {
     return { aim: Math.atan2(y - from.y, x - from.x), fire: this.firing };
   }
 
-  /** Forgets its target, for when the player takes over. */
-  rest(): void {
-    this.target = null;
-    this.firing = false;
-  }
-
   private choose(from: Position, targets: readonly Target[]): Target | null {
     let nearest: Target | null = null;
     let nearestGap = Infinity;
@@ -72,7 +66,8 @@ export class AutoAim {
         nearestGap = distance;
       }
     }
-    return currentGap <= nearestGap + SWITCH_MARGIN ? (this.target ?? nearest) : nearest;
+    // Infinity means the current target is gone.
+    return currentGap < Infinity && currentGap <= nearestGap + SWITCH_MARGIN ? this.target : nearest;
   }
 }
 

@@ -9,7 +9,7 @@ import { PLAYER_RADIUS, SUITS } from '../src/sim/content/tuning.ts';
 import type { Build, Shot, Suit } from '../src/sim/pipeline/types.ts';
 import { layout } from './helpers.ts';
 
-const idle: Commands = { moveX: 0, moveY: 0, aim: 0, fire: false };
+const idle: Commands = { moveX: 0, moveY: 0 };
 const at = (x: number, y: number, radius = 24): Dummy => ({
   x, y, radius, home: { x, y }, burning: 0, damageTaken: 0,
 });
@@ -28,24 +28,25 @@ describe('damage', () => {
   it.each(STARTERS)('$name deals exactly what the bench test promised', ({ build, suit }) => {
     // Close and wide enough that no pellet can miss.
     const r = range(build, [at(PLAYER_START.x + 130, PLAYER_START.y, 100)], SUITS[suit]);
-    const ticks = BENCH_SECONDS * 60;
-    for (let i = 0; i < ticks; i++) r.step({ ...idle, fire: true });
+    for (let i = 0; i < BENCH_SECONDS * 60; i++) r.step(idle);
     const fired = r.gun.totals.damageFired + r.gun.totals.burnFired;
     const bench = benchTest(build, MODULES, SUITS[suit]);
     expect(fired / BENCH_SECONDS).toBeCloseTo(bench.damagePerSecond + bench.burnPerSecond);
 
-    // Let the last shots land and the fires burn out.
-    for (let i = 0; i < 60 * 40; i++) r.step(idle);
-    expect(r.projectiles.count).toBe(0);
-    expect(r.totalDamage).toBeCloseTo(r.gun.totals.damageFired + r.gun.totals.burnFired);
+    // Whatever hasn't been dealt yet is still in the air or burning.
+    const { count, damage, burn } = r.projectiles;
+    let toCome = r.dummies[0].burning;
+    for (let i = 0; i < count; i++) toCome += damage[i] + burn[i];
+    expect(r.totalDamage + toCome).toBeCloseTo(fired);
   });
 
   it('shows a live rate that agrees with the bench test', () => {
     const { build } = STARTERS[2];
     const r = range(build, [at(PLAYER_START.x + 130, PLAYER_START.y, 100)], SUITS.early);
-    for (let i = 0; i < 60 * 25; i++) r.step({ ...idle, fire: true });
+    for (let i = 0; i < 60 * 25; i++) r.step(idle);
     const bench = benchTest(build, MODULES, SUITS.early);
     expect(r.damagePerSecond / (bench.damagePerSecond + bench.burnPerSecond)).toBeCloseTo(1, 1);
+    r.dummies[0].x = ARENA_SIZE.width - 100; // Out of reach, so the gun stops.
     for (let i = 0; i < 60 * 40; i++) r.step(idle);
     expect(r.damagePerSecond).toBe(0);
   });
