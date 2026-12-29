@@ -24,6 +24,9 @@ const RING_HOT = 0xff6a5c;
 /** Waits shorter than this many seconds pass too quickly for a ring to help. */
 const RING_SHORTEST = 0.5;
 
+/** Space between a target and the marks around it. */
+const TARGET_GAP = 9;
+
 const NUMBER_LIFE = 0.8;
 /** Hits on one target within this time add up into a single number. */
 const NUMBER_MERGE = 0.25;
@@ -48,6 +51,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly textures: Texture[] = [];
   private readonly flash: Sprite;
   private readonly ring = new Graphics();
+  /** Marks who the gun is aiming at. */
+  private readonly targetMark = new Graphics();
   /** Bursts outwards when a shot the ring was counting down to leaves. */
   private readonly release = new Graphics();
   private ringShown = false;
@@ -78,7 +83,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.release.circle(0, 0, RING_RADIUS).stroke({ width: 4, color: RING_COLOR });
     this.release.alpha = 0;
 
-    this.world.addChild(floor(), this.targets, this.shotLayer, this.ring, this.release, this.player, this.flash);
+    this.world.addChild(floor(), this.targets, this.shotLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
     app.stage.addChild(this.world);
   }
 
@@ -89,13 +94,6 @@ export abstract class ArenaView<A extends Arena = Arena> {
   protected keep(texture: Texture): Texture {
     this.textures.push(texture);
     return texture;
-  }
-
-  /** Where the player is on screen, for aiming with the mouse. */
-  playerOnScreen(): { x: number; y: number } {
-    const at = this.world.toGlobal({ x: this.arena.player.x, y: this.arena.player.y });
-    const frame = this.app.canvas.getBoundingClientRect();
-    return { x: at.x + frame.left, y: at.y + frame.top };
   }
 
   /** Takes note of what one simulation step did. */
@@ -119,6 +117,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.drawRing(ahead, elapsed);
 
     this.drawTargets(ahead, elapsed);
+    this.drawTargetMark(ahead);
 
     this.shots.forEach((p, i) => {
       if (i >= projectiles.count) return void (p.x = OFFSCREEN);
@@ -159,6 +158,22 @@ export abstract class ArenaView<A extends Arena = Arena> {
       .moveTo(0, -RING_RADIUS)
       .arc(0, 0, RING_RADIUS, top, top + progress * Math.PI * 2)
       .stroke({ width: 4, color, alpha: 0.55 + progress * 0.45, cap: 'round' });
+  }
+
+  /** Four short arcs around the target. */
+  private drawTargetMark(ahead: number): void {
+    const { target } = this.arena;
+    this.targetMark.clear();
+    if (!target) return;
+    const radius = target.radius + TARGET_GAP;
+    this.targetMark.position.set(target.x + (target.vx ?? 0) * ahead, target.y + (target.vy ?? 0) * ahead);
+    for (let i = 0; i < 4; i++) {
+      const middle = ((i + 0.5) * Math.PI) / 2;
+      this.targetMark
+        .moveTo(Math.cos(middle - 0.35) * radius, Math.sin(middle - 0.35) * radius)
+        .arc(0, 0, radius, middle - 0.35, middle + 0.35);
+    }
+    this.targetMark.stroke({ width: 3, color: SHOT, alpha: 0.8, cap: 'round' });
   }
 
   private addNumber(target: Target, damage: number, burn: boolean): void {

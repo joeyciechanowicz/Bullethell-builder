@@ -130,7 +130,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
   const arena = useRef<HTMLDivElement>(null);
   const [fight] = useState(() => new HordeFight(build, MODULES, suit, projectileLimit, setup, Math.random() * 2 ** 32));
   const [hud, setHud] = useState<Hud>({ health: PLAYER_HEALTH, left: fight.total, gun: NO_READING });
-  const [hasFired, setHasFired] = useState(false);
+  const [hasMoved, setHasMoved] = useState(false);
   const [problem, setProblem] = useState('');
   const [over, setOver] = useState(false);
 
@@ -140,7 +140,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
     const stop = runArena(parent, {
       open: async () => (await import('../render/horde-view.ts')).HordeView.create(parent, fight, setup),
       step: (commands, view) => {
-        if (commands.fire) setHasFired(true);
+        if (commands.moveX || commands.moveY) setHasMoved(true);
         view.record(fight.step(commands));
         if (fight.outcome !== 'fighting' && !timer) timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
@@ -180,7 +180,7 @@ function Fight({ build, suit, bench, setup, onAgain, onChange, onLeave }: FightP
         <Gauge label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
         <GunGauges reading={hud.gun} />
       </div>
-      {(problem || !hasFired) && !over && (
+      {(problem || !hasMoved) && !over && (
         <p class="range-help" role="status">
           {problem || CONTROLS_HELP}
         </p>
@@ -199,7 +199,7 @@ interface ResultProps {
 
 /** Shows where the gun's damage went, as a hint at what to rebuild. */
 function Result({ fight, bench, onAgain, onChange }: ResultProps) {
-  // Not the button: letting go of Space, held to fire, would press it.
+  // Focused so it is read out, and its buttons come next.
   const panel = useRef<HTMLElement>(null);
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const { damageFired, burnFired } = fight.gun.totals;

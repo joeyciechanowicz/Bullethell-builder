@@ -18,7 +18,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
   const arena = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [hud, setHud] = useState<{ damagePerSecond: number; gun: GunReading }>({ damagePerSecond: 0, gun: NO_READING });
-  const [hasFired, setHasFired] = useState(false);
+  const [hasMoved, setHasMoved] = useState(false);
   const [problem, setProblem] = useState('');
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
       // Graphics load only when needed, so the builder itself opens quickly.
       open: async () => (await import('../render/range-view.ts')).RangeView.create(parent, range),
       step: (commands, view) => {
-        if (commands.fire) setHasFired(true);
+        if (commands.moveX || commands.moveY) setHasMoved(true);
         view.record(range.step(commands));
       },
       report: () => {
@@ -68,7 +68,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
         </div>
         <GunGauges reading={hud.gun} />
       </div>
-      {(problem || !hasFired) && (
+      {(problem || !hasMoved) && (
         <p class="range-help" role="status">
           {problem || CONTROLS_HELP}
         </p>

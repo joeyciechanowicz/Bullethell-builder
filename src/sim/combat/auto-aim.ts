@@ -1,0 +1,96 @@
+import { PROJECTILE_RANGE, PROJECTILE_SPEED, TICKS_PER_SECOND } from '../content/tuning.ts';
+import type { Pipeline } from '../pipeline/pipeline.ts';
+import type { Target } from './projectiles.ts';
+
+/** How long to wait for a gun's first shot when measuring it. */
+const LONGEST_WARM_UP = 15 * TICKS_PER_SECOND;
+/** Later shots are measured for this long too, as a gun can have barrels with different reach. */
+const MEASURE_TICKS = TICKS_PER_SECOND;
+/** Slow guns start working while enemies are still this far off, per second of warm-up. */
+const APPROACH_SPEED = 120;
+/** Another target must be this much nearer to take over, so the aim doesn't flicker. */
+const SWITCH_MARGIN = 24;
+/** Keeps firing until targets are this far past where it would start. */
+const HOLD_MARGIN = 40;
+/** Targets rarely keep going one way for longer than this. */
+const LONGEST_LEAD = 0.8;
+/** Leading changes the distance, which changes the lead. This settles in a few rounds. */
+const LEAD_ROUNDS = 3;
+
+interface Position {
+  x: number;
+  y: number;
+}
+
+/** Aims at the nearest target, and holds the trigger while shots could reach it. */
+export class AutoAim {
+  target: Target | null = null;
+  private firing = false;
+  private readonly shotSpeed: number;
+  /** Fires at targets nearer than this. */
+  private readonly within: number;
+
+  constructor(gun: Pipeline) {
+    const { reach, shotSpeed, warmUp } = measure(gun.clone());
+    this.shotSpeed = shotSpeed;
+    this.within = reach + warmUp * APPROACH_SPEED;
+  }
+
+  /** `aim` is null when there is nothing to aim at. */
+  step(from: Position, targets: readonly Target[]): { aim: number | null; fire: boolean } {
+    const target = this.choose(from, targets);
+    this.target = target;
+    if (!target) return { aim: null, fire: (this.firing = false) };
+    this.firing = gap(from, target) <= this.within + (this.firing ? HOLD_MARGIN : 0);
+
+    // Aims where the target will be once a shot gets there.
+    let { x, y } = target;
+    for (let i = 0; i < LEAD_ROUNDS; i++) {
+      const flight = Math.min(LONGEST_LEAD, Math.hypot(x - from.x, y - from.y) / this.shotSpeed);
+      x = target.x + (target.vx ?? 0) * flight;
+      y = target.y + (target.vy ?? 0) * flight;
+    }
+    return { aim: Math.atan2(y - from.y, x - from.x), fire: this.firing };
+  }
+
+  private choose(from: Position, targets: readonly Target[]): Target | null {
+    let nearest: Target | null = null;
+    let nearestGap = Infinity;
+    let currentGap = Infinity;
+    for (const t of targets) {
+      if (t.gone) continue;
+      const distance = gap(from, t);
+      if (t === this.target) currentGap = distance;
+      if (distance < nearestGap) {
+        nearest = t;
+        nearestGap = distance;
+      }
+    }
+    // Infinity means the current target is gone.
+    return currentGap < Infinity && currentGap <= nearestGap + SWITCH_MARGIN ? this.target : nearest;
+  }
+}
+
+function gap(from: Position, target: Target): number {
+  return Math.hypot(target.x - from.x, target.y - from.y) - target.radius;
+}
+
+/** Runs a gun until it fires, to learn how far, how fast and how soon it shoots. */
+function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: number } {
+  let reach = 0;
+  let shotSpeed = PROJECTILE_SPEED;
+  let firstShot = -1;
+  for (let tick = 0; tick < (firstShot === -1 ? LONGEST_WARM_UP : firstShot + MEASURE_TICKS); tick++) {
+    for (const event of gun.step(true)) {
+      if (event.type !== 'shot') continue;
+      if (firstShot === -1) firstShot = tick;
+      const { range, velocity } = event.shot;
+      if (PROJECTILE_RANGE * range * velocity <= reach) continue;
+      reach = PROJECTILE_RANGE * range * velocity;
+      shotSpeed = PROJECTILE_SPEED * velocity;
+    }
+  }
+  // A gun that never fires still gets its trigger held, so its problems show.
+  if (firstShot === -1) return { reach: PROJECTILE_RANGE, shotSpeed, warmUp: 0 };
+  return { reach, shotSpeed, warmUp: firstShot / TICKS_PER_SECOND };
+}

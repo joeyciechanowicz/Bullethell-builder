@@ -18,6 +18,9 @@ export interface Target {
   x: number;
   y: number;
   radius: number;
+  /** Units per second, for targets that move. */
+  vx?: number;
+  vy?: number;
   /** Set once destroyed, so shots pass through to whatever is behind. */
   gone?: boolean;
 }

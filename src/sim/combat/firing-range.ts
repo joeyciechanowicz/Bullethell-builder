@@ -63,7 +63,7 @@ export class FiringRange extends Arena {
     this.recent[this.tick % this.recent.length] = 0;
     this.moveDummies();
     this.movePlayer(commands, this.dummies);
-    const fired = this.runGun(commands.fire);
+    const fired = this.runGun(this.dummies);
 
     const damage: DamageEvent[] = [];
     const deal = (target: Dummy, amount: number, burn: boolean) => {
@@ -86,9 +86,13 @@ export class FiringRange extends Arena {
   private moveDummies(): void {
     for (const d of this.dummies) {
       if (!d.path) continue;
-      const swing = Math.sin((this.tick / TICKS_PER_SECOND / d.path.seconds) * Math.PI * 2);
+      const turn = (Math.PI * 2) / d.path.seconds;
+      const angle = (this.tick / TICKS_PER_SECOND) * turn;
+      const swing = Math.sin(angle);
       d.x = d.home.x + d.path.x * swing;
       d.y = d.home.y + d.path.y * swing;
+      d.vx = d.path.x * Math.cos(angle) * turn;
+      d.vy = d.path.y * Math.cos(angle) * turn;
     }
   }
 }

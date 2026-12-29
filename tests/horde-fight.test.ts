@@ -10,9 +10,11 @@ import type { Build } from '../src/sim/pipeline/types.ts';
 import { TEST_SUIT } from './helpers.ts';
 import { bot, fight } from './horde-bot.ts';
 
-const idle: Commands = { moveX: 0, moveY: 0, aim: 0, fire: false };
+const idle: Commands = { moveX: 0, moveY: 0 };
 const horde = (over: Partial<HordeSetup>): HordeSetup => ({ swarmer: 0, shooter: 0, brute: 0, toughness: 1, ...over });
-const start = (setup: HordeSetup, build: Build = STARTERS[0].build, seed = 1) =>
+/** For watching enemies without the gun joining in. */
+const unarmed: Build = { width: 6, height: 6, placements: [] };
+const start = (setup: HordeSetup, build: Build = unarmed, seed = 1) =>
   new HordeFight(build, MODULES, TEST_SUIT, 3000, setup, seed);
 const everyone = HORDES[0].setup;
 
@@ -55,7 +57,7 @@ describe('the horde', () => {
     expect(f.outcome).toBe('lost');
     expect(f.health).toBe(0);
     const { seconds } = f;
-    f.step({ ...idle, fire: true });
+    f.step(idle);
     expect(f.seconds).toBe(seconds);
   });
 
@@ -113,7 +115,7 @@ describe('damage', () => {
 
   it('shots pass through enemies killed in the same moment', () => {
     // Four shots arrive together. Each swarmer needs one, so the rest must fly on.
-    const f = start(horde({ swarmer: 2, toughness: 0.5 }), loop('long-barrel'));
+    const f = start(horde({ swarmer: 2, toughness: 0.5 }));
     f.step(idle);
     f.step(idle);
     while (f.enemies.length < 2) f.step(idle);

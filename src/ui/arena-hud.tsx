@@ -7,8 +7,8 @@ const usesTouch = matchMedia('(pointer: coarse)').matches;
 export const projectileLimit = usesTouch ? PROJECTILE_LIMIT.phone : PROJECTILE_LIMIT.laptop;
 
 export const CONTROLS_HELP = usesTouch
-  ? 'Left thumb moves. Right thumb aims and fires'
-  : 'WASD to move, mouse to aim, hold the button to fire';
+  ? 'Hold anywhere and push to move. Your gun fires at the nearest enemy by itself'
+  : 'Move with WASD, or hold and drag the mouse. Your gun fires at the nearest enemy by itself';
 
 export interface GunReading {
   /** All from 0 to 1. */

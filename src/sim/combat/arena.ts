@@ -4,6 +4,7 @@ import { Pipeline } from '../pipeline/pipeline.ts';
 import { ShotForecast } from '../pipeline/shot-forecast.ts';
 import type { Build, ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
+import { AutoAim } from './auto-aim.ts';
 import { Projectiles, type Target } from './projectiles.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -12,14 +13,11 @@ const EMBERS = 0.05;
 
 export const ARENA_SIZE = { width: 2000, height: 1200 };
 
-/** What the player wants to do, whichever device they are using. */
+/** What the player wants to do, whichever device they are using. The gun fires by itself. */
 export interface Commands {
   /** Direction to move; longer than 1 counts as 1. */
   moveX: number;
   moveY: number;
-  /** Direction to aim, in radians. */
-  aim: number;
-  fire: boolean;
 }
 
 export interface DamageEvent {
@@ -42,19 +40,25 @@ export abstract class Arena {
   readonly gun: Pipeline;
   /** When the gun will next fire. */
   readonly forecast: ShotForecast;
+  private readonly autoAim: AutoAim;
   private readonly spread = createRandom(1);
 
   constructor(build: Build, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }) {
     this.player = { ...start, aim: 0 };
     this.gun = new Pipeline(build, catalog, suit);
     this.forecast = new ShotForecast(this.gun);
+    this.autoAim = new AutoAim(this.gun);
     this.speed = moveSpeed(buildLoad(build, catalog).weight);
     this.projectiles = new Projectiles(projectileLimit);
   }
 
-  protected movePlayer({ moveX, moveY, aim }: Commands, obstacles: readonly Target[] = []): void {
+  /** What the gun is aiming at. */
+  get target(): Target | null {
+    return this.autoAim.target;
+  }
+
+  protected movePlayer({ moveX, moveY }: Commands, obstacles: readonly Target[] = []): void {
     const p = this.player;
-    p.aim = aim;
     const length = Math.max(1, Math.hypot(moveX, moveY));
     p.x += (moveX / length) * this.speed * DT;
     p.y += (moveY / length) * this.speed * DT;
@@ -62,8 +66,10 @@ export abstract class Arena {
     keepInside(p, PLAYER_RADIUS);
   }
 
-  /** Runs the gun for one step. Returns whether it fired. */
-  protected runGun(triggerHeld: boolean): boolean {
+  /** Aims and runs the gun for one step. Returns whether it fired. */
+  protected runGun(targets: readonly Target[]): boolean {
+    const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets);
+    this.player.aim = aim ?? this.player.aim;
     let fired = false;
     for (const event of this.gun.step(triggerHeld)) {
       if (event.type !== 'shot') continue;
