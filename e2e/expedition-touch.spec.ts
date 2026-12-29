@@ -81,28 +81,29 @@ test('falling loses the haul', async ({ page }) => {
 /** With this in place of chance, the map is always the same, so the test can work out where things are. */
 const CHANCE = 0.37;
 
-/** Steers with the keys until the player is beside a spot. */
+/** Close enough to a crate or an exit to stay inside its circle. */
+const BESIDE = 35;
+/** Never faster than this, in pixels per millisecond. */
+const FASTEST = 0.2;
+
+/**
+ * Walks to a spot with the keys. Each press is too short to go past it, however slowly the
+ * page reacts, as walking back and forth over an exit never counts as waiting there.
+ */
 async function walkTo(page: Page, spot: { x: number; y: number }, until: () => Promise<boolean>): Promise<void> {
-  const held = new Set<string>();
-  const hold = async (key: string, on: boolean) => {
-    if (on === held.has(key)) return;
-    if (on) held.add(key);
-    else held.delete(key);
-    await page.keyboard[on ? 'down' : 'up'](key);
-  };
   await expect(async () => {
-    const done = await until();
+    if (await until()) return;
     const at = await playerAt(page);
-    await hold('KeyW', !done && at.y > spot.y + 25);
-    await hold('KeyS', !done && at.y < spot.y - 25);
-    await hold('KeyA', !done && at.x > spot.x + 25);
-    await hold('KeyD', !done && at.x < spot.x - 25);
-    expect(done).toBe(true);
-  }).toPass({ timeout: 40_000, intervals: [60] });
+    for (const [away, forward, back] of [[at.y - spot.y, 'KeyW', 'KeyS'], [at.x - spot.x, 'KeyA', 'KeyD']] as const) {
+      if (Math.abs(away) > BESIDE) await page.keyboard.press(away > 0 ? forward : back, { delay: Math.abs(away) / FASTEST });
+    }
+    expect(await until()).toBe(true);
+  }).toPass({ timeout: 60_000, intervals: [150] });
 }
 
 for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }, sideways: { width: 667, height: 330 } })) {
   test(`a module from a crate can be brought home on a small phone held ${name}`, async ({ page }) => {
+    test.setTimeout(150_000);
     const map = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 10, null, CHANCE * 2 ** 32);
     await page.setViewportSize(size);
     await page.addInitScript((chance) => (Math.random = () => chance), CHANCE);
