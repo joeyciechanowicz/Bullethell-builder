@@ -12,6 +12,10 @@ test.setTimeout(90_000);
 // Loot is only kept outside the test lab, where a new player starts.
 test.use({ storageState: { cookies: [], origins: [] } });
 
+// Drawing is most of the work on a machine without graphics hardware, and below 12 frames a second the
+// game itself slows down. Sharpness makes no difference to these tests, so they go without.
+test.use({ deviceScaleFactor: 1 });
+
 const stored = (page: Page) => page.evaluate(() => JSON.parse(localStorage.getItem('gun-builder.loot') ?? 'null'));
 
 async function setOut(page: Page): Promise<void> {
@@ -120,13 +124,13 @@ async function walkTo(page: Page, spot: { x: number; y: number }, until: () => P
     for (const [away, forward, back] of [[at.y - spot.y, 'KeyW', 'KeyS'], [at.x - spot.x, 'KeyA', 'KeyD']] as const) {
       if (Math.abs(away) > BESIDE) await page.keyboard.press(away > 0 ? forward : back, { delay: Math.abs(away) / FASTEST });
     }
-    expect(await until()).toBe(true);
-  }).toPass({ timeout: 60_000, intervals: [150] });
+    expect(await until(), `at ${JSON.stringify(await playerAt(page))}, on the way to ${JSON.stringify(spot)}`).toBe(true);
+  }).toPass({ timeout: 100_000, intervals: [150] });
 }
 
 for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }, sideways: { width: 667, height: 330 } })) {
   test(`a module from a crate can be brought home on a small phone held ${name}`, async ({ page }) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     const map = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 10, null, CHANCE * 2 ** 32);
     await page.setViewportSize(size);
     await page.addInitScript(({ chance, gear, loot }) => {
