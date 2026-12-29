@@ -21,6 +21,7 @@ Needs Node 22 or later.
 | `npm run dev` | Runs the page locally, and on your network for testing on a phone |
 | `npm test` | Runs the simulation tests |
 | `npm run test:browser` | Builds, then tests the builder in a real browser with mouse and touch |
+| `npm run balance` | Searches for the strongest builds, to find modules that are too strong or never worth using |
 | `npm run check` | Everything the automated checks do |
 
 ## Where things are

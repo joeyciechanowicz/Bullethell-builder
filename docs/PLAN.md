@@ -124,7 +124,7 @@ offence and defence.
 | Splitter | T shape | Divides a packet between 2 outputs |
 | Merger | T shape | Joins 2 lines into 1, taking turns |
 | Gate | 1x1 | Sends packets one way above a set charge, another way below it |
-| Igniter | L shape | Removes heat from neighbours and adds it to the packet as burn |
+| Igniter | L shape | Removes heat from neighbours and adds twice as much burn to the packet |
 | Long barrel | 1x3 | Fires accurately at long range |
 | Scatter muzzle | 1x1 | Light and short range, with a wide spread |
 | Radiator | 1x2 | Vents heat passively |
@@ -171,13 +171,13 @@ storyline are layered on after that.
 | Chiller | 1x1 | Slows enemies, small ones the most, which saves close-range guns | Forces its heat into whatever it touches; mines suffer, as fewer enemies walk onto them |
 | Rail barrel | 1x4 | Goes through one more enemy for every 0.25 velocity above 1 | Long and heavy; slow shots go through nothing and fall short |
 | Nova ring | 2x2 | A shockwave hits everything within 120 units | Half damage, and shooters stay out of reach |
-| Mine layer | 1x2 | Leaves shots behind you as mines that hit everyone near | No reach, so useless unless enemies chase you |
+| Mine layer | 1x2 | Leaves shots behind you as mines that hit everyone near | 65% damage, and no reach, so useless unless enemies chase you |
 
 **Group 2, built:**
 
 | Module | Size | Strength | Weakness |
 |---|---|---|---|
-| Heavy feeder | 2x2 | One big slug a second, good against armour and worth accelerating | Fewer packets, so generators add less; slow against swarms |
+| Heavy feeder | 2x2 | One big slug a second, good against armour and worth accelerating | Fewer packets, so generators add less; wasted on swarms, unless the barrel hits several at once |
 | Heat feeder | 1x2 | Slugs are up to 4 times as fast when hot | Half speed when cold |
 | Furnace accelerator | 1x2 | Adds up to 1 velocity from 80% heat, and makes no heat itself | Adds 0.1 when cool, so it needs hot neighbours |
 | Resonator | 1x2 | Adds 0.5 velocity to packets up to 8 steps apart | Adds less to slower guns, and nothing from 20 steps |
@@ -328,6 +328,12 @@ tests with both mouse and emulated touch.
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
+
+`npm run balance -- 240` runs it for 240 seconds on each mix of grid, suit and horde. For every
+module it compares the best build that needs it with the best that doesn't have it. The builds it
+finds are saved in `tools/balance/results`.
+Add a filter and a module, as in `npm run balance -- 120 mid-brutes igniter`, to try only builds
+using that module. The full search can overlook the rarer ones.
 
 ### Is the sandbox good enough to continue?
 

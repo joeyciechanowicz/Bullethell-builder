@@ -24,6 +24,7 @@ const WARHEAD_SHARE = 0.5;
 const WARHEAD_HEAT = 0.15;
 const CHILLER_CHILL = 6;
 const CHILLER_HEAT = 2.5;
+const MINE_SHARE = 0.65;
 const NOVA_SHARE = 0.5;
 const NOVA_RADIUS = 120;
 /** Velocity above 1 that a rail shot needs for each enemy it goes through. */
@@ -63,7 +64,7 @@ const defs = [
     idlePower: 3,
     heatCapacity: 80,
     venting: 6,
-    feeder: { intervalTicks: 60, charge: 24 },
+    feeder: { intervalTicks: 60, charge: 60 },
   },
   {
     id: 'heat-feeder',
@@ -161,7 +162,7 @@ const defs = [
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
-    weight: 10,
+    weight: 6,
     idlePower: 4,
     heatCapacity: 100,
     venting: 8,
@@ -261,7 +262,7 @@ const defs = [
   {
     id: 'igniter',
     name: 'Igniter',
-    description: 'Removes heat from neighbours and adds it to the packet as burn',
+    description: 'Removes heat from neighbours and adds twice as much burn to the packet',
     cells: shape('#.', '##'),
     inputs: [{ x: 1, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -363,7 +364,7 @@ const defs = [
   {
     id: 'mine-layer',
     name: 'Mine layer',
-    description: 'Drops shots behind you as mines. Enemies set them off, or they go off after 6 seconds',
+    description: 'Drops shots as mines, at 65% damage. Enemies set them off, or they go off after 6 seconds',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [],
@@ -371,7 +372,7 @@ const defs = [
     idlePower: 1,
     heatCapacity: 50,
     venting: 5,
-    process: (p) => ({ ticks: 6, shot: shot(p, { pellets: 1, spread: 0, range: 0, mine: true }) }),
+    process: (p) => ({ ticks: 6, shot: shot(scaled(p, MINE_SHARE), { pellets: 1, spread: 0, range: 0, mine: true }) }),
   },
   {
     id: 'radiator',

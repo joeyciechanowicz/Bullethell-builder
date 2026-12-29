@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { MODULES, type ModuleId, worksIn } from '../src/sim/content/modules.ts';
 import {
+  BURN_PER_HEAT,
   COOL_EFFICIENCY,
   ENERGY_PER_DAMAGE,
   GUN_GRIDS,
@@ -104,7 +105,7 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
     const t = sim.totals;
     const ceiling = t.slugDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY;
     expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling + 1e-6);
-    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade + 1e-6);
+    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade * BURN_PER_HEAT + 1e-6);
     expect(t.energyUsed, `${label}: free energy`).toBeLessThanOrEqual(
       suit.batteryCapacity + suit.recharge * SECONDS + t.energyMade + 1e-6,
     );
