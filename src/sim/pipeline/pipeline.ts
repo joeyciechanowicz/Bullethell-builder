@@ -1,5 +1,6 @@
 import {
   BROWNOUT_SPEED,
+  BURN_PER_HEAT,
   BURST_HEAT_PER_DAMAGE,
   CONDUCTION,
   COOL_BELOW,
@@ -484,7 +485,7 @@ export class Pipeline {
     const granted = requests.map((r) => r.amount * Math.min(1, r.source.heat / (requested.get(r.source) || 1)));
     requests.forEach((r, i) => {
       r.source.heat = Math.max(0, r.source.heat - granted[i]);
-      if (r.draw.packet) r.draw.packet.burn += granted[i];
+      if (r.draw.packet) r.draw.packet.burn += granted[i] * BURN_PER_HEAT;
       if (r.draw.energyPerHeat) {
         this.power.gain(granted[i] * r.draw.energyPerHeat);
         this.totals.energyMade += granted[i] * r.draw.energyPerHeat;

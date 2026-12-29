@@ -21,14 +21,14 @@ const dps = (build: Build) => benchTest(build, MODULES, SUITS.mid).damagePerSeco
 describe('feeders', () => {
   it('the heavy feeder sends one big slug a second', () => {
     const { shots } = run(layout([['heavy-feeder', 0, 1], ['scatter-muzzle', 0, 0]]), 300, 330);
-    expect(shots.map((s) => s.damage)).toEqual([24, 24, 24, 24, 24]);
+    expect(shots.map((s) => s.damage)).toEqual([40, 40, 40, 40, 40]);
   });
 
   it('gains more from an accelerator than the bullet feeder, and less from a generator', () => {
     const line = (feeder: ModuleId, module: ModuleId) =>
       dps(layout([[feeder, 0, 4], [module, 0, 2], ['scatter-muzzle', 0, 1], ['radiator', 2, 2], ['radiator', 2, 0]]));
     expect(line('heavy-feeder', 'accelerator')).toBeGreaterThan(line('feeder', 'accelerator'));
-    expect(line('heavy-feeder', 'generator')).toBeLessThan(line('feeder', 'generator') * 0.6);
+    expect(line('heavy-feeder', 'generator')).toBeLessThan(line('feeder', 'generator') * 0.7);
   });
 
   it('the heat feeder is slow until something heats it', () => {

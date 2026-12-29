@@ -5,6 +5,8 @@ export const TICKS_PER_SECOND = 60;
 /** Cost of one point of damage added, before efficiency. */
 export const HEAT_PER_DAMAGE = 0.25;
 export const ENERGY_PER_DAMAGE = 0.25;
+/** Burn an igniter gets out of each point of heat. */
+export const BURN_PER_HEAT = 2;
 
 export const COOL_BELOW = 0.3;
 export const HOT_ABOVE = 0.75;

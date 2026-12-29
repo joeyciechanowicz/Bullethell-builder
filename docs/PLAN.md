@@ -124,7 +124,7 @@ offence and defence.
 | Splitter | T shape | Divides a packet between 2 outputs |
 | Merger | T shape | Joins 2 lines into 1, taking turns |
 | Gate | 1x1 | Sends packets one way above a set charge, another way below it |
-| Igniter | L shape | Removes heat from neighbours and adds it to the packet as burn |
+| Igniter | L shape | Removes heat from neighbours and adds twice as much burn to the packet |
 | Long barrel | 1x3 | Fires accurately at long range |
 | Scatter muzzle | 1x1 | Light and short range, with a wide spread |
 | Radiator | 1x2 | Vents heat passively |
@@ -171,7 +171,7 @@ storyline are layered on after that.
 | Chiller | 1x1 | Slows enemies, small ones the most, which saves close-range guns | Forces its heat into whatever it touches; mines suffer, as fewer enemies walk onto them |
 | Rail barrel | 1x4 | Goes through one more enemy for every 0.25 velocity above 1 | Long and heavy; slow shots go through nothing and fall short |
 | Nova ring | 2x2 | A shockwave hits everything within 120 units | Half damage, and shooters stay out of reach |
-| Mine layer | 1x2 | Leaves shots behind you as mines that hit everyone near | No reach, so useless unless enemies chase you |
+| Mine layer | 1x2 | Leaves shots behind you as mines that hit everyone near | 65% damage, and no reach, so useless unless enemies chase you |
 
 **Group 2, built:**
 

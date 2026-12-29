@@ -110,6 +110,10 @@ describe('nova ring', () => {
 });
 
 describe('mines', () => {
+  it('do about two thirds of the damage, as they never miss', () => {
+    expect(process('mine-layer', {}).shot).toMatchObject({ mine: true, damage: 13 });
+  });
+
   const lay = (targets: Target[], count = 1) => {
     const p = new Projectiles(100);
     for (let i = 0; i < count; i++) p.fire(shotWith({ mine: true, chill: 3 }), 500, 500, 0, middle);
