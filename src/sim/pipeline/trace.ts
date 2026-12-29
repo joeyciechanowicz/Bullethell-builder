@@ -87,6 +87,14 @@ export class PacketTracer implements PipelineObserver {
     if (work.shot) active.traces[0].end = { type: 'fired', tick: this.tick, shot: work.shot };
   }
 
+  stored(placementId: string, packet: Packet): void {
+    this.byPacket.get(packet)!.steps.push({ ...this.newStep(placementId, { ...packet }), after: packet });
+  }
+
+  released(_placementId: string, packet: Packet): void {
+    this.byPacket.get(packet)!.steps.at(-1)!.finishedAt = this.tick;
+  }
+
   left(_placementId: string, packet: Packet): void {
     this.byPacket.get(packet)!.steps.at(-1)!.leftAt = this.tick;
   }

@@ -23,7 +23,7 @@ const shoot = (over: Parameters<typeof shotWith>[0], targets: Target[]) => {
   return { hits: land(p, targets), p };
 };
 const process = (module: ModuleId, packet: Partial<Packet>, efficiency = 1) =>
-  MODULES[module].process!({ ...plainPacket(20), ...packet }, { efficiency, temperature: 0.5, sinceLast: 60, config: {}, held: [] });
+  MODULES[module].process!({ ...plainPacket(20), ...packet }, { efficiency, temperature: 0.5, sinceLast: 60, input: 0, config: {}, held: [] });
 
 describe('rail barrel', () => {
   it.each([[1, 0], [1.2, 0], [1.25, 1], [1.75, 3], [9, 8]])('at velocity %d goes through %d enemies', (velocity, pierce) => {

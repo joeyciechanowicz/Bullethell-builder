@@ -106,8 +106,9 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
     expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling + 1e-6);
     expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade + 1e-6);
     expect(t.energyUsed, `${label}: free energy`).toBeLessThanOrEqual(
-      suit.batteryCapacity + suit.recharge * SECONDS + 1e-6,
+      suit.batteryCapacity + suit.recharge * SECONDS + t.energyMade + 1e-6,
     );
+    expect(t.energyMade, `${label}: energy from nothing`).toBeLessThanOrEqual(t.heatMade / 2 + 1e-6);
 
     if (t.shots > 0) seen.fired++;
     if (t.bursts > 0) seen.burst++;

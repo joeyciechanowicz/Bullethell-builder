@@ -185,15 +185,19 @@ storyline are layered on after that.
 The heat feeder and furnace accelerator make a light gun with no cooling at all, which
 nearly matches a cooled one.
 
-**Group 3: routing and heat, for both grids.** The delay coil also starts working in guns.
+**Group 3, built.** These work in both grids, except the heat engine. The delay coil now works
+in guns too.
 
-| Module | Strength | Weakness |
-|---|---|---|
-| Crossover | Two lines cross in one cell | Heats up from both |
-| Overflow valve | Sends packets aside instead of jamming | They skip the modules ahead |
-| Heat pipe | Moves heat to a radiator elsewhere | Takes 3 cells and cools nothing itself |
-| Heat sink | Soaks up a lot of heat | Gets rid of it slowly |
-| Thermocouple | Turns heat into battery power | Competes with igniters and hot modules for heat |
+| Module | Size | Strength | Weakness |
+|---|---|---|---|
+| Crossover | 1x1 | Two lines cross in one cell | If either line jams, both do |
+| Overflow valve | 1x1 | Turns packets aside when the way ahead is busy or shut down, so the gun keeps firing | They skip the modules ahead |
+| Heat pipe | 1x3 | Carries heat 8 times faster than touching does, to coolers elsewhere | Gets rid of no heat itself |
+| Heat sink | 2x2 | Cools better than a radiator at the start of a fight, and as well for about a minute | Then it is full, and takes minutes to empty; bigger and heavier |
+| Heat engine | 1x2 | Turns heat over 50% into battery power, for guns the suit can't keep up with | Never cools enough for the cool bonus |
+
+The heat engine only works in guns. Absorbers make more heat than the power they use, so in a
+shield it would let blocked hits charge the battery, which is kept for the siphon.
 
 **Group 4: shield.** The absorber gets slower, so swarms call for plates and brutes for
 absorbers.

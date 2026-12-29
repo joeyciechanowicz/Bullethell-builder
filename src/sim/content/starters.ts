@@ -175,6 +175,25 @@ export const STARTERS: readonly Starter[] = [
       ['radiator', 0, 1, 1],
     ),
   },
+  {
+    name: 'Recycler',
+    hint: 'Four generators need more power than the suit has. Heat engines make some from their heat',
+    ...on(
+      'gun',
+      'mid',
+      ['feeder', 0, 0, 1],
+      ['generator', 2, 0, 1],
+      ['generator', 4, 0, 1],
+      ['scatter-muzzle', 6, 0, 1],
+      ['feeder', 0, 4, 1],
+      ['generator', 2, 4, 1],
+      ['generator', 4, 4, 1],
+      ['scatter-muzzle', 6, 4, 1],
+      ['heat-engine', 2, 2, 0],
+      ['heat-engine', 3, 2, 0],
+      ['heat-engine', 4, 2, 0],
+    ),
+  },
 ];
 
 export const STARTER_SHIELDS: readonly Starter[] = [
