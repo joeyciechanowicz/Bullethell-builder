@@ -20,6 +20,10 @@ export class Battery {
     this.charge = Math.max(0, this.charge - energy);
   }
 
+  gain(energy: number): void {
+    this.charge = Math.min(this.suit.batteryCapacity, this.charge + energy);
+  }
+
   clone(): Battery {
     const copy = new Battery(this.suit);
     copy.charge = this.charge;

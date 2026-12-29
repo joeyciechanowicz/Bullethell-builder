@@ -47,6 +47,9 @@ export interface PipelineObserver {
   entered(placementId: string, packet: Packet, work: Work, efficiency: number): void;
   finished(placementId: string, work: Work): void;
   left(placementId: string, packet: Packet): void;
+  /** Put away for a while in a module that holds several at once, then ready to leave. */
+  stored(placementId: string, packet: Packet): void;
+  released(placementId: string, packet: Packet): void;
   burst(placementId: string, packets: Packet[]): void;
 }
 
@@ -66,6 +69,8 @@ export interface PipelineTotals {
   damageFired: number;
   burnFired: number;
   energyUsed: number;
+  /** Made from heat. */
+  energyMade: number;
   /** Heat from adding damage and from bursts. */
   heatMade: number;
   bursts: number;
@@ -130,6 +135,7 @@ export class Pipeline {
     damageFired: 0,
     burnFired: 0,
     energyUsed: 0,
+    energyMade: 0,
     heatMade: 0,
     bursts: 0,
     caught: 0,
@@ -305,7 +311,12 @@ export class Pipeline {
   }
 
   private coolable(n: Runtime): Runtime[] {
-    return n.grid.neighbours.map((nb) => this.nodes[nb.index]).filter((nb) => temperature(nb) > COOLANT_TARGET);
+    return this.hotterThan(COOLANT_TARGET, n);
+  }
+
+  /** Neighbours above a temperature. */
+  private hotterThan(limit: number, n: Runtime): Runtime[] {
+    return n.grid.neighbours.map((nb) => this.nodes[nb.index]).filter((nb) => temperature(nb) > limit);
   }
 
   private spend(energy: number): void {
@@ -358,6 +369,7 @@ export class Pipeline {
         n.outbox[0] = n.held.shift()!;
         n.due.shift();
         n.blockedTicks = 0;
+        this.observer?.released(n.grid.placement.id, n.outbox[0]);
       }
 
       if (def.coolant) {
@@ -372,6 +384,13 @@ export class Pipeline {
         }
       }
 
+      if (def.heatEngine) {
+        const { heatPerSecond, energyPerHeat, above } = def.heatEngine;
+        draws.push({ amount: heatPerSecond * DT, sources: this.hotterThan(above, n), packet: null, energyPerHeat });
+      }
+
+      if (def.overflowTicks && n.blockedTicks >= def.overflowTicks) this.turnAside(n, def.overflowTicks);
+
       if (n.work) {
         const nominal = n.work.nominalDamage ?? 0;
         const wanted = nominal > 0 ? this.poweredSpeed : 1;
@@ -384,6 +403,16 @@ export class Pipeline {
       }
     }
     return draws;
+  }
+
+  /** Moves a waiting packet to the other output, over and over until one of them takes it. */
+  private turnAside(n: Runtime, every: number): void {
+    if (n.blockedTicks % every !== 0) return;
+    const from = n.outbox.findIndex((p) => p !== null);
+    const to = 1 - from;
+    if (from === -1 || (!n.grid.links[to] && !this.shield)) return;
+    n.outbox[to] = n.outbox[from];
+    n.outbox[from] = null;
   }
 
   private finishWork(n: Runtime, work: Work, draws: HeatDraw[]): void {
@@ -431,6 +460,10 @@ export class Pipeline {
     requests.forEach((r, i) => {
       r.source.heat = Math.max(0, r.source.heat - granted[i]);
       if (r.draw.packet) r.draw.packet.burn += granted[i];
+      if (r.draw.energyPerHeat) {
+        this.power.gain(granted[i] * r.draw.energyPerHeat);
+        this.totals.energyMade += granted[i] * r.draw.energyPerHeat;
+      }
     });
   }
 
@@ -441,7 +474,9 @@ export class Pipeline {
       change[i] -= Math.min(n.heat, n.grid.def.venting * t * DT);
       for (const nb of n.grid.neighbours) {
         if (nb.index <= i) continue;
-        const flow = CONDUCTION * nb.edges * (t - temperature(this.nodes[nb.index])) * DT;
+        const other = this.nodes[nb.index];
+        const conducts = Math.max(n.grid.def.conducts ?? 1, other.grid.def.conducts ?? 1);
+        const flow = CONDUCTION * conducts * nb.edges * (t - temperature(other)) * DT;
         change[i] -= flow;
         change[nb.index] += flow;
       }
@@ -540,6 +575,7 @@ export class Pipeline {
     if (n.grid.def.delay) {
       n.held.push(packet);
       n.due.push(this.tick + n.grid.def.delay.ticks);
+      this.observer?.stored(n.grid.placement.id, packet);
       return;
     }
     n.arrived = packet;
@@ -550,6 +586,7 @@ export class Pipeline {
       efficiency: output,
       temperature: temperature(n),
       sinceLast,
+      input,
       config: n.grid.placement.config ?? {},
       held: n.held,
     });
@@ -599,6 +636,8 @@ interface HeatDraw {
   sources: Runtime[];
   /** Receives the heat as burn; null when it is simply removed. */
   packet: Packet | null;
+  /** Set when the heat charges the battery. */
+  energyPerHeat?: number;
 }
 
 function carried(n: Runtime): CarriedPacket[] {

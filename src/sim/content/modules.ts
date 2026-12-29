@@ -221,6 +221,42 @@ const defs = [
     },
   },
   {
+    id: 'crossover',
+    name: 'Crossover',
+    description: 'Two lines cross in one cell. If either one jams, both do',
+    cells: shape('#'),
+    inputs: [
+      { x: 0, y: 0, dir: S },
+      { x: 0, y: 0, dir: W },
+    ],
+    outputs: [
+      { x: 0, y: 0, dir: N },
+      { x: 0, y: 0, dir: E },
+    ],
+    weight: 2,
+    idlePower: 0,
+    heatCapacity: 25,
+    venting: 2,
+    process: (p, { input }) => ({ ticks: 2, outputs: input === 0 ? [p, null] : [null, p] }),
+  },
+  {
+    id: 'overflow-valve',
+    name: 'Overflow valve',
+    description: 'Turns packets aside when the way ahead is busy, so they skip it instead of jamming',
+    cells: shape('#'),
+    inputs: [{ x: 0, y: 0, dir: S }],
+    outputs: [
+      { x: 0, y: 0, dir: N },
+      { x: 0, y: 0, dir: E },
+    ],
+    weight: 2,
+    idlePower: 1,
+    heatCapacity: 25,
+    venting: 2,
+    overflowTicks: 2,
+    process: (p) => ({ ticks: 2, outputs: [p, null] }),
+  },
+  {
     id: 'igniter',
     name: 'Igniter',
     description: 'Removes heat from neighbours and adds it to the packet as burn',
@@ -361,6 +397,45 @@ const defs = [
     coolant: { heatPerSecond: 30, energyPerSecond: 8 },
   },
   {
+    id: 'heat-pipe',
+    name: 'Heat pipe',
+    description: 'Carries heat 8 times faster than touching does, from hot to cold. Gets rid of none itself',
+    cells: shape('#', '#', '#'),
+    inputs: [],
+    outputs: [],
+    weight: 2,
+    idlePower: 0,
+    heatCapacity: 60,
+    venting: 0,
+    conducts: 8,
+  },
+  {
+    id: 'heat-sink',
+    name: 'Heat sink',
+    description: 'Soaks up a huge amount of heat, but takes minutes to shed it. Best for short fights',
+    cells: shape('##', '##'),
+    inputs: [],
+    outputs: [],
+    weight: 7,
+    idlePower: 0,
+    heatCapacity: 800,
+    venting: 12,
+    conducts: 2,
+  },
+  {
+    id: 'heat-engine',
+    name: 'Heat engine',
+    description: 'Turns heat from neighbours over 50% into battery power',
+    cells: shape('#', '#'),
+    inputs: [],
+    outputs: [],
+    weight: 5,
+    idlePower: 0,
+    heatCapacity: 50,
+    venting: 4,
+    heatEngine: { heatPerSecond: 24, energyPerHeat: 0.5, above: 0.5 },
+  },
+  {
     id: 'collector',
     name: 'Collector',
     description: 'Takes hits into the shield. Up to 6 can wait; more go straight to you',
@@ -400,7 +475,7 @@ const defs = [
   {
     id: 'delay-coil',
     name: 'Delay coil',
-    description: 'Holds up to 6 hits for 1.5 seconds each, to spread out a burst',
+    description: 'Holds up to 6 packets for 1.5 seconds each, to spread out a burst',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -477,8 +552,10 @@ const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'rail-barrel',
   'nova-ring',
   'mine-layer',
+  // Absorbers make more heat than the power they use, so in a shield hits would charge the battery.
+  'heat-engine',
 ]);
-const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'absorber', 'delay-coil', 'reflector']);
+const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'absorber', 'reflector']);
 
 /** Whether a module can go in this kind of grid. Routing and cooling work in both. */
 export function worksIn(module: string, kind: GridKind): boolean {

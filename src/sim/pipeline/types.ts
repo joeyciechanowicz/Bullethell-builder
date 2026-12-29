@@ -81,6 +81,8 @@ export interface WorkContext {
   temperature: number;
   /** Steps since the last packet arrived. */
   sinceLast: number;
+  /** The port the packet came in by. */
+  input: number;
   config: ModuleConfig;
   /** Packets a module is holding on to between arrivals. */
   held: Packet[];
@@ -115,6 +117,12 @@ export interface ModuleDef {
   stopsHits?: boolean;
   /** Actively removes heat from neighbours. */
   coolant?: { heatPerSecond: number; energyPerSecond: number };
+  /** Turns heat from neighbours at or above a temperature into battery power. */
+  heatEngine?: { heatPerSecond: number; energyPerHeat: number; above: number };
+  /** How many times faster than usual heat passes between this and its neighbours. */
+  conducts?: number;
+  /** Tries its other output each time a packet has waited this many steps. */
+  overflowTicks?: number;
   /** Handles one arriving packet. */
   process?(packet: Packet, ctx: WorkContext): Work;
 }

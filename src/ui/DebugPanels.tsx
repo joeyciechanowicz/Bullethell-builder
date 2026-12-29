@@ -18,7 +18,7 @@ const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
 /** Only some modules do more when cool and less when hot. */
 function dependsOnEfficiency(module: string): boolean {
   const at = (efficiency: number) =>
-    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, config: {}, held: [] });
+    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, input: 0, config: {}, held: [] });
   return JSON.stringify(at(1)) !== JSON.stringify(at(0.5));
 }
 
@@ -234,6 +234,9 @@ function notesFor(build: Build, step: TraceStep): string[] {
   if (step.efficiency !== null && module && dependsOnEfficiency(module)) {
     if (step.efficiency > 1) notes.push(`cool: ${BONUS}`);
     if (step.efficiency < 1) notes.push(`too hot: ${PENALTY}`);
+  }
+  if (module && MODULES[module as ModuleId].delay && step.finishedAt !== null) {
+    notes.push(`held for ${((step.finishedAt - step.arrivedAt) / 60).toFixed(1)} s`);
   }
   const waited = step.leftAt !== null && step.finishedAt !== null ? step.leftAt - step.finishedAt : 0;
   if (waited >= NOTABLE_WAIT) notes.push(`waited ${(waited / 60).toFixed(1)} s to leave`);

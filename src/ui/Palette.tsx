@@ -12,10 +12,13 @@ const GROUPS: { name: string; modules: ModuleId[] }[] = [
   { name: 'Charge', modules: ['feeder', 'heavy-feeder', 'heat-feeder', 'generator', 'accelerator', 'furnace-accelerator', 'resonator'] },
   { name: 'Effects', modules: ['igniter', 'warhead', 'chiller'] },
   { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel', 'rail-barrel', 'nova-ring', 'mine-layer'] },
-  { name: 'Heat', modules: ['radiator', 'coolant-pump'] },
+  { name: 'Heat', modules: ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink', 'heat-engine'] },
   {
     name: 'Routing',
-    modules: ['conduit', 'conduit-right', 'conduit-left', 'splitter', 'merger', 'gate', 'compressor', 'delay-coil'],
+    modules: [
+      'conduit', 'conduit-right', 'conduit-left', 'splitter', 'merger',
+      'gate', 'crossover', 'overflow-valve', 'compressor', 'delay-coil',
+    ],
   },
 ];
 
