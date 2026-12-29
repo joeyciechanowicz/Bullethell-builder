@@ -51,6 +51,10 @@ export interface Work {
   /** Packets to send on, indexed by output port. */
   outputs?: (Packet | null)[];
   shot?: Shot;
+  /** Heat made on top of the usual cost of damage. */
+  heat?: number;
+  /** Shield: charge taken out of the packet for good. */
+  absorbed?: number;
   /** Heat to pull from neighbouring modules into the outgoing packet as burn. */
   drawHeat?: number;
 }
@@ -79,6 +83,12 @@ export interface ModuleDef {
   venting: number;
   /** Emits raw slugs while the trigger is held. */
   feeder?: { intervalTicks: number; charge: number };
+  /** Shield: turns hits into packets, keeping some waiting while it is busy. */
+  collector?: { queue: number; intervalTicks: number };
+  /** Holds several packets at once, each for a fixed time. */
+  delay?: { ticks: number; capacity: number };
+  /** Shield: can keep damage from reaching the player. */
+  stopsHits?: boolean;
   /** Actively removes heat from neighbours. */
   coolant?: { heatPerSecond: number; energyPerSecond: number };
   /** Handles one arriving packet. */
@@ -92,6 +102,9 @@ export interface Placement extends Cell {
   rotation: Rotation;
   config?: ModuleConfig;
 }
+
+/** The suit carries one grid of each kind. */
+export type GridKind = 'gun' | 'shield';
 
 export interface GridSize {
   width: number;

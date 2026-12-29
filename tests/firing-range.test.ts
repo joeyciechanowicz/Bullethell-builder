@@ -14,7 +14,7 @@ const at = (x: number, y: number, radius = 24): Dummy => ({
   x, y, radius, home: { x, y }, burning: 0, damageTaken: 0,
 });
 const range = (build: Build = STARTERS[0].build, dummies = createDummies(), suit: Suit = SUITS.mid) =>
-  new FiringRange(build, MODULES, suit, 3000, dummies);
+  new FiringRange({ gun: build }, MODULES, suit, 3000, dummies);
 const shot = (over: Partial<Shot> = {}): Shot => ({
   damage: 10, charge: 10, velocity: 1, burn: 0, pellets: 1, spread: 0, range: 1, ...over,
 });

@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { Fingers } from './fingers.ts';
-import { cellAt, dps, module, openEmpty, palette } from './helpers.ts';
+import { cellAt, dps, load, module, openEmpty, palette, openGrid } from './helpers.ts';
 
 /** Modules appear above the finger holding them; this undoes touchLift in Builder.tsx. */
 function fingerFor(y: number, screenHeight: number): number {
@@ -179,7 +179,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
       expect((await page.getByRole('group', { name: label }).boundingBox())!.width).toBeGreaterThan(90);
     }
     // Held sideways, the tools are icons with no visible label.
-    expect(await cutOff(page, upright ? '.top button, .tools button, .tabs button' : '.top button, .tabs button', edges)).toEqual([]);
+    expect(await cutOff(page, upright ? '.top button, .top .meter, .tools button, .tabs button' : '.top button, .top .meter, .tabs button', edges)).toEqual([]);
     if (upright) expect(await cutOff(page, '.palette-item', edges)).toEqual([]);
 
     await page.locator('.tabs button').last().tap();
@@ -197,6 +197,15 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await page.getByRole('button', { name: 'Load Twin charge' }).tap();
     await expect(page.getByRole('status')).toContainText('Loaded Twin charge');
     expect(await gridHeight()).toBeCloseTo(before, 0);
+
+    // The shield gets the very same space.
+    await openGrid(page, 'Shield');
+    await load(page, 'Mirror shield');
+    if (upright) expect(await cutOff(page, '.palette-item', edges)).toEqual([]);
+    await page.locator('.tabs button').last().tap();
+    await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
+    expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
+    expect(await cutOff(page, '.top button, .tabs button', edges)).toEqual([]);
 
     await page.getByRole('button', { name: 'Fight a horde' }).tap();
     const dialog = page.getByRole('dialog', { name: 'Fight a horde' });

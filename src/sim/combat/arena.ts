@@ -2,10 +2,11 @@ import { BURN_SECONDS, moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../con
 import { buildLoad } from '../pipeline/grid.ts';
 import { Pipeline } from '../pipeline/pipeline.ts';
 import { ShotForecast } from '../pipeline/shot-forecast.ts';
-import type { Build, ModuleCatalog, Suit } from '../pipeline/types.ts';
+import type { Build, ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { AutoAim } from './auto-aim.ts';
 import { Projectiles, type Target } from './projectiles.ts';
+import { Shield } from './shield.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 /** Burn weaker than this is dealt at once, so fires go out instead of fading forever. */
@@ -19,6 +20,14 @@ export interface Commands {
   moveX: number;
   moveY: number;
 }
+
+/** What the player brings along. */
+export interface Loadout {
+  gun: Build;
+  shield?: Build;
+}
+
+const NO_SHIELD: Build = { width: 1, height: 1, placements: [] };
 
 export interface DamageEvent {
   target: Target;
@@ -38,17 +47,20 @@ export abstract class Arena {
   readonly speed: number;
   readonly projectiles: Projectiles;
   readonly gun: Pipeline;
+  readonly shield: Shield;
   /** When the gun will next fire. */
   readonly forecast: ShotForecast;
   private readonly autoAim: AutoAim;
   private readonly spread = createRandom(1);
 
-  constructor(build: Build, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }) {
+  constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }) {
+    const { gun: build, shield = NO_SHIELD } = loadout;
     this.player = { ...start, aim: 0 };
     this.gun = new Pipeline(build, catalog, suit);
     this.forecast = new ShotForecast(this.gun);
     this.autoAim = new AutoAim(this.gun);
-    this.speed = moveSpeed(buildLoad(build, catalog).weight);
+    this.speed = moveSpeed(buildLoad(build, catalog).weight + buildLoad(shield, catalog).weight);
+    this.shield = new Shield(shield, catalog, suit, this.gun.supply);
     this.projectiles = new Projectiles(projectileLimit);
   }
 
@@ -66,6 +78,10 @@ export abstract class Arena {
     keepInside(p, PLAYER_RADIUS);
   }
 
+  protected shoot(shot: Shot): void {
+    this.projectiles.fire(shot, this.player.x, this.player.y, this.player.aim, this.spread);
+  }
+
   /** Aims and runs the gun for one step. Returns whether it fired. */
   protected runGun(targets: readonly Target[]): boolean {
     const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets);
@@ -74,7 +90,7 @@ export abstract class Arena {
     for (const event of this.gun.step(triggerHeld)) {
       if (event.type !== 'shot') continue;
       fired = true;
-      this.projectiles.fire(event.shot, this.player.x, this.player.y, this.player.aim, this.spread);
+      this.shoot(event.shot);
     }
     this.forecast.step(triggerHeld, fired);
     return fired;

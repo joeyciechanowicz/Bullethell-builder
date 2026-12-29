@@ -11,9 +11,9 @@ import {
   STRIKE_SECONDS,
 } from '../content/enemies.ts';
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
-import type { Build, ModuleCatalog, Suit } from '../pipeline/types.ts';
+import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
-import { Arena, ARENA_SIZE, burnOff, type Commands, keepApart, keepInside, type StepResult } from './arena.ts';
+import { Arena, ARENA_SIZE, burnOff, type Commands, keepApart, keepInside, type Loadout, type StepResult } from './arena.ts';
 import type { Hit, Target } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
@@ -56,7 +56,7 @@ export interface EnemyShot {
 }
 
 export interface HordeStep extends StepResult {
-  /** Damage the player took. */
+  /** Damage that got past the shield. */
   hurt: number;
   killed: Enemy[];
 }
@@ -82,8 +82,8 @@ export class HordeFight extends Arena {
   private readonly random: () => number;
   private tick = 0;
 
-  constructor(build: Build, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, setup: HordeSetup, seed = 1) {
-    super(build, catalog, suit, projectileLimit, START);
+  constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, setup: HordeSetup, seed = 1) {
+    super(loadout, catalog, suit, projectileLimit, START);
     this.random = createRandom(seed);
     this.toughness = setup.toughness;
     this.arrivals = shuffled(ENEMY_KINDS.flatMap((kind) => Array<EnemyKind>(setup[kind]).fill(kind)), this.random);
@@ -95,6 +95,12 @@ export class HordeFight extends Arena {
   /** Length of the fight so far, or of the whole fight once it is over. */
   get seconds(): number {
     return this.tick / TICKS_PER_SECOND;
+  }
+
+  /** Damage sent out so far, by the gun and by the shield. */
+  get fired(): number {
+    const { damageFired, burnFired } = this.gun.totals;
+    return damageFired + burnFired + this.shield.pipeline.totals.damageFired;
   }
 
   get left(): number {
@@ -117,7 +123,11 @@ export class HordeFight extends Arena {
     if (result.killed.length > 0) this.enemies = this.enemies.filter((e) => !e.gone);
     if (this.outcome === 'won') return result;
 
-    result.hurt = this.touch() + this.moveEnemyShots();
+    this.touch();
+    this.moveEnemyShots();
+    const { hurt, shots } = this.shield.step();
+    result.hurt = hurt;
+    for (const shot of shots) this.shoot(shot);
     this.health = Math.max(0, this.health - result.hurt);
     this.tick++;
     if (this.health === 0) this.outcome = 'lost';
@@ -225,10 +235,9 @@ export class HordeFight extends Arena {
     result.killed.push(enemy);
   }
 
-  /** Enemies in contact strike, and shooters in range fire. Returns the damage from touching. */
-  private touch(): number {
+  /** Enemies in contact strike, and shooters in range fire. */
+  private touch(): void {
     const { player } = this;
-    let damage = 0;
     for (const enemy of this.enemies) {
       if (enemy.wait > 0) continue;
       const def = ENEMIES[enemy.kind];
@@ -236,7 +245,7 @@ export class HordeFight extends Arena {
       const toY = player.y - enemy.y;
       const distance = Math.hypot(toX, toY);
       if (distance <= enemy.radius + PLAYER_RADIUS + TOUCH_MARGIN) {
-        damage += def.touchDamage;
+        this.shield.hit(def.touchDamage);
         enemy.wait = STRIKE_SECONDS;
       } else if (def.gun && distance <= def.gun.range * 1.1) {
         enemy.wait = def.gun.seconds;
@@ -250,22 +259,19 @@ export class HordeFight extends Arena {
         });
       }
     }
-    return damage;
   }
 
-  private moveEnemyShots(): number {
-    let damage = 0;
+  private moveEnemyShots(): void {
     this.enemyShots = this.enemyShots.filter((shot) => {
       shot.x += shot.vx * DT;
       shot.y += shot.vy * DT;
       shot.secondsLeft -= DT;
       if (Math.hypot(shot.x - this.player.x, shot.y - this.player.y) <= PLAYER_RADIUS + ENEMY_SHOT_RADIUS) {
-        damage += shot.damage;
+        this.shield.hit(shot.damage);
         return false;
       }
       return shot.secondsLeft > 0;
     });
-    return damage;
   }
 }
 

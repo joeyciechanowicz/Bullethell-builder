@@ -1,22 +1,22 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
-import { benchTest, type BenchResult } from '../sim/bench.ts';
+import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { STARTERS } from '../sim/content/starters.ts';
 import { SUITS } from '../sim/content/tuning.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { buildLoad, checkPlacement, layoutWarnings, placeShape } from '../sim/pipeline/grid.ts';
-import type { Build, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
+import type { Build, GridKind, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
-import { BuildsDialog, UpgradesDialog } from './Dialogs.tsx';
+import { BuildsDialog, type SuitId, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { HordeScreen } from './HordeScreen.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
-import { BenchPanel, Inspector } from './Panels.tsx';
+import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
-import { loadWork, saveWork } from './storage.ts';
+import { type Builds, loadWork, NO_SHIELD, saveWork } from './storage.ts';
 import { Tool, usePress } from './Tool.tsx';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
@@ -80,14 +80,22 @@ function turned(rotation: Rotation): Rotation {
 }
 
 export function Builder() {
-  const [work] = useState(() => loadWork() ?? { build: STARTERS[0].build, suit: { ...SUITS.early } });
-  const [editor, dispatch] = useReducer(edit, work.build, createEditor);
+  const [work] = useState(() => loadWork() ?? { builds: { gun: STARTERS[0].build, shield: NO_SHIELD }, suit: { ...SUITS.early } });
+  /** Which grid is open. Everything on screen but the suit's limits belongs to it. */
+  const [kind, setKind] = useState<GridKind>('gun');
+  const [gun, changeGun] = useReducer(edit, work.builds.gun, createEditor);
+  const [shield, changeShield] = useReducer(edit, work.builds.shield, createEditor);
+  const change = { gun: changeGun, shield: changeShield };
+  const editor = { gun, shield }[kind];
+  const dispatch = change[kind];
+  const builds = useMemo<Builds>(() => ({ gun: gun.build, shield: shield.build }), [gun.build, shield.build]);
   const [suit, setSuit] = useState<Suit>(work.suit);
   const [drag, showDrag] = useState<Drag | null>(null);
   const [armed, setArmed] = useState<{ module: ModuleId; rotation: Rotation } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
+  const [shieldBench, setShieldBench] = useState<ShieldBenchResult | null>(null);
   const [notice, setNotice] = useState('');
   const [screen, setScreen] = useState<'range' | 'horde' | 'debug' | null>(null);
   /** What phones show beside or below the grid. Larger screens show everything. */
@@ -102,25 +110,35 @@ export function Builder() {
   let tab = openTab === 'details' && !chosen ? 'modules' : openTab;
   // Held sideways, the modules are always in view and need no tab.
   if (tab === 'modules' && !upright) tab = 'results';
-  const load = buildLoad(build, MODULES);
+  /** Weight and power are shared, so the other grid's modules count too. */
+  const otherLoad = useMemo(() => buildLoad(builds[kind === 'gun' ? 'shield' : 'gun'], MODULES), [builds, kind]);
+  const ownLoad = buildLoad(build, MODULES);
+  const load = { weight: ownLoad.weight + otherLoad.weight, idlePower: ownLoad.idlePower + otherLoad.idlePower };
   const warnings = useMemo(() => {
-    const list = layoutWarnings(build, MODULES);
+    const list = layoutWarnings(build, MODULES, kind);
     if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy for this suit' });
     if (load.idlePower > suit.idlePowerCap) list.unshift({ placementId: null, message: 'Needs more power than this suit has' });
     return list;
-  }, [build, suit]);
+  }, [builds, kind, suit]);
 
   // Saved along with the edit itself, so closing the page straight after loses nothing.
-  useLayoutEffect(() => saveWork(build, suit), [build, suit]);
+  useLayoutEffect(() => saveWork(builds, suit), [builds, suit]);
 
   useEffect(() => {
     // Let the edit appear before spending time on the test.
-    const timer = setTimeout(() => setBench(benchTest(build, MODULES, suit)), 30);
+    const timer = setTimeout(() => setBench(benchTest(builds.gun, MODULES, suit)), 30);
     return () => clearTimeout(timer);
-  }, [build, suit]);
+  }, [builds.gun, suit]);
+
+  useEffect(() => {
+    // Only shown on the shield's tab.
+    if (kind !== 'shield' || builds.shield.placements.length === 0) return;
+    const timer = setTimeout(() => setShieldBench(shieldTest(builds.shield, builds.gun, MODULES, suit)), 30);
+    return () => clearTimeout(timer);
+  }, [builds, suit, kind]);
 
   // A zoomed view of the old grid could leave the new one out of sight.
-  useLayoutEffect(() => setZoom(NO_ZOOM), [build.width, build.height]);
+  useLayoutEffect(() => setZoom(NO_ZOOM), [kind, build.width, build.height]);
 
   useEffect(() => {
     if (!notice) return;
@@ -150,13 +168,13 @@ export function Builder() {
       x: keepInside(cell.x - grab.x, build.width, 'x'),
       y: keepInside(cell.y - grab.y, build.height, 'y'),
     };
-    return { placement: spot, ok: checkPlacement(build, spot, MODULES, suit).ok };
+    return { placement: spot, ok: checkPlacement(build, spot, MODULES, suit, otherLoad).ok };
   };
 
   const heldAt = (d: Drag): Point => ({ x: d.at.x, y: d.at.y - (d.touch ? touchLift(d.at.y) : 0) });
 
   const place = (placement: Placement) => {
-    const result = checkPlacement(build, placement, MODULES, suit);
+    const result = checkPlacement(build, placement, MODULES, suit, otherLoad);
     if (result.ok) dispatch({ type: 'put', placement });
     else setNotice(result.message);
     return result.ok;
@@ -252,7 +270,7 @@ export function Builder() {
 
   const addFromKeyboard = (module: ModuleId) => {
     const base = { id: freshId(build), module, rotation: 0 as Rotation };
-    const spot = firstFreeSpot({ build, catalog: MODULES, suit }, base);
+    const spot = firstFreeSpot({ build, catalog: MODULES, suit, otherLoad }, base);
     if (spot) {
       dispatch({ type: 'put', placement: spot });
       return;
@@ -263,7 +281,7 @@ export function Builder() {
   };
 
   const turn = (placement: Placement): Placement | null => {
-    const next = rotateInPlace({ build, catalog: MODULES, suit }, placement);
+    const next = rotateInPlace({ build, catalog: MODULES, suit, otherLoad }, placement);
     if (next) dispatch({ type: 'put', placement: next });
     else setNotice(`There is no room to turn ${MODULES[placement.module as ModuleId].name}`);
     return next;
@@ -280,6 +298,15 @@ export function Builder() {
     } else if (armed) {
       setArmed({ ...armed, rotation: turned(armed.rotation) });
     }
+  };
+
+  const open = (next: GridKind) => {
+    if (next === kind) return;
+    setDrag(null);
+    setArmed(null);
+    setNotice('');
+    lastPress.current = null;
+    setKind(next);
   };
 
   const remove = () => chosen && dispatch({ type: 'remove', id: chosen.id });
@@ -395,18 +422,35 @@ export function Builder() {
   if (held) ghost = landing(held.placement, held.grab, heldAt(held));
   else if (armed && hover) ghost = landing(armedPlacement(armed), middleOf(armed.module, armed.rotation), hover);
 
+  const shownShield = builds.shield.placements.length > 0 ? shieldBench : null;
   let hint = notice;
   if (ghost && !ghost.ok) {
-    const result = checkPlacement(build, ghost.placement, MODULES, suit);
+    const result = checkPlacement(build, ghost.placement, MODULES, suit, otherLoad);
     if (!result.ok) hint = result.message;
   }
   if (!hint && armed) hint = `Tap the grid to place ${MODULES[armed.module].name}`;
+
+  const panel = {
+    build,
+    suit,
+    warnings,
+    onFight: () => setScreen('horde'),
+    onSelect: (id: string) => dispatch({ type: 'select', id }),
+  };
 
   return (
     <>
       <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''}`}>
         <header class="top">
-          <h1>Gun builder</h1>
+          <h1 class="unseen">Gun and shield builder</h1>
+          <div class="kinds" role="group" aria-label="What to build">
+            <TabButton active={kind === 'gun'} onPress={() => open('gun')}>
+              Gun
+            </TabButton>
+            <TabButton active={kind === 'shield'} onPress={() => open('shield')}>
+              Shield
+            </TabButton>
+          </div>
           <p class="hint" role="status">
             {hint}
           </p>
@@ -427,6 +471,7 @@ export function Builder() {
         </header>
 
         <Palette
+          kind={kind}
           armed={armed?.module ?? null}
           removing={held !== null && !held.isNew}
           onPress={pressPalette}
@@ -436,11 +481,11 @@ export function Builder() {
         <main>
           <div
             class="grid-frame"
-           
             onPointerMove={(e) => e.pointerType === 'mouse' && setHover({ x: e.clientX, y: e.clientY })}
             onPointerLeave={() => setHover(null)}
           >
             <GridView
+              kind={kind}
               build={build}
               selected={selected}
               hidden={held && !held.isNew ? held.placement.id : null}
@@ -471,15 +516,19 @@ export function Builder() {
           </TabButton>
           <TabButton active={tab === 'results'} onPress={() => setTab('results')}>
             <span class="tab-name">Results </span>
-            <b>{bench ? Math.round(bench.damagePerSecond) : 0}</b>
-            <span class="tab-unit"> damage/s</span>
+            {kind === 'gun' ? <b>{bench ? Math.round(bench.damagePerSecond) : 0}</b> : <b>{percent(shownShield?.stopped ?? 0)}</b>}
+            <span class="tab-unit">{kind === 'gun' ? ' damage/s' : ' blocked'}</span>
             {warnings.length > 0 && <i title="Has problems">!</i>}
           </TabButton>
         </div>
 
         <aside>
           {chosen && <Inspector placement={chosen} onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })} />}
-          <BenchPanel bench={bench} build={build} suit={suit} warnings={warnings} onWatch={() => setScreen('debug')} onFight={() => setScreen('horde')} onSelect={(id) => dispatch({ type: 'select', id })} />
+          {kind === 'gun' ? (
+            <BenchPanel bench={bench} onWatch={() => setScreen('debug')} {...panel} />
+          ) : (
+            <ShieldPanel bench={shownShield} {...panel} />
+          )}
         </aside>
 
         {held && !ghost && <Floating drag={held} at={heldAt(held)} cell={(contentRef.current?.getScreenCTM()?.a ?? 1) * CELL} />}
@@ -487,21 +536,28 @@ export function Builder() {
         {dialog === 'upgrades' && (
           <UpgradesDialog
             suit={suit}
-            build={build}
+            builds={builds}
             onChange={setSuit}
-            onResize={(next) => dispatch({ type: 'load', build: next })}
+            onResize={(which, next) => change[which]({ type: 'load', build: next })}
             onClose={() => setDialog(null)}
           />
         )}
         {dialog === 'builds' && (
           <BuildsDialog
+            kind={kind}
             build={build}
             onClose={() => setDialog(null)}
             onLoad={(next: Build, name, suitId) => {
-              const needs = buildLoad(next, MODULES);
-              const weak = needs.weight > suit.weightCap || needs.idlePower > suit.idlePowerCap;
-              if (suitId && weak) setSuit({ ...SUITS[suitId] });
-              // Keep the grid you have if the gun fits, or take the one it came with.
+              const own = buildLoad(next, MODULES);
+              const carries = (s: Suit) =>
+                own.weight + otherLoad.weight <= s.weightCap && own.idlePower + otherLoad.idlePower <= s.idlePowerCap;
+              const weak = !carries(suit);
+              if (suitId && weak) {
+                const stages = Object.keys(SUITS) as SuitId[];
+                const enough = stages.slice(stages.indexOf(suitId)).find((id) => carries(SUITS[id])) ?? 'late';
+                setSuit({ ...SUITS[enough] });
+              }
+              // Keep the grid you have if it fits, or take the one it came with.
               const fitted = resizeGrid(next, build, MODULES);
               dispatch({ type: 'load', build: fitted ?? next });
               setArmed(null);
@@ -513,10 +569,10 @@ export function Builder() {
         )}
       </div>
       {screen === 'range' && (
-        <RangeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
+        <RangeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} onFight={() => setScreen('horde')} />
       )}
-      {screen === 'horde' && <HordeScreen build={build} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
-      {screen === 'debug' && <DebugScreen build={build} suit={suit} onLeave={() => setScreen(null)} />}
+      {screen === 'horde' && <HordeScreen loadout={builds} suit={suit} bench={bench} onLeave={() => setScreen(null)} />}
+      {screen === 'debug' && <DebugScreen build={builds.gun} suit={suit} onLeave={() => setScreen(null)} />}
     </>
   );
 }

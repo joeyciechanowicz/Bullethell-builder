@@ -1,12 +1,12 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { STARTERS } from '../sim/content/starters.ts';
+import { ALL_STARTERS } from '../sim/content/starters.ts';
 import { MODULES } from '../sim/content/modules.ts';
-import { GUN_GRIDS, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
-import type { Build, GridSize, Suit } from '../sim/pipeline/types.ts';
-import { decodeBuild, encodeBuild } from './build-code.ts';
-import { loadSaved, storeSaved } from './storage.ts';
+import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
+import { decodeBuild, encodeBuild, kindOfCode } from './build-code.ts';
+import { type Builds, loadSaved, storeSaved } from './storage.ts';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -32,27 +32,27 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
 }
 
 const SUIT_NAMES = { early: 'Early game', mid: 'Mid game', late: 'Late game' };
-type SuitId = keyof typeof SUITS;
+export type SuitId = keyof typeof SUITS;
+const KINDS: readonly GridKind[] = ['gun', 'shield'];
 
 const sizeText = ({ width, height }: GridSize) => `${width} × ${height}`;
 const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.height === b.height;
 
 interface UpgradesDialogProps {
   suit: Suit;
-  build: Build;
+  builds: Builds;
   onChange(suit: Suit): void;
-  /** Gets the gun in its new grid. */
-  onResize(build: Build): void;
+  /** Gets the gun or shield in its new grid. */
+  onResize(kind: GridKind, build: Build): void;
   onClose(): void;
 }
 
 /** Stands in for the upgrades you will earn while playing. */
-export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: UpgradesDialogProps) {
-  const resize = (size: GridSize) => {
-    const resized = sameSize(size, build) ? null : resizeGrid(build, size, MODULES);
-    if (resized) onResize(resized);
+export function UpgradesDialog({ suit, builds, onChange, onResize, onClose }: UpgradesDialogProps) {
+  const resize = (kind: GridKind, size: GridSize) => {
+    const resized = sameSize(size, builds[kind]) ? null : resizeGrid(builds[kind], size, MODULES);
+    if (resized) onResize(kind, resized);
   };
-  const tooSmall = GUN_GRIDS.some((size) => !resizeGrid(build, size, MODULES));
   const slider = (key: 'weightCap' | 'idlePowerCap', label: string, max: number) => (
     <label class="slider">
       <span>
@@ -76,7 +76,7 @@ export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: Upg
         {(Object.keys(SUITS) as SuitId[]).map((id) => {
           const preset = SUITS[id];
           const suitMatches = (Object.keys(preset) as (keyof Suit)[]).every((key) => preset[key] === suit[key]);
-          const active = suitMatches && sameSize(STAGE_GRIDS[id], build);
+          const active = suitMatches && KINDS.every((kind) => sameSize(STAGE_GRIDS[id][kind], builds[kind]));
           return (
             <button
               key={id}
@@ -84,7 +84,7 @@ export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: Upg
               aria-pressed={active}
               onClick={() => {
                 onChange({ ...preset });
-                resize(STAGE_GRIDS[id]);
+                for (const kind of KINDS) resize(kind, STAGE_GRIDS[id][kind]);
               }}
             >
               {SUIT_NAMES[id]}
@@ -92,21 +92,9 @@ export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: Upg
           );
         })}
       </div>
-      <h3>Gun grid</h3>
-      <div class="row" role="group" aria-label="Gun grid">
-        {GUN_GRIDS.map((size) => (
-          <button
-            key={sizeText(size)}
-            type="button"
-            aria-pressed={sameSize(size, build)}
-            disabled={!resizeGrid(build, size, MODULES)}
-            onClick={() => resize(size)}
-          >
-            {sizeText(size)}
-          </button>
-        ))}
-      </div>
-      {tooSmall && <p class="quiet">Your gun covers {sizeText(coveredSize(build, MODULES))}, so it won't fit a smaller grid.</p>}
+      {KINDS.map((kind) => (
+        <GridSizes key={kind} kind={kind} build={builds[kind]} onPick={(size) => resize(kind, size)} />
+      ))}
       <h3>Suit</h3>
       {slider('weightCap', 'Weight limit', 200)}
       {slider('idlePowerCap', 'Power limit', 120)}
@@ -117,27 +105,54 @@ export function UpgradesDialog({ suit, build, onChange, onResize, onClose }: Upg
   );
 }
 
+function GridSizes({ kind, build, onPick }: { kind: GridKind; build: Build; onPick(size: GridSize): void }) {
+  const title = kind === 'gun' ? 'Gun grid' : 'Shield grid';
+  const sizes = GRID_SIZES[kind].map((size) => ({ size, fits: resizeGrid(build, size, MODULES) !== null }));
+  return (
+    <>
+      <h3>{title}</h3>
+      <div class="row" role="group" aria-label={title}>
+        {sizes.map(({ size, fits }) => (
+          <button key={sizeText(size)} type="button" aria-pressed={sameSize(size, build)} disabled={!fits} onClick={() => onPick(size)}>
+            {sizeText(size)}
+          </button>
+        ))}
+      </div>
+      {sizes.some((s) => !s.fits) && (
+        <p class="quiet">
+          Your {kind} covers {sizeText(coveredSize(build, MODULES))}, so it won't fit a smaller grid.
+        </p>
+      )}
+    </>
+  );
+}
+
 interface BuildsDialogProps {
+  kind: GridKind;
   build: Build;
   onLoad(build: Build, name: string, suit?: SuitId): void;
   onClose(): void;
 }
 
-export function BuildsDialog({ build, onLoad, onClose }: BuildsDialogProps) {
+export function BuildsDialog({ kind, build, onLoad, onClose }: BuildsDialogProps) {
   const [saved, setSaved] = useState(loadSaved);
   const [name, setName] = useState('');
   const [pasted, setPasted] = useState('');
   const [message, setMessage] = useState('');
-  const code = encodeBuild(build);
+  const code = encodeBuild(build, kind);
 
   const store = (next: typeof saved, done: string) => {
     setSaved(next);
     setMessage(storeSaved(next) ? done : 'This browser is blocking saves. Copy the code below instead.');
   };
   const load = (text: string, from: string) => {
-    const loaded = decodeBuild(text);
+    const loaded = decodeBuild(text, kind);
     if (loaded) onLoad(loaded, from);
-    else setMessage("That code isn't a gun this version can read.");
+    else setMessage(
+        kindOfCode(text) === kind
+          ? `That code isn't a ${kind} this version can read.`
+          : `That code is for a ${kindOfCode(text)}. Load it from the ${kindOfCode(text)} tab.`,
+      );
   };
 
   return (
@@ -145,9 +160,9 @@ export function BuildsDialog({ build, onLoad, onClose }: BuildsDialogProps) {
       <p role="status" class="dialog-message">
         {message}
       </p>
-      <h3>Starter guns</h3>
+      <h3>Starter {kind}s</h3>
       <ul class="build-list">
-        {STARTERS.map((s) => (
+        {ALL_STARTERS[kind].map((s) => (
           <li key={s.name}>
             <span>
               {s.name}
@@ -166,20 +181,20 @@ export function BuildsDialog({ build, onLoad, onClose }: BuildsDialogProps) {
         </li>
       </ul>
 
-      <h3>Your guns</h3>
+      <h3>Your {kind}s</h3>
       <form
         class="row"
         onSubmit={(e) => {
           e.preventDefault();
           const title = name.trim();
-          if (!title) return setMessage('Give this gun a name first.');
-          store([{ name: title, code }, ...saved.filter((s) => s.name !== title)], `Saved “${title}”.`);
+          if (!title) return setMessage(`Give this ${kind} a name first.`);
+          store([{ name: title, code }, ...saved.filter((s) => s.name !== title || kindOfCode(s.code) !== kind)], `Saved “${title}”.`);
           setName('');
         }}
       >
         <input
-          aria-label="Name for this gun"
-          placeholder="Name this gun"
+          aria-label={`Name for this ${kind}`}
+          placeholder={`Name this ${kind}`}
           maxLength={40}
           value={name}
           onInput={(e) => setName(e.currentTarget.value)}
@@ -187,7 +202,7 @@ export function BuildsDialog({ build, onLoad, onClose }: BuildsDialogProps) {
         <button type="submit">Save</button>
       </form>
       <ul class="build-list">
-        {saved.map((s) => (
+        {saved.filter((s) => kindOfCode(s.code) === kind).map((s) => (
           <li key={s.name}>
             <span>{s.name}</span>
             <button type="button" aria-label={`Load ${s.name}`} onClick={() => load(s.code, s.name)}>
@@ -206,7 +221,7 @@ export function BuildsDialog({ build, onLoad, onClose }: BuildsDialogProps) {
 
       <h3>Share</h3>
       <div class="row">
-        <input aria-label="Code for this gun" readOnly value={code} onFocus={(e) => e.currentTarget.select()} />
+        <input aria-label={`Code for this ${kind}`} readOnly value={code} onFocus={(e) => e.currentTarget.select()} />
         <button
           type="button"
           onClick={() =>
@@ -223,12 +238,12 @@ export function BuildsDialog({ build, onLoad, onClose }: BuildsDialogProps) {
         class="row"
         onSubmit={(e) => {
           e.preventDefault();
-          load(pasted, 'shared gun');
+          load(pasted, `shared ${kind}`);
         }}
       >
         <input
-          aria-label="Paste a gun code"
-          placeholder="Paste a gun code"
+          aria-label={`Paste a ${kind} code`}
+          placeholder={`Paste a ${kind} code`}
           value={pasted}
           onInput={(e) => setPasted(e.currentTarget.value)}
         />

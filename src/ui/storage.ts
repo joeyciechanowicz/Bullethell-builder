@@ -1,8 +1,8 @@
 import { MODULES } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
-import { GUN_GRIDS, SUITS } from '../sim/content/tuning.ts';
+import { GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
-import type { Build, Suit } from '../sim/pipeline/types.ts';
+import type { Build, GridKind, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 
 const WORK_KEY = 'gun-builder.work';
@@ -36,15 +36,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null;
 }
 
-export function loadWork(): { build: Build; suit: Suit } | null {
+export type Builds = Readonly<Record<GridKind, Build>>;
+
+export const NO_SHIELD: Build = { ...SHIELD_GRIDS[0], placements: [] };
+
+export function loadWork(): { builds: Builds; suit: Suit } | null {
   const data = read(WORK_KEY);
   if (!isRecord(data) || typeof data.code !== 'string') return null;
-  const build = decodeBuild(data.code);
-  if (!build) return null;
   // Work saved before grids could be upgraded was always in the second size.
-  const level = typeof data.grid === 'number' ? data.grid : 1;
-  const size = GUN_GRIDS[level] ?? build;
-  return { build: resizeGrid(build, size, MODULES) ?? build, suit: readSuit(data.suit) };
+  const gun = readBuild('gun', data.code, data.grid ?? 1);
+  if (!gun) return null;
+  // Older work has no shield.
+  const shield = readBuild('shield', data.shield, data.shieldGrid) ?? NO_SHIELD;
+  return { builds: { gun, shield }, suit: readSuit(data.suit) };
+}
+
+function readBuild(kind: GridKind, code: unknown, level: unknown): Build | null {
+  const build = typeof code === 'string' ? decodeBuild(code, kind) : null;
+  if (!build) return null;
+  const size = (typeof level === 'number' && GRID_SIZES[kind][level]) || build;
+  return resizeGrid(build, size, MODULES) ?? build;
 }
 
 function readSuit(data: unknown): Suit {
@@ -57,9 +68,16 @@ function readSuit(data: unknown): Suit {
   return suit;
 }
 
-export function saveWork(build: Build, suit: Suit): void {
-  const grid = GUN_GRIDS.findIndex((g) => g.width === build.width && g.height === build.height);
-  write(WORK_KEY, { code: encodeBuild(build), suit, grid });
+export function saveWork({ gun, shield }: Builds, suit: Suit): void {
+  const level = (kind: GridKind, build: Build) =>
+    GRID_SIZES[kind].findIndex((g) => g.width === build.width && g.height === build.height);
+  write(WORK_KEY, {
+    code: encodeBuild(gun),
+    suit,
+    grid: level('gun', gun),
+    shield: encodeBuild(shield, 'shield'),
+    shieldGrid: level('shield', shield),
+  });
 }
 
 export function loadSaved(): SavedBuild[] {

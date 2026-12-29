@@ -14,7 +14,7 @@ export interface Wait {
 
 /**
  * Knows when a gun will next fire, by running a copy of it ahead of time. The answer is
- * exact for as long as the trigger stays as it is.
+ * exact for as long as the trigger stays as it is and nothing else drains the battery.
  */
 export class ShotForecast {
   private readonly gun: Pipeline;
@@ -37,7 +37,9 @@ export class ShotForecast {
 
   /** Call after each step of the gun, with the trigger it was given and whether it fired. */
   step(triggerHeld: boolean, fired: boolean): void {
-    if (triggerHeld !== this.triggerHeld) {
+    // A shield using the same battery can hold a shot up, so look again if it is late.
+    const late = this.found && this.lead <= 1 && !fired;
+    if (triggerHeld !== this.triggerHeld || late) {
       this.triggerHeld = triggerHeld;
       this.ahead = this.gun.clone();
       this.lead = 0;

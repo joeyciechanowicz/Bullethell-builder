@@ -4,7 +4,11 @@ export const palette = (page: Page, name: string): Locator =>
   page.getByRole('navigation', { name: 'Modules' }).getByRole('button', { name });
 
 export const module = (page: Page, name: string): Locator =>
-  page.getByRole('group', { name: 'Gun grid' }).getByRole('button', { name });
+  page.getByRole('group', { name: /^(Gun|Shield) grid$/ }).getByRole('button', { name });
+
+/** Switches between building the gun and the shield. */
+export const openGrid = (page: Page, kind: 'Gun' | 'Shield'): Promise<void> =>
+  page.getByRole('group', { name: 'What to build' }).getByRole('button', { name: kind }).click();
 
 export async function load(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'Builds' }).click();

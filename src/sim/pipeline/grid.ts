@@ -1,4 +1,4 @@
-import type { Build, Cell, Dir, ModuleCatalog, ModuleDef, Placement, Port, Rotation, Suit } from './types.ts';
+import type { Build, Cell, Dir, GridKind, ModuleCatalog, ModuleDef, Placement, Port, Rotation, Suit } from './types.ts';
 
 const STEP: readonly Cell[] = [
   { x: 0, y: -1 },
@@ -191,16 +191,25 @@ export interface LayoutWarning {
 }
 
 /** Problems that do not block a build but probably aren't what the player meant. */
-export function layoutWarnings(build: Build, catalog: ModuleCatalog): LayoutWarning[] {
+export function layoutWarnings(build: Build, catalog: ModuleCatalog, kind: GridKind = 'gun'): LayoutWarning[] {
   const nodes = compileGrid(build, catalog);
   const warnings: LayoutWarning[] = [];
-  if (!nodes.some((n) => n.def.feeder)) warnings.push({ placementId: null, message: 'Nothing feeds this gun' });
-  if (!nodes.some((n) => n.def.process && n.def.outputs.length === 0)) {
-    warnings.push({ placementId: null, message: 'This gun has no barrel' });
+  const need = (found: (def: ModuleDef) => unknown, message: string) => {
+    if (!nodes.some((n) => found(n.def))) warnings.push({ placementId: null, message });
+  };
+  if (kind === 'gun') {
+    need((def) => def.feeder, 'Nothing feeds this gun');
+    need((def) => def.process && def.outputs.length === 0, 'This gun has no barrel');
+  } else {
+    // You can go without a shield, so an empty one is fine.
+    if (nodes.length === 0) return [];
+    need((def) => def.collector, 'Nothing catches hits');
+    need((def) => def.stopsHits, 'Nothing absorbs or reflects hits');
   }
   for (const node of nodes) {
     const placementId = node.placement.id;
-    if (node.links.some((l) => l === null)) {
+    // In a shield, open outputs are the way out.
+    if (kind === 'gun' && node.links.some((l) => l === null)) {
       warnings.push({ placementId, message: `${node.def.name} has an output that leads nowhere` });
     }
     if (node.def.inputs.length > 0 && !node.fedInputs.some(Boolean)) {

@@ -2,19 +2,20 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
 import type { BenchResult } from '../sim/bench.ts';
 import { FiringRange } from '../sim/combat/firing-range.ts';
+import type { Loadout } from '../sim/combat/arena.ts';
 import { MODULES } from '../sim/content/modules.ts';
-import type { Build, Suit } from '../sim/pipeline/types.ts';
+import type { Suit } from '../sim/pipeline/types.ts';
 import { CONTROLS_HELP, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 
 interface RangeScreenProps {
-  build: Build;
+  loadout: Loadout;
   suit: Suit;
   bench: BenchResult | null;
   onLeave(): void;
   onFight(): void;
 }
 
-export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScreenProps) {
+export function RangeScreen({ loadout, suit, bench, onLeave, onFight }: RangeScreenProps) {
   const arena = useRef<HTMLDivElement>(null);
   const [round, setRound] = useState(0);
   const [hud, setHud] = useState<{ damagePerSecond: number; gun: GunReading }>({ damagePerSecond: 0, gun: NO_READING });
@@ -23,7 +24,7 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
 
   useEffect(() => {
     const parent = arena.current!;
-    const range = new FiringRange(build, MODULES, suit, projectileLimit);
+    const range = new FiringRange(loadout, MODULES, suit, projectileLimit);
     return runArena(parent, {
       // Graphics load only when needed, so the builder itself opens quickly.
       open: async () => (await import('../render/range-view.ts')).RangeView.create(parent, range),
@@ -66,7 +67,9 @@ export function RangeScreen({ build, suit, bench, onLeave, onFight }: RangeScree
           <span class="phone-only">damage/s</span>
           <small>Bench test: {Math.round(expected)}</small>
         </div>
-        <GunGauges reading={hud.gun} />
+        <div class="gauges">
+          <GunGauges reading={hud.gun} />
+        </div>
       </div>
       {(problem || !hasMoved) && (
         <p class="range-help" role="status">
