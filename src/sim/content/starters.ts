@@ -130,6 +130,51 @@ export const STARTERS: readonly Starter[] = [
     hint: 'Leaves mines behind you, so keep moving and let them chase',
     ...on('gun', 'early', ['feeder', 1, 5, 1], ['conduit-left', 3, 5, 1], ['generator', 3, 3], ['mine-layer', 3, 1], ['radiator', 5, 3]),
   },
+  {
+    name: 'Hammer',
+    hint: 'One big slug a second, made fast. Shrugs off armour, but slow against swarms',
+    ...on(
+      'gun',
+      'mid',
+      ['heavy-feeder', 0, 4],
+      ['accelerator', 0, 2],
+      ['conduit-right', 0, 1],
+      ['accelerator', 1, 1, 1],
+      ['accelerator', 3, 1, 1],
+      ['long-barrel', 5, 1, 1],
+    ),
+  },
+  {
+    name: 'Furnace',
+    hint: 'No cooling, on purpose: the hotter it gets, the harder it hits',
+    ...on(
+      'gun',
+      'mid',
+      ['heat-feeder', 1, 3, 2],
+      ['conduit-left', 1, 5, 2],
+      ['conduit-left', 2, 5, 1],
+      ['generator', 2, 3],
+      ['furnace-accelerator', 2, 1],
+      ['scatter-muzzle', 2, 0],
+    ),
+  },
+  {
+    name: 'Twin resonator',
+    hint: 'Two lines meet, so packets arrive close enough together to resonate',
+    ...on(
+      'gun',
+      'mid',
+      ['feeder', 0, 0, 1],
+      ['generator', 2, 0, 1],
+      ['feeder', 0, 2, 1],
+      ['generator', 2, 2, 1],
+      ['merger', 4, 0, 1],
+      ['resonator', 6, 1, 1],
+      ['scatter-muzzle', 7, 1, 1],
+      ['coolant-pump', 5, 2],
+      ['radiator', 0, 1, 1],
+    ),
+  },
 ];
 
 export const STARTER_SHIELDS: readonly Starter[] = [

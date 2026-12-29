@@ -90,6 +90,7 @@ export abstract class Arena {
     for (const event of this.gun.step(triggerHeld)) {
       if (event.type !== 'shot') continue;
       fired = true;
+      this.autoAim.learn(event.shot);
       this.shoot(event.shot);
     }
     this.forecast.step(triggerHeld, fired);

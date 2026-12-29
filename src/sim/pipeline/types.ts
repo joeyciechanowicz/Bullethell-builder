@@ -77,6 +77,10 @@ export interface Work {
 export interface WorkContext {
   /** 1 at working temperature, higher when cool, lower when hot. */
   efficiency: number;
+  /** 0 is cold, 1 is overheated. */
+  temperature: number;
+  /** Steps since the last packet arrived. */
+  sinceLast: number;
   config: ModuleConfig;
   /** Packets a module is holding on to between arrivals. */
   held: Packet[];
@@ -97,7 +101,12 @@ export interface ModuleDef {
   /** Heat lost per second at 100% temperature. */
   venting: number;
   /** Emits raw slugs while the trigger is held. */
-  feeder?: { intervalTicks: number; charge: number };
+  feeder?: {
+    intervalTicks: number;
+    charge: number;
+    /** Velocity of new slugs at a given temperature. 1 if left out. */
+    velocity?(temperature: number): number;
+  };
   /** Shield: turns hits into packets, keeping some waiting while it is busy. */
   collector?: { queue: number; intervalTicks: number };
   /** Holds several packets at once, each for a fixed time. */

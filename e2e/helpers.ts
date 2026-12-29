@@ -1,10 +1,13 @@
 import type { Locator, Page } from '@playwright/test';
 
+/** Tells the accelerator from the furnace accelerator. */
+const startsWith = (name: string) => new RegExp(`^${name}`);
+
 export const palette = (page: Page, name: string): Locator =>
-  page.getByRole('navigation', { name: 'Modules' }).getByRole('button', { name });
+  page.getByRole('navigation', { name: 'Modules' }).getByRole('button', { name: startsWith(name) });
 
 export const module = (page: Page, name: string): Locator =>
-  page.getByRole('group', { name: /^(Gun|Shield) grid$/ }).getByRole('button', { name });
+  page.getByRole('group', { name: /^(Gun|Shield) grid$/ }).getByRole('button', { name: startsWith(name) });
 
 /** On an upright phone only one group of modules shows at a time, so this opens the right one. */
 export async function showInPalette(page: Page, name: string): Promise<Locator> {

@@ -60,7 +60,8 @@ export interface CarriedPacket {
 }
 
 export interface PipelineTotals {
-  slugCharge: number;
+  /** Damage that feeders put in for free. */
+  slugDamage: number;
   shots: number;
   damageFired: number;
   burnFired: number;
@@ -101,6 +102,8 @@ interface Runtime {
   /** Steps since the packets in the outbox became ready to leave. */
   blockedTicks: number;
   lastInput: number;
+  /** The step its newest packet arrived on. */
+  lastArrival: number;
   /** Until a feeder or collector can send its next packet. */
   cooldown: number;
   /** Collector: hits waiting to become packets. */
@@ -122,7 +125,7 @@ interface Move {
  */
 export class Pipeline {
   readonly totals: PipelineTotals = {
-    slugCharge: 0,
+    slugDamage: 0,
     shots: 0,
     damageFired: 0,
     burnFired: 0,
@@ -164,6 +167,7 @@ export class Pipeline {
       held: [],
       blockedTicks: 0,
       lastInput: -1,
+      lastArrival: -Infinity,
       cooldown: 0,
       queue: [],
       due: [],
@@ -330,11 +334,13 @@ export class Pipeline {
       if (def.feeder) {
         n.cooldown = Math.max(0, n.cooldown - 1);
         if (triggerHeld && n.cooldown === 0 && isEmpty(n)) {
-          const { charge, intervalTicks } = def.feeder;
-          n.outbox[0] = plainPacket(charge);
+          const { charge, intervalTicks, velocity } = def.feeder;
+          const slug = plainPacket(charge);
+          slug.momentum *= velocity?.(temperature(n)) ?? 1;
+          n.outbox[0] = slug;
           n.cooldown = intervalTicks;
-          this.observer?.fed(n.grid.placement.id, n.outbox[0]);
-          this.totals.slugCharge += charge;
+          this.observer?.fed(n.grid.placement.id, slug);
+          this.totals.slugDamage += slug.momentum;
         }
       }
 
@@ -537,9 +543,13 @@ export class Pipeline {
       return;
     }
     n.arrived = packet;
+    const sinceLast = this.tick - n.lastArrival;
+    n.lastArrival = this.tick;
     const output = this.thermal ? efficiency(temperature(n)) : 1;
     n.work = n.grid.def.process!(packet, {
       efficiency: output,
+      temperature: temperature(n),
+      sinceLast,
       config: n.grid.placement.config ?? {},
       held: n.held,
     });
