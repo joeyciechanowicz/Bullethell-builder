@@ -273,7 +273,7 @@ src/
   sim/        Pure game logic: no graphics, no browser APIs
     pipeline/   Grid, ports, packets, heat, power (used by gun and shield)
     combat/     Player, enemies, projectiles, collisions
-    content/    Modules, enemies, zones and loot, defined as data
+    content/    Modules, enemies, levels and loot, defined as data
   render/     PixiJS combat view
   ui/         Builder, debugger, menus and saves (Preact, with an SVG grid)
   app/        Game loop, input
@@ -321,8 +321,12 @@ tests with both mouse and emulated touch.
 | 14. Bosses | Three, each with its own attacks, in a lair beyond the core | Each asks for a different build, and good gear beats it with boosts |
 | 15. Legendaries | Found on bosses. The first five, with upgrades that change their name | Each one changes how you build |
 | 16. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
-| 17. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
-| 18. Storyline | Planned separately | The loop is fun without it |
+| 17. Star map and the Rim | A map of levels, the first cluster of three, a boss on each, and the story in one file | A new player can go from the first level to the third with the first suit |
+| 18. Threat | Each cluster can be made harder without end, once all of it is beaten | There is always a level that is a challenge and worth it |
+| 19. The Furnaces | Three levels about heat | Its levels play differently from the Rim |
+| 20. The Ironworks | Three levels about armour | The same |
+| 21. The Deep | Three levels of cold and dark, and the last boss | The old map is gone, and every module has a level of its own |
+| 22. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -349,15 +353,15 @@ If these fail, change the pipeline rules before building expeditions.
 Build at base, go on an expedition of 3 to 5 minutes, pick up loot, then leave with it or push
 deeper. Back at base, upgrade and rebuild.
 
-- **One map with three zones.** Each is more dangerous than the last, and has better loot.
-- **Exits in every zone** bank the haul. Dying loses the haul, but never your gear.
+- **A star map of levels.** Each has three stretches, every one more dangerous than the last, and a boss
+  at the end. See [Levels](#levels).
+- **Exits in every stretch** bank the haul. Dying loses the haul, but never your gear.
 - **Loot is heavy.** Picked-up modules slow you down like the ones you wear, so greed makes the
   way out harder.
 - **Crates give boosts** that last until the run ends. **Their guards carry the loot**: the last one to
-  fall always drops a module, and in the deepest zone a core half the time. Others drop modules too,
+  fall always drops a module, and in the hardest stretches sometimes a core. Others drop modules too,
   but less often.
-- **You choose a module to look for** before setting out. It turns up more often, in the zones that
-  have it, so you can farm for it.
+- **Choosing a level is choosing what to look for**, as each has only a few modules of its own.
 - **Danger rises slowly from the start.** Enemies get tougher and more numerous, hit harder, and drop more scrap
   and better modules. It is 9% up after a minute, 51% after four and doubled after about six and a half. Long runs pay,
   but in the end nobody can stay.
@@ -365,10 +369,56 @@ deeper. Back at base, upgrade and rebuild.
   and expeditions from there are practice: nothing found is kept. The Builds dialog switches
   between it and your gear.
 
+### Levels
+
+Twelve levels in four clusters, one after another. The first cluster is built.
+
+- **A level is beaten by defeating its boss and getting home.** That opens the next. Leaving earlier keeps
+  what you carry, but opens nothing. Beaten levels can be played again.
+- **They are meant to take 5 minutes or more**, and you can stay longer for more, as danger rises.
+- **Every module has one home level**, so each level has a focused set.
+
+| Cluster | Level | Design | Boss | Modules |
+|---|---|---|---|---|
+| The Rim, swarms | Landing | Open ground | The Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
+| | The Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | The Broodmother | Generator, igniter, mine layer |
+| | The Hive | Narrow and crowded, with carriers that burst into swarmers | The Hive | Collector, absorber, deflector plate, reflector |
+| The Furnaces, heat | Ash Fields | Vents erupt, and guns cool slowly | To come | Radiator, coolant pump, heat pipe, heat sink |
+| | Pipeworks | Narrow. Hold 3 valves while enemies close in | To come | Accelerator, merger, gate |
+| | The Kiln | | The Kiln | Heat feeder, furnace accelerator |
+| The Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | To come | Heavy feeder, compressor |
+| | The Line | Moving belts carry you, enemies and loot | To come | Crossover, overflow valve |
+| | The Ram | | The Ram | Rail barrel, warhead |
+| The Deep, cold and dark | Frozen Sea | You slide, and guns cool fast | To come | Chiller, nova ring |
+| | Blackout | You only see what is near you or lit by your shots | To come | Delay coil, pulse emitter |
+| | The Heart | | To come, and the last | Resonator, heat engine |
+
+**Until the other clusters are built**, the old map of three zones comes after the Rim as Wreckage. It has every
+module whose own level is yet to come, and the Kiln and the Ram take turns there.
+
+**Threat, the next step.** Once every level of a cluster is beaten, it can be played at Threat 2, then 3, and so on
+**without end**, so no build can farm safely forever. Each step has tougher enemies, more scrap and better odds of
+rares and epics. The Rim at Threat 4 is as hard as the Deep at Threat 1, and pays as well.
+
+In 64 simulated runs in the first suit, with a few stars and boosts:
+
+| Level | Beaten and home | Scrap brought home |
+|---|---|---|
+| Landing | 16 of 16 | About 400 |
+| The Nests | 18 of 24 | About 1,000 |
+| The Hive | 16 of 24 | About 2,700 |
+
+Most of the others got home without facing the boss. The bot goes straight from crate to crate, and meets the boss
+after 3 to 6 minutes. Players should take longer.
+
+**The story is in one file**, `src/story.ts`: every name of a cluster, level, stretch and boss, and every line.
+Nothing else depends on it, and saves only remember ids that are never shown, so it can all be rewritten freely.
+A line or two shows before a level and after beating it, and never has to be waited for.
+
 ### Boosts
 
 Stand on a crate, and choose 1 of 3 boosts, or some scrap instead. Each has 3 levels, and choosing
-it again raises it. Each zone has 5 crates, the first near the start.
+it again raises it. Each stretch has 5 or 6 crates, the first near the start.
 
 | Boost | For each level |
 |---|---|
@@ -396,7 +446,7 @@ it again raises it. Each zone has 5 crates, the first near the start.
 - **Deeper crates are better**: some boosts there go up two levels at once.
 - Effects are a share of the damage, never a chance for each hit, so fast and slow guns gain alike.
 
-Some boosts make a **pair**. Once you have both, every crate from the Foundry on offers it until you
+Some boosts make a **pair**. Once you have both, every crate from the second stretch on offers it until you
 take it. A pair has one level, and does something new:
 
 | Pair | From | What it does |
@@ -408,7 +458,7 @@ take it. A pair has one level, and does something new:
 A crate says when a boost can pair with one you have, so you can plan for it. Boosts also feed each
 other: arcs jump from explosions as well as from shots.
 
-**Balance**, from 48 simulated runs of each kind with four starter guns, upgraded a little:
+**Balance**, on the old map, from 48 simulated runs of each kind with four starter guns, upgraded a little:
 
 | Getting home from | With boosts | Without |
 |---|---|---|
@@ -423,17 +473,19 @@ other: arcs jump from explosions as well as from shots.
 
 ### Bosses
 
-A boss waits in **the lair**, at the top of the map beyond the core. No crate or exit is in there, so
-facing it is a choice.
+A boss waits in **the lair**, at the top of every level. No crate or exit is in there, so facing it is a
+choice, but only beating it opens the next level.
 
 | Boss | What it does | Below half health, it adds | Bring |
 |---|---|---|---|
+| The Sentry | Slow rings and small fans of shots | A spiral of shots | Anything. It is the first |
+| The Broodmother | Lays nests, up to three at once. Fans of shots, and marks that explode | Swarms called to its side | Enough damage to clear nests as well |
 | The Hive | Rings and fans of shots, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
 | The Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build, or a strong shield |
 | The Ram | Shows a line, then charges along it and throws out shots. Lines of explosions and wide fans | Four quick charges in a row | Heavy hits or burn, as it is armoured |
 
-- **You know who waits before you set out**, so you can build for it. The same one stays until you beat
-  it and get home, and then the next takes its place.
+- **You know who waits before you set out**, so you can build for it. Where two take turns, the same
+  one stays until you beat it and get home.
 - **Every attack gives a warning**, and they come in the same order, so a boss can be learned. Even the
   heaviest build has time to walk off marked ground.
 - **Lots of health**: 6 to 8 brutes' worth, and tougher with danger like everyone else. Boosts that take
@@ -441,7 +493,8 @@ facing it is a choice.
 - **It only fights while you are in the lair.** Step out and it stops, but gets back 5% of its health
   each second.
 - Fewer of the usual enemies come meanwhile. When it falls, everything around it falls too, **a way out
-  opens**, and it leaves 2 cores, 3 rares or better, and plenty of scrap. Legendaries come from here.
+  opens**, and it leaves 1 or 2 cores, 1 to 3 rares or better, and plenty of scrap. The last boss of each cluster also leaves
+  legendaries.
 - Practice runs in the test lab can start at any boss, with the boosts of a full run.
 
 In 144 simulated runs with boosts and lightly upgraded starter guns, 54 reached the lair fit to
@@ -449,12 +502,7 @@ fight and 48 of those won, most in 15 to 90 seconds. Without boosts, nobody did.
 
 ### Where modules come from
 
-| | Modules |
-|---|---|
-| From the start | Bullet feeder, generator, accelerator, scatter muzzle, radiator, collector, absorber, and unlimited conduits |
-| Every zone | Splitter, merger, gate, heat pipe, coolant pump, long barrel, mine layer, heat feeder, deflector plate |
-| From the middle zone | Heavy feeder, igniter, chiller, compressor, crossover, overflow valve, heat sink, delay coil, reflector |
-| Deepest zone | Rail barrel, nova ring, warhead, resonator, furnace accelerator, heat engine, pulse emitter |
+Each has one home level, listed under [Levels](#levels). Everyone starts with some, and with unlimited conduits.
 
 **Finding a module once unlocks it.** You can then place it as often as it fits, on the gun and the
 shield. Weight, power, heat and room are what limit a build, not how many copies you own.
@@ -485,7 +533,7 @@ tiers, **common, rare and epic**, with **5 stars** in each.
 | Rare | 150 | 40 |
 | Epic | 600 | 200 |
 
-In simulated runs, a trip to the first zone brings home about 80 scrap, one through two zones about
+On the old map, a simulated trip to the first zone brings home about 80 scrap, one through two zones about
 500 and one to the deepest about 2,000. A 5-star epic takes about 9,000 along the way, if most of it
 comes from the deepest zone.
 
@@ -496,7 +544,7 @@ comes from the deepest zone.
 | 1-star epic | 256 |
 | 5-star epic | 3,328 |
 
-Deeper zones also drop rares and epics, each worth many commons. In simulated runs, late gear brings
+Harder levels also drop rares and epics, each worth many commons. On the old map, late gear used to bring
 home 4 commons, 2 rares and 0.4 epics of a wanted deep module each time, which makes a 5-star epic
 about 25 runs of farming. It is meant to be a serious effort.
 
@@ -505,9 +553,12 @@ about 25 runs of farming. It is meant to be a serious effort.
 - **Found on bosses**, and nowhere else.
 - **One of a kind.** Each is found once, only one can be placed, and each does something no other
   module can.
-- **Your first win always leaves one**, then about one win in three, never one you already have. That
+- **The last boss of each cluster has its own**: the siphon from the Hive, the Sunheart from the Kiln and the
+  singularity barrel from the Ram. The other two come from any of them once you have its own. Later the phase link
+  will belong to the last boss, and the echo chamber to any boss at Threat 3 or higher.
+- **Your first is certain**, then about one win in three, never one you already have. That
   makes about 13 wins for all five. You have to pick it up and get home with it, like any other loot.
-- **Upgraded one by one**, five times each, with cores from the deepest zone: 2, 4, 7, 12 and then 20,
+- **Upgraded one by one**, five times each, with cores: 2, 4, 7, 12 and then 20,
   so 45 for each. The first boss leaves enough for the first upgrade.
 - **Every upgrade is a choice of stat, and adds its syllable to the name**: power *ka*, cooling
   *ve*, lightness *li*, low power use *no*, speed *zi*. Echo chamber becomes Echo Ka, Echo Kave,
@@ -554,8 +605,8 @@ What one upgrade does. Phase link shares cooling, lightness and low power betwee
 
 ### Materials
 
-- **Scrap**, from every zone and from duplicates of finished modules, pays for stars and tiers.
-- **Cores**, from the guards in the deepest zone, one to three a run, and from bosses, pay for legendaries.
+- **Scrap**, from every level and from duplicates of finished modules, pays for stars and tiers.
+- **Cores**, from every boss, and from guards in the hardest stretches, pay for legendaries.
 - **The suit costs both.** Its five parts are upgraded one by one, so you buy what your build needs most.
 
 | Part | From and to | Early steps, scrap | Later steps, scrap | Their cores |
@@ -566,7 +617,7 @@ What one upgrade does. Phase link shares cooling, lightness and low power betwee
 | Gun grid | 6 x 6, 8 x 6, 9 x 7, 10 x 8 | 400 | 2500, 6000 | 3, 8 |
 | Shield grid | 5 x 5, 6 x 6, 7 x 7 | 300 | 3000 | 4 |
 
-In simulated runs with modules at 4 stars or better, a try at two zones brings about 500 scrap, and one at the core about 2,500 to
+On the old map, with modules at 4 stars or better, a try at two zones brings about 500 scrap, and one at the core about 2,500 to
 3,700 with 2 or 3 cores. So the early steps, 2,320 scrap in all, take about 5 runs through two zones. The rest, 45,300 scrap
 and 46 cores, take about 20 to the core, with stars and legendaries competing for the same.
 
@@ -576,9 +627,7 @@ and 46 cores, take about 20 to the core, with stars and legendaries competing fo
 
 ### Later
 
-More maps, each pushing a different kind of build: cold areas that favour hot guns, armoured
-enemies that favour single heavy shots, dense swarms that favour splitting. Then a group of healing
-modules, more bosses, and more legendaries.
+A group of healing modules, and more legendaries.
 
 ## 8. Main risks
 

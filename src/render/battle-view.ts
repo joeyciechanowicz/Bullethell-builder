@@ -13,6 +13,10 @@ const LOOKS: Readonly<Record<FoeKind, { color: string; points: [number, number][
   swarmer: { color: '#ff4f7b', points: [[1.2, 0], [-0.9, 0.9], [-0.4, 0], [-0.9, -0.9]] },
   shooter: { color: '#b58cff', points: [[1.2, 0], [0, 0.9], [-1, 0], [0, -0.9]] },
   brute: { color: '#ff8a3c', points: polygon(6) },
+  carrier: { color: '#ffc04f', points: polygon(5) },
+  nest: { color: '#ff9a5c', points: star(10, 0.8) },
+  sentry: { color: '#6fd4ff', points: star(4, 0.7) },
+  brood: { color: '#ff9a5c', points: star(6, 0.78) },
   hive: { color: '#ff4f7b', points: star(8, 0.72) },
   kiln: { color: '#ff7a3c', points: star(5, 0.62) },
   ram: { color: '#c9b8ff', points: [[1.15, 0], [0.45, 0.6], [-0.2, 1], [-0.95, 0.7], [-0.6, 0], [-0.95, -0.7], [-0.2, -1], [0.45, -0.6]] },
@@ -78,12 +82,12 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
   private readonly hurtTint = new Sprite(Texture.WHITE);
   private pain = 0;
 
-  protected constructor(app: Application, fight: B, numbers: Readonly<Record<EnemyKind, number>>) {
+  protected constructor(app: Application, fight: B, numbers: Readonly<Partial<Record<EnemyKind, number>>>) {
     super(app, fight);
     for (const kind of FOE_KINDS) {
       const { color, points } = LOOKS[kind];
       const texture = this.keep(glowShape(color, FOES[kind].radius, points));
-      this.pools.set(kind, this.pool(texture, isBoss(kind) ? 1 : numbers[kind]));
+      this.pools.set(kind, this.pool(texture, isBoss(kind) ? 1 : (numbers[kind] ?? 0)));
     }
     this.enemyShots = this.pool(this.keep(glowDot(ENEMY_SHOT, ENEMY_SHOT_RADIUS * 2)), MAX_ENEMY_SHOTS);
     this.targets.addChild(this.popLayer);
@@ -115,9 +119,10 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
 
   protected drawTargets(ahead: number, elapsed: number): void {
     const { enemies, enemyShots, player, boss } = this.arena;
-    const used: Record<FoeKind, number> = { swarmer: 0, shooter: 0, brute: 0, hive: 0, kiln: 0, ram: 0 };
+    const used = Object.fromEntries(FOE_KINDS.map((kind) => [kind, 0])) as Record<FoeKind, number>;
     for (const e of enemies) {
       const p = this.pools.get(e.kind)![used[e.kind]++];
+      if (!p) continue;
       const struck = Math.max(0, (this.struck.get(e) ?? 0) - elapsed * 7);
       if (struck > 0) this.struck.set(e, struck);
       else this.struck.delete(e);

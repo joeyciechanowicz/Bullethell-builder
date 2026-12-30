@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { FOUND_FROM } from '../src/sim/content/loot.ts';
+import { LEVEL_IDS, LOOT_MODULES } from '../src/sim/content/levels.ts';
 import { LEGENDARIES } from '../src/sim/content/modules.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
@@ -243,11 +243,13 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await dialog.getByRole('button', { name: 'Close' }).tap();
 
     await page.getByRole('button', { name: 'Practice' }).tap();
+    await page.getByRole('button', { name: 'Next cluster' }).tap();
     const start = page.getByRole('combobox', { name: 'Start' });
     // The one with the most to say.
     await start.selectOption('ram');
     await expect(page.locator('.waiting')).toContainText('The Ram waits');
-    expect(await cutOff(page, 'dialog h2, .wanted span, .wanted small, .dialog-action button', edges)).toEqual([]);
+    await expect(page.getByRole('group', { name: 'The Drift' }).getByRole('button')).toBeInViewport({ ratio: 1 });
+    expect(await cutOff(page, 'dialog h2, .cluster-name *, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
     expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
@@ -265,11 +267,11 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await page.setViewportSize({ width: 375, height: 812 });
   await reserveEdges(page, edges);
   // One upgrade short of the best, with the most to say.
-  const modules = Object.fromEntries(FOUND_FROM.flat().map((id, i) => [id, { grade: 13, spare: i === 1 ? 768 : 0 }]));
-  await page.addInitScript(({ modules, legendaries }) => {
+  const modules = Object.fromEntries(LOOT_MODULES.map((id) => [id, { grade: 13, spare: id === 'generator' ? 768 : 0 }]));
+  await page.addInitScript(({ modules, legendaries, beaten }) => {
     localStorage.setItem('gun-builder.mode', '"gear"');
-    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, legendaries, wanted: null, started: true }));
-  }, { modules, legendaries: LEGENDARIES });
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, legendaries, beaten, started: true }));
+  }, { modules, legendaries: LEGENDARIES.slice(0, 1), beaten: LEVEL_IDS });
   await page.goto('/');
   expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
   await everyGroupFits(page, edges);
@@ -297,7 +299,19 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await openGrid(page, 'Shield');
   await everyGroupFits(page, edges);
   await page.getByRole('button', { name: 'Explore' }).tap();
-  expect(await cutOff(page, '.dialog-action button', edges)).toEqual([]);
+  const map = page.getByRole('dialog', { name: 'Star map' });
+  // Everything about every level is in view at once.
+  for (const cluster of ['The Rim', 'The Drift']) {
+    if (cluster !== 'The Rim') await map.getByRole('button', { name: 'Next cluster' }).tap();
+    else while (await map.getByRole('button', { name: 'Previous cluster' }).isEnabled()) await map.getByRole('button', { name: 'Previous cluster' }).tap();
+    const nodes = map.getByRole('group', { name: cluster }).getByRole('button');
+    await expect(nodes.first()).toBeInViewport({ ratio: 1 });
+    for (const node of await nodes.all()) {
+      await node.tap();
+      await expect(node).toHaveAttribute('aria-pressed', 'true');
+      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .node[aria-pressed=true] *, ${cluster === 'The Rim' ? '.level-facts p, .level-facts li, ' : ''}.dialog-action button`, edges)).toEqual([]);
+    }
+  }
 });
 
 test('a legendary can only be placed once', async ({ page }) => {

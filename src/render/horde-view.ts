@@ -1,5 +1,5 @@
 import type { HordeFight } from '../sim/combat/horde-fight.ts';
-import type { EnemyKind } from '../sim/content/enemies.ts';
+import type { HordeKind } from '../sim/content/enemies.ts';
 import { createApp } from './app.ts';
 import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
@@ -8,7 +8,7 @@ import { BattleView } from './battle-view.ts';
 const FEW = 12;
 
 export class HordeView extends BattleView<HordeFight> {
-  static async create(parent: HTMLElement, fight: HordeFight, numbers: Readonly<Record<EnemyKind, number>>): Promise<HordeView> {
+  static async create(parent: HTMLElement, fight: HordeFight, numbers: Readonly<Record<HordeKind, number>>): Promise<HordeView> {
     return new HordeView(await createApp(parent, GROUND), fight, numbers);
   }
 

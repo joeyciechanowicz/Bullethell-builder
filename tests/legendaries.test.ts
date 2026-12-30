@@ -5,7 +5,8 @@ import { Expedition } from '../src/sim/combat/expedition.ts';
 import { HordeFight } from '../src/sim/combat/horde-fight.ts';
 import { Shield } from '../src/sim/combat/shield.ts';
 import { LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
-import { rollFound, rollLegendary } from '../src/sim/content/loot.ts';
+import { LEVELS, LEVEL_IDS } from '../src/sim/content/levels.ts';
+import { legendariesFrom, OWN_LEGENDARY, rollFound, rollLegendary } from '../src/sim/content/loot.ts';
 import { LEGENDARIES, MODULES, type ModuleId, worksIn } from '../src/sim/content/modules.ts';
 import { SHOWCASES, STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { HEAT_PER_DAMAGE, STAGE_GRIDS, SUITS } from '../src/sim/content/tuning.ts';
@@ -44,7 +45,7 @@ describe('one of a kind', () => {
     expect(LEGENDARIES.filter((id) => owned(loot, id))).toEqual([]);
     expect(missing(loot, layout([['sunheart', 0, 0]]))).toEqual(['sunheart']);
     const random = createRandom(1);
-    const found = Array.from({ length: 3000 }, () => rollFound(2, null, random, 5).module);
+    const found = Array.from({ length: 3000 }, () => rollFound(LEVELS.old.stretches[2], random, 5).module);
     expect(found.some((id) => LEGENDARIES.includes(id))).toBe(false);
   });
 });
@@ -52,11 +53,14 @@ describe('one of a kind', () => {
 describe('finding them', () => {
   test('the first is certain, then about one win in three, and none turns up twice', () => {
     const random = createRandom(3);
+    const bosses = ['hive', 'kiln', 'ram'] as const;
     let wins = 0;
     for (let i = 0; i < 300; i++) {
       const have: ModuleId[] = [];
       while (have.length < LEGENDARIES.length) {
-        const found = rollLegendary(have, random);
+        // Whoever still has something to give.
+        const boss = bosses.find((b) => legendariesFrom(b, have).length > 0)!;
+        const found = rollLegendary(boss, have, random);
         wins++;
         if (have.length === 0) expect(found).not.toBeNull();
         if (!found) continue;
@@ -66,12 +70,24 @@ describe('finding them', () => {
     }
     expect(wins / 300).toBeGreaterThan(11.5);
     expect(wins / 300).toBeLessThan(14.5);
-    expect(rollLegendary(LEGENDARIES, random)).toBeNull();
+    expect(rollLegendary('hive', LEGENDARIES, random)).toBeNull();
+  });
+
+  test('every warden has its own, and gives the ones without a warden only after that', () => {
+    const random = createRandom(4);
+    for (const [boss, own] of Object.entries(OWN_LEGENDARY) as ['hive', ModuleId][]) {
+      expect(rollLegendary(boss, [], random)).toBe(own);
+      expect(legendariesFrom(boss, [own])).toEqual(['echo-chamber', 'phase-link']);
+    }
+    for (const boss of ['sentry', 'brood'] as const) expect(rollLegendary(boss, [], random)).toBeNull();
+    // Every one of them can be found somewhere.
+    const all = LEVEL_IDS.flatMap((id) => LEVELS[id].bosses).flatMap((boss) => [...legendariesFrom(boss, []), ...legendariesFrom(boss, Object.values(OWN_LEGENDARY))]);
+    expect(new Set(all)).toEqual(new Set(LEGENDARIES));
   });
 
   /** Beats the boss and picks up whatever legendary it leaves. */
   const win = (have: readonly ModuleId[]) => {
-    const trip = new Expedition({ gun: { width: 1, height: 1, placements: [] } }, MODULES, SUITS.mid, 1000, null, 1, 'hive', true, have);
+    const trip = new Expedition({ gun: { width: 1, height: 1, placements: [] } }, MODULES, SUITS.mid, 1000, { level: 'swarm', rehearse: true, legendaries: have });
     trip.player.y = LAIR_HEIGHT - 100;
     trip.step(STILL);
     Object.assign(trip.boss!.body, { health: 1, burning: 1000 });
@@ -88,10 +104,11 @@ describe('finding them', () => {
     const { legendary } = win([]);
     expect(LEGENDARIES).toContain(legendary);
     const before = startingLoot();
-    const after = bank(before, { scrap: 0, cores: 0, modules: [], legendary, boss: 'hive' });
+    const after = bank(before, { level: 'swarm', scrap: 0, cores: 0, modules: [], legendary, boss: 'hive' });
     expect(after.legendaries).toEqual([legendary]);
     expect(owned(after, legendary!)).toBe(true);
     expect(before.legendaries).toEqual([]);
+    expect(legendary).toBe('siphon');
     expect(win(LEGENDARIES).legendary).toBeNull();
   });
 });

@@ -10,8 +10,8 @@ export type BossStrike =
   | { kind: 'marks'; count: number; spread: number; radius: number; fuse: number; damage: number }
   /** Lines of marks running outwards, one of them at the player, one step further each beat. */
   | { kind: 'lines'; arms: number; step: number; radius: number; fuse: number; damage: number }
-  /** More enemies, beside the boss. */
-  | { kind: 'call'; enemy: EnemyKind; count: number }
+  /** More enemies, beside the boss. Never more than `most` of them at once, if it says so. */
+  | { kind: 'call'; enemy: EnemyKind; count: number; most?: number }
   /** Shows where it will go for `aim` seconds, then rushes there and throws out shots where it stops. */
   | { kind: 'charge'; aim: number; speed: number; seconds: number; shots: number; shotSpeed: number; damage: number };
 
@@ -28,16 +28,46 @@ export interface BossAttack {
   strike: BossStrike;
 }
 
-export interface BossDef extends EnemyDef {
+/** What a fight needs to know about anyone. */
+export type FoeDef = Omit<EnemyDef, 'name'>;
+
+/** Their names are part of the story. */
+export interface BossDef extends FoeDef {
   /** Comes round in this order, so it can be learned. */
   attacks: readonly BossAttack[];
 }
 
-export type BossKind = 'hive' | 'kiln' | 'ram';
+export type BossKind = 'sentry' | 'brood' | 'hive' | 'kiln' | 'ram';
 
 export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
+  sentry: {
+    hint: 'It hardly moves, and fires slow rings and fans. Slip through the gaps',
+    radius: 42,
+    speed: 30,
+    health: 1500,
+    armour: 0,
+    touchDamage: 15,
+    attacks: [
+      { wind: 1, beats: 2, every: 1, rest: 2, strike: { kind: 'ring', shots: 12, speed: 125, damage: 5 } },
+      { wind: 0.9, beats: 3, every: 0.7, rest: 2.2, strike: { kind: 'fan', shots: 3, spread: 0.7, speed: 170, damage: 5 } },
+      { wind: 1, beats: 18, every: 0.18, rest: 2.2, furious: true, strike: { kind: 'ring', shots: 2, speed: 140, damage: 5, turn: 0.35 } },
+    ],
+  },
+  brood: {
+    hint: 'It lays new nests as you fight. Clear them, or be swamped',
+    radius: 50,
+    speed: 50,
+    health: 2100,
+    armour: 0,
+    touchDamage: 18,
+    attacks: [
+      { wind: 1, beats: 1, every: 0.5, rest: 1.8, strike: { kind: 'call', enemy: 'nest', count: 1, most: 3 } },
+      { wind: 0.8, beats: 3, every: 0.6, rest: 1.8, strike: { kind: 'fan', shots: 5, spread: 1.1, speed: 185, damage: 6 } },
+      { wind: 0.9, beats: 4, every: 0.7, rest: 2, strike: { kind: 'marks', count: 2, spread: 160, radius: 70, fuse: 1.2, damage: 15 } },
+      { wind: 0.8, beats: 2, every: 0.8, rest: 2, furious: true, strike: { kind: 'call', enemy: 'swarmer', count: 6 } },
+    ],
+  },
   hive: {
-    name: 'The Hive',
     hint: 'It calls swarms to its side. Bring something that hits many at once',
     radius: 54,
     speed: 45,
@@ -53,7 +83,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   kiln: {
-    name: 'The Kiln',
     hint: 'It sets the ground off under you. Travel light, or bring a strong shield',
     radius: 50,
     speed: 40,
@@ -68,7 +97,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   ram: {
-    name: 'The Ram',
     hint: 'It is armoured, and charges at you. Bring heavy hits or burn',
     radius: 46,
     speed: 60,
@@ -85,11 +113,10 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
 };
 
 export const BOSS_KINDS = Object.keys(BOSSES) as BossKind[];
-export const nextBoss = (kind: BossKind): BossKind => BOSS_KINDS[(BOSS_KINDS.indexOf(kind) + 1) % BOSS_KINDS.length];
 
 export type FoeKind = EnemyKind | BossKind;
 /** Everyone there is to fight. */
-export const FOES: Readonly<Record<FoeKind, EnemyDef>> = { ...ENEMIES, ...BOSSES };
+export const FOES: Readonly<Record<FoeKind, FoeDef>> = { ...ENEMIES, ...BOSSES };
 export const isBoss = (kind: FoeKind): kind is BossKind => kind in BOSSES;
 
 /** Below this share of its health a boss is furious: it has another attack, and rests less. */

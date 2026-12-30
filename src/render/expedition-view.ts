@@ -1,13 +1,22 @@
 import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
 import type { Expedition } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
-import { CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, MAP_SIZE, ZONE_HEIGHT, ZONES } from '../sim/content/expedition.ts';
+import { CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT } from '../sim/content/expedition.ts';
+import type { LevelId } from '../sim/content/levels.ts';
 import type { Prize } from '../sim/content/loot.ts';
+import { createRandom } from '../sim/random.ts';
+import { STORY } from '../story.ts';
 import { createApp } from './app.ts';
 import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
 
-const ZONE_COLORS = [0x5cf2d6, 0xffb066, 0xff5c8a];
+/** One for each stretch. */
+const COLORS: Readonly<Record<LevelId, readonly [number, number, number]>> = {
+  plain: [0x5cf2d6, 0x6fd4ff, 0x9d9bff],
+  nests: [0xffd08a, 0xff9a5c, 0xff6f5c],
+  swarm: [0xffe45c, 0xffb03c, 0xff7ab8],
+  old: [0x5cf2d6, 0xffb066, 0xff5c8a],
+};
 const LAIR = 0xff4a4a;
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
@@ -18,7 +27,7 @@ export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0x
 const CRATE_SIGHT = 1300;
 /** More than any screen shows from the player to its edge. */
 const PICKUP_SIGHT = 900;
-const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60 };
+const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12 };
 
 export class ExpeditionView extends BattleView<Expedition> {
   private time = 0;
@@ -27,9 +36,9 @@ export class ExpeditionView extends BattleView<Expedition> {
     return new ExpeditionView(await createApp(parent, GROUND), run, MOST_ALIVE);
   }
 
-  protected constructor(app: Application, run: Expedition, numbers: Readonly<Record<EnemyKind, number>>) {
+  protected constructor(app: Application, run: Expedition, numbers: Readonly<Partial<Record<EnemyKind, number>>>) {
     super(app, run, numbers);
-    this.world.addChildAt(zones(), 0);
+    this.world.addChildAt(ground(run), 0);
   }
 
   override draw(ahead: number, elapsed: number): void {
@@ -39,9 +48,14 @@ export class ExpeditionView extends BattleView<Expedition> {
 
   protected override drawGround(): void {
     super.drawGround();
-    const { crates, exits, pickups, player } = this.arena;
+    const { crates, exits, pickups, player, size, nestsLeft } = this.arena;
     const g = this.ground;
     const beat = (Math.sin(this.time * 4) + 1) / 2;
+    // The way into the lair, for as long as it is shut.
+    if (nestsLeft.length > 0) {
+      for (const [y, alpha] of [[LAIR_HEIGHT - 14, 0.5], [LAIR_HEIGHT, 0.9]]) g.moveTo(0, y).lineTo(size.width, y).stroke({ width: 10, color: LAIR, alpha });
+      for (let x = 40; x < size.width; x += 80) g.moveTo(x - 18, LAIR_HEIGHT + 6).lineTo(x + 18, LAIR_HEIGHT - 20).stroke({ width: 6, color: LAIR, alpha: 0.9 });
+    }
     for (const { x, y, open, progress } of crates) {
       const color = open ? 0x4a4159 : CRATE;
       g.rect(x - 22, y - 16, 44, 32).fill({ color, alpha: 0.12 }).stroke({ width: 3, color });
@@ -77,9 +91,10 @@ export class ExpeditionView extends BattleView<Expedition> {
   }
 
   protected drawMarkers(): void {
-    const { crates, exits, pickups, player, zone, boss } = this.arena;
+    const { crates, exits, pickups, player, zone, boss, nestsLeft } = this.arena;
     if (boss) this.pointAtEnemy(boss.body, 1.8);
     const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
+    if (nestsLeft.length > 0) this.pointAtEnemy(nestsLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), 1.5);
     for (const crate of crates) if (!crate.open && far(crate) < CRATE_SIGHT) this.pointAt({ ...crate, radius: 0 }, CRATE);
     for (const p of pickups) if (p.kind === 'module' && p.found.tier === 'legendary') this.pointAt({ ...p, radius: 0 }, TIER_COLORS.legendary, 1.5);
     const exit = exits.reduce((a, b) => (far(b) < far(a) ? b : a), exits[zone]);
@@ -95,28 +110,78 @@ export class ExpeditionView extends BattleView<Expedition> {
   }
 }
 
-function zones(): Container {
+/** Everything about a level that never changes: its colors, its borders, and what lies on the floor. */
+function ground(run: Expedition): Container {
+  const { size, level, haul } = run;
   const all = new Container();
   const g = new Graphics();
   all.addChild(g);
+  const colors = COLORS[haul.level];
+  const { parts } = STORY.levels[haul.level];
   const border = (name: string, line: number, color: number) => {
-    g.moveTo(0, line).lineTo(MAP_SIZE.width, line).stroke({ width: 5, color, alpha: 0.6 });
-    for (const x of [MAP_SIZE.width * 0.2, MAP_SIZE.width * 0.5, MAP_SIZE.width * 0.8]) {
+    g.moveTo(0, line).lineTo(size.width, line).stroke({ width: 5, color, alpha: 0.6 });
+    for (const x of [0.2, 0.5, 0.8]) {
       const text = new BitmapText({ text: name, style: { fontFamily: 'sans-serif', fontSize: 34, fill: '#ffffff' } });
       text.tint = color;
       text.alpha = 0.7;
       text.anchor.set(0.5, 1);
-      text.position.set(x, line - 10);
+      text.position.set(size.width * x, line - 10);
       all.addChild(text);
     }
   };
-  ZONES.forEach(({ name }, zone) => {
-    const line = MAP_SIZE.height - zone * ZONE_HEIGHT;
-    const color = ZONE_COLORS[zone];
-    g.rect(0, line - ZONE_HEIGHT, MAP_SIZE.width, ZONE_HEIGHT).fill({ color, alpha: 0.025 });
-    if (zone > 0) border(name, line, color);
+  level.stretches.forEach((_, zone) => {
+    const line = size.height - zone * level.length;
+    g.rect(0, line - level.length, size.width, level.length).fill({ color: colors[zone], alpha: 0.05 });
   });
-  g.rect(0, 0, MAP_SIZE.width, LAIR_HEIGHT).fill({ color: LAIR, alpha: 0.06 });
+  scenery(g, run, (y) => colors[run.zoneAt(y)]);
+  for (const zone of [1, 2]) border(parts[zone], size.height - zone * level.length, colors[zone]);
+  g.rect(0, 0, size.width, LAIR_HEIGHT).fill({ color: LAIR, alpha: 0.06 });
   border('The lair', LAIR_HEIGHT, LAIR);
   return all;
+}
+
+const hexagon = (x: number, y: number, radius: number) =>
+  Array.from({ length: 6 }, (_, i) => [x + Math.cos((i * Math.PI) / 3) * radius, y + Math.sin((i * Math.PI) / 3) * radius]).flat();
+
+/** Faint shapes on the floor that make each level look its own. Nothing here gets in anyone's way. */
+function scenery(g: Graphics, { size, haul, nestsLeft }: Expedition, colorAt: (y: number) => number): void {
+  const random = createRandom(5);
+  switch (haul.level) {
+    case 'plain':
+      // Craters.
+      for (let y = 200; y < size.height; y += 130) {
+        const [x, radius, color] = [random() * size.width, 40 + random() * 120, colorAt(y)];
+        g.circle(x, y, radius).fill({ color, alpha: 0.03 }).stroke({ width: 3, color, alpha: 0.2 });
+        g.circle(x + radius * 0.12, y + radius * 0.12, radius * 0.72).stroke({ width: 2, color, alpha: 0.12 });
+      }
+      return;
+    case 'nests':
+      // Threads around each nest, and holes in the ground.
+      for (const { x, y } of nestsLeft) {
+        const color = colorAt(y);
+        for (let i = 0; i < 12; i++) {
+          const angle = (i / 12) * Math.PI * 2 + random() * 0.3;
+          const reach = 240 + random() * 160;
+          g.moveTo(x, y).lineTo(x + Math.cos(angle) * reach, y + Math.sin(angle) * reach).stroke({ width: 3, color, alpha: 0.22 });
+        }
+        for (const reach of [90, 160, 230]) g.circle(x, y, reach).stroke({ width: 2, color, alpha: 0.2 });
+      }
+      for (let y = 150; y < size.height; y += 160) {
+        const x = random() * size.width;
+        g.ellipse(x, y, 26 + random() * 30, 14 + random() * 14).fill({ color: 0x000000, alpha: 0.5 }).stroke({ width: 3, color: colorAt(y), alpha: 0.28 });
+      }
+      return;
+    case 'swarm':
+      // Comb growing in from both walls.
+      for (let y = 60; y < size.height; y += 104) {
+        const depth = [0, 1].map(() => 1 + Math.floor(random() * 5));
+        for (const side of [0, 1]) {
+          for (let i = 0; i < depth[side]; i++) {
+            const x = side ? size.width - i * 90 : i * 90;
+            const color = colorAt(y);
+            g.poly(hexagon(x, y + (i % 2) * 52, 54)).fill({ color, alpha: random() < 0.3 ? 0.12 : 0.03 }).stroke({ width: 3, color, alpha: 0.24 });
+          }
+        }
+      }
+  }
 }

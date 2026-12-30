@@ -5,7 +5,7 @@ import type { Loadout } from '../sim/combat/arena.ts';
 import { HordeFight } from '../sim/combat/horde-fight.ts';
 import {
   ENEMIES,
-  ENEMY_KINDS,
+  HORDE_KINDS,
   HORDE_LIMITS,
   type HordeSetup,
   HORDES,
@@ -62,7 +62,7 @@ export function HordeScreen({ loadout, suit, bench, onLeave }: HordeScreenProps)
 
 function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(setup: HordeSetup): void; onClose(): void }) {
   const [draft, setDraft] = useState(setup);
-  const total = ENEMY_KINDS.reduce((sum, kind) => sum + draft[kind], 0);
+  const total = HORDE_KINDS.reduce((sum, kind) => sum + draft[kind], 0);
   return (
     <Dialog title="Fight a horde" onClose={onClose}>
       <div class="row presets" role="group" aria-label="Ready-made hordes">
@@ -70,14 +70,14 @@ function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(s
           <button
             key={h.name}
             type="button"
-            aria-pressed={ENEMY_KINDS.every((kind) => h.setup[kind] === draft[kind])}
+            aria-pressed={HORDE_KINDS.every((kind) => h.setup[kind] === draft[kind])}
             onClick={() => setDraft({ ...h.setup, toughness: draft.toughness })}
           >
             {h.name}
           </button>
         ))}
       </div>
-      {ENEMY_KINDS.map((kind) => (
+      {HORDE_KINDS.map((kind) => (
         <label key={kind} class="slider">
           <span>
             {ENEMIES[kind].name} <output>{draft[kind]}</output>

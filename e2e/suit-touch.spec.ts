@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cellAt, load, module, openGrid } from './helpers.ts';
+import { cellAt, load, module, openGrid, showInPalette } from './helpers.ts';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 375, height: 674 } });
 
@@ -101,6 +101,18 @@ test('gear from when suits were free is kept, and what no longer fits is under B
   await page.reload();
   await expect(module(page, 'Accelerator')).toHaveCount(1);
   expect(await stored(page, 'saved')).toHaveLength(1);
+});
+
+test('a build that is too heavy is still there after a reload, for a new player too', async ({ page }) => {
+  await page.goto('/');
+  const at = await cellAt(page, 0.5, 0.5);
+  await (await showInPalette(page, 'Scatter muzzle')).tap();
+  await page.touchscreen.tap(at.x, at.y);
+  const count = await module(page, 'Scatter muzzle').count();
+  await page.waitForTimeout(500);
+  await page.reload();
+  await expect(module(page, 'Scatter muzzle')).toHaveCount(count);
+  expect(await stored(page, 'saved')).toBeNull();
 });
 
 test('the test lab still has every suit for free', async ({ page }) => {

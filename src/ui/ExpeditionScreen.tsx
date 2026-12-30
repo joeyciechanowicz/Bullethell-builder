@@ -1,22 +1,23 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
-import { bank, gradeIn, type Loot, owned } from '../sim/collection.ts';
+import { bank, gradeIn, isOpen, type Loot, nextLevel, owned } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
 import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
-import { BOSS_KINDS, BOSSES, type BossKind } from '../sim/content/bosses.ts';
+import type { BossKind } from '../sim/content/bosses.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
-import { ZONES } from '../sim/content/expedition.ts';
-import { FOUND_FROM, gradeOf, type Prize, tierOf, TIERS } from '../sim/content/loot.ts';
-import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { traitName } from '../sim/content/traits.ts';
+import { type LevelId, LOOT_MODULES } from '../sim/content/levels.ts';
+import { gradeOf, type Prize, TIERS } from '../sim/content/loot.ts';
+import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
+import { STORY } from '../story.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
-import { Dialog } from './Dialogs.tsx';
 import { BoostIcon } from './BoostIcon.tsx';
-import { gradeName, TierName } from './grades.tsx';
+import { TierName } from './grades.tsx';
+import { StarMap } from './StarMap.tsx';
+import { loadLevel, saveLevel } from './storage.ts';
 import { usePress } from './Tool.tsx';
 
 /** Lets the last moment play out before the result covers it. */
@@ -43,11 +44,19 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
   /** Which expedition this is, or 0 before the first. */
   const [round, setRound] = useState(0);
   const [planning, setPlanning] = useState(true);
+  const [level, setLevel] = useState<LevelId>(() => {
+    const last = loadLevel();
+    return last && (practice || isOpen(loot, last)) ? last : nextLevel(loot);
+  });
   /** The boss a practice run starts at, if any. */
   const [rehearse, setRehearse] = useState<BossKind | null>(null);
 
-  const start = (wanted: ModuleId | null, straightTo: BossKind | null) => {
-    onLoot({ ...loot, wanted });
+  const goTo = (next: LevelId) => {
+    setLevel(next);
+    saveLevel(next);
+  };
+  const start = (next: LevelId, straightTo: BossKind | null) => {
+    goTo(next);
     setRehearse(straightTo);
     setPlanning(false);
     setRound(round + 1);
@@ -56,7 +65,7 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
   return (
     <section class="range" aria-label="Expedition">
       {planning ? (
-        <PlanDialog loot={loot} practice={practice} blocked={blocked} straightTo={rehearse} onStart={start} onClose={onLeave} />
+        <StarMap loot={loot} practice={practice} blocked={blocked} first={level} onStart={start} onClose={onLeave} />
       ) : (
         <Run
           key={round}
@@ -64,112 +73,14 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
           suit={suit}
           loot={loot}
           practice={practice}
+          level={level}
           rehearse={rehearse}
           onLoot={onLoot}
+          onOpened={goTo}
           onAgain={() => setPlanning(true)}
           onLeave={onLeave}
         />
       )}
-    </section>
-  );
-}
-
-const ZONE_LABELS = ['Found everywhere', `From the ${ZONES[1].name} on`, `Only in ${ZONES[2].name[0].toLowerCase()}${ZONES[2].name.slice(1)}`];
-
-interface PlanDialogProps {
-  loot: Loot;
-  practice: boolean;
-  blocked: string;
-  straightTo: BossKind | null;
-  onStart(wanted: ModuleId | null, straightTo: BossKind | null): void;
-  onClose(): void;
-}
-
-function PlanDialog({ loot, practice, blocked, straightTo, onStart, onClose }: PlanDialogProps) {
-  const [wanted, setWanted] = useState(loot.wanted);
-  const [boss, setBoss] = useState(straightTo);
-  const waiting = BOSSES[boss ?? loot.boss];
-  const found = loot.legendaries.length;
-  const prize = found === 0 ? 'Your first win leaves a legendary module' : found < LEGENDARIES.length && 'It may leave a legendary module';
-  return (
-    <Dialog title="Expedition" onClose={onClose}>
-      <p>
-        {practice
-          ? 'A practice run, so nothing you find is kept. Crates hold boosts, and their guards carry the loot.'
-          : 'Go deeper for better loot, then stand on an exit to bring it home. If you fall, you lose what you carry, but never your gear.'}
-      </p>
-      {!practice && <p>Crates hold boosts that last until you leave. Their guards carry the loot.</p>}
-      <p class="waiting">
-        <b>{waiting.name}</b> waits beyond the core. {waiting.hint}. {!practice && prize && `${prize}.`}
-      </p>
-      <div class="plan-choices">
-        {practice && (
-          <label class="wanted">
-            <span>Start</span>
-            <select value={boss ?? ''} onChange={(e) => setBoss((e.currentTarget.value || null) as BossKind | null)}>
-              <option value="">At the beginning</option>
-              {BOSS_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  At {BOSSES[kind].name}, with boosts
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <label class="wanted">
-          <span>Look for</span>
-          <select value={wanted ?? ''} onChange={(e) => setWanted((e.currentTarget.value || null) as ModuleId | null)}>
-            <option value="">Anything</option>
-            {FOUND_FROM.map((modules, zone) => (
-              <optgroup key={zone} label={ZONE_LABELS[zone]}>
-                {modules.map((id) => (
-                  <option key={id} value={id}>
-                    {MODULES[id].name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-          <small>Turns up more often this time</small>
-        </label>
-      </div>
-      {!practice && <Stores loot={loot} />}
-      <div class="dialog-action">
-        {blocked && (
-          <p class="bad" role="alert">
-            {blocked}
-          </p>
-        )}
-        <button type="button" class="primary" disabled={blocked !== ''} onClick={() => onStart(wanted, boss)}>
-          Set out
-        </button>
-      </div>
-    </Dialog>
-  );
-}
-
-function Stores({ loot }: { loot: Loot }) {
-  const mine = FOUND_FROM.flat().filter((module) => owned(loot, module)).map((module) => ({ module, grade: gradeIn(loot, module) }));
-  return (
-    <section aria-label="Stores">
-      <h3>Everything you have</h3>
-      <p>
-        <b>{loot.scrap}</b> scrap, <b>{loot.cores}</b> {loot.cores === 1 ? 'core' : 'cores'}
-      </p>
-      <ul class="found-list" aria-label="Modules">
-        {loot.legendaries.map((module) => (
-          <li key={module}>
-            {traitName(MODULES[module], loot.traits[module] ?? [])}
-            <TierName tier="legendary" />
-          </li>
-        ))}
-        {mine.map(({ module, grade }) => (
-          <li key={module}>
-            {MODULES[module].name}
-            {grade > 0 && <b class={`tier-${tierOf(grade)}`}> {gradeName(grade)}</b>}
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
@@ -203,24 +114,31 @@ interface Hud {
   modules: number;
   /** 1 on setting out, and higher the longer you stay. */
   danger: number;
+  /** How many keep the lair shut. */
+  nests: number;
   /** Share of its health left, while it is fighting. */
   boss: number | null;
 }
 
 interface RunProps extends Omit<ExpeditionScreenProps, 'blocked'> {
+  level: LevelId;
   rehearse: BossKind | null;
+  /** A level that has just opened. */
+  onOpened(level: LevelId): void;
   onAgain(): void;
 }
 
-function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave }: RunProps) {
+function Run({ loadout, suit, loot, practice, level, rehearse, onLoot, onOpened, onAgain, onLeave }: RunProps) {
   /** As it was on setting out, to tell what is new. */
   const [before] = useState(loot);
   const arena = useRef<HTMLDivElement>(null);
   const gauges = useRef<HTMLDivElement>(null);
   const [run] = useState(
-    () => new Expedition(loadout, MODULES, suit, projectileLimit, loot.wanted, Math.random() * 2 ** 32, rehearse ?? loot.boss, rehearse !== null, practice ? [] : loot.legendaries),
+    () => new Expedition(loadout, MODULES, suit, projectileLimit, {
+      level, seed: Math.random() * 2 ** 32, boss: rehearse ?? loot.boss, rehearse: rehearse !== null, legendaries: practice ? [] : loot.legendaries,
+    }),
   );
-  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, boss: null });
+  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, boss: null });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [note, setNote] = useState<Prize | null>(null);
@@ -247,7 +165,11 @@ function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave
         if (run.offer) setOffer(run.offer);
         if (run.outcome === 'out there' || timer) return;
         // Banked at once, so closing the page now loses nothing.
-        if (run.outcome === 'home' && !practice) setSaved(onLoot(bank(before, run.haul)));
+        if (run.outcome === 'home' && !practice) {
+          const after = bank(before, run.haul);
+          setSaved(onLoot(after));
+          if (after.beaten.length > before.beaten.length) onOpened(nextLevel(after));
+        }
         timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
       report: (view) => {
@@ -257,7 +179,7 @@ function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave
         const { zone, health, haul, player, boss } = run;
         setHud({
           zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
-          scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger,
+          scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger, nests: run.nestsLeft.length,
           boss: boss?.awake ? boss.body.health / boss.body.maxHealth : null,
         });
         parent.dataset.player = `${Math.round(player.x)},${Math.round(player.y)}`;
@@ -301,11 +223,14 @@ function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave
           Leave
         </button>
         <div class="where">
-          <strong data-testid="zone">{hud.boss === null ? ZONES[zone].name : BOSSES[run.bossKind].name}</strong>
+          <strong data-testid="zone">{hud.boss === null ? STORY.levels[run.haul.level].parts[zone] : STORY.bosses[run.bossKind]}</strong>
           {hud.boss === null ? (
-            <small title="Enemies get tougher and drop more the longer you stay">Danger {Math.round(hud.danger * 100)}%</small>
+            <small title="Enemies get tougher and drop more the longer you stay">
+              {hud.nests > 0 && `${hud.nests} ${hud.nests === 1 ? 'nest' : 'nests'} left. `}
+              Danger {Math.round(hud.danger * 100)}%
+            </small>
           ) : (
-            <div class="boss-health" role="meter" aria-label={BOSSES[run.bossKind].name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss * 100)}>
+            <div class="boss-health" role="meter" aria-label={STORY.bosses[run.bossKind]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss * 100)}>
               <i style={{ width: `${hud.boss * 100}%` }} />
             </div>
           )}
@@ -444,7 +369,11 @@ interface ResultProps {
 function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps) {
   const { haul, seconds, kills } = run;
   const home = run.outcome === 'home';
-  const usual = FOUND_FROM.flat().flatMap((module) =>
+  const { name, parts, after } = STORY.levels[haul.level];
+  const won = home && !practice && haul.boss !== null;
+  const first = won && !before.beaten.includes(haul.level);
+  const opened = first ? nextLevel(bank(before, haul)) : null;
+  const usual = LOOT_MODULES.flatMap((module) =>
     TIERS.map((tier) => ({ module, tier, count: haul.modules.filter((f) => f.module === module && f.tier === tier).length })),
   );
   const items = haul.legendary ? [{ module: haul.legendary, tier: 'legendary' as const, count: 1 }, ...usual] : usual;
@@ -457,15 +386,21 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
     <Panel label="Result">
       <h2>{!home ? 'You fell' : practice ? 'You got out' : 'Home with your haul'}</h2>
       {practice ? <p>A practice run, so nothing is kept.</p> : !home && <p>Everything you carried is lost.</p>}
-      {haul.boss && <p class="beaten">You beat {BOSSES[haul.boss].name}.</p>}
+      {haul.boss && (
+        <p class="beaten">
+          You beat {STORY.bosses[haul.boss]}.{opened && opened !== haul.level && ` ${STORY.levels[opened].name} is now open.`}
+        </p>
+      )}
+      {first && <p class="story">{after}</p>}
+      {home && !practice && !haul.boss && !before.beaten.includes(haul.level) && <p>To beat {name}, defeat {STORY.bosses[run.bossKind]} too.</p>}
       {!saved && <p class="bad">This browser won't save your haul, so it lasts until you close the page.</p>}
       <dl aria-label="The expedition">
         <dt>Time</dt>
         <dd>
           {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, '0')}
         </dd>
-        <dt>Deepest zone</dt>
-        <dd>{ZONES[run.deepest].name}</dd>
+        <dt>Got as far as</dt>
+        <dd>{parts[run.deepest]}</dd>
         <dt>Defeated</dt>
         <dd>{kills}</dd>
         <dt>Scrap</dt>
@@ -479,7 +414,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
       <FoundList items={items} gained={gain} />
       <div class="row">
         <button type="button" class="primary" onClick={onAgain}>
-          Go again
+          Star map
         </button>
         <button type="button" onClick={onLeave}>
           Back to builder

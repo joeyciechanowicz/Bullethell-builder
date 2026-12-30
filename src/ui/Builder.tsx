@@ -2,7 +2,7 @@ import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
 import { addTrait, gradeIn, type Loot, missing, owned, resetTraits, wear } from '../sim/collection.ts';
-import { zoneOf } from '../sim/content/loot.ts';
+import { isLootModule } from '../sim/content/levels.ts';
 import { isLegendary, LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { STARTERS } from '../sim/content/starters.ts';
 import { traitName } from '../sim/content/traits.ts';
@@ -126,7 +126,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const [labGrade, setLabGrade] = useState(loadLabGrade);
   const [labTraits, setLabTraits] = useState(loadLabTraits);
   /** How upgraded a module is. Null for conduits, which never are, and legendaries, which have traits. */
-  const gradeOf = (module: ModuleId): number | null => (zoneOf(module) < 0 ? null : mode === 'lab' ? labGrade : gradeIn(loot, module));
+  const gradeOf = (module: ModuleId): number | null => (!isLootModule(module) ? null : mode === 'lab' ? labGrade : gradeIn(loot, module));
   const traitsOf = (module: ModuleId) => (mode === 'lab' ? labTraits : loot.traits)[module];
   const nameOf = (module: ModuleId): string => traitName(MODULES[module], traitsOf(module) ?? []);
   const asWorn = (p: Placement): Placement => ({ ...p, grade: gradeOf(p.module as ModuleId) ?? 0, traits: traitsOf(p.module as ModuleId) });
@@ -644,7 +644,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
               placement={worn[kind].placements.find((p) => p.id === chosen.id) ?? chosen}
               onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })}
               onUpgrade={
-                isLegendary(chosen.module as ModuleId) || (mode === 'gear' && zoneOf(chosen.module as ModuleId) >= 0)
+                isLegendary(chosen.module as ModuleId) || (mode === 'gear' && isLootModule(chosen.module as ModuleId))
                   ? () => {
                       setImproving(chosen.module as ModuleId);
                       setDialog('upgrades');

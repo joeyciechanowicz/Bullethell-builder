@@ -1,4 +1,6 @@
 import { graded } from '../pipeline/graded.ts';
+import type { BossKind } from './bosses.ts';
+import type { Stretch } from './levels.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from './modules.ts';
 
 export const TIERS = ['common', 'rare', 'epic'] as const;
@@ -38,54 +40,38 @@ export interface Prize {
 /** What everyone begins with: enough for the simplest gun and shield. */
 export const STARTING_SET: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber'];
 
-/** What each zone adds to the zones before it. Conduits are never loot, as everyone has plenty. */
-export const FOUND_FROM: readonly (readonly ModuleId[])[] = [
-  [...STARTING_SET, 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
-  ['heavy-feeder', 'igniter', 'chiller', 'compressor', 'crossover', 'overflow-valve', 'heat-sink', 'delay-coil', 'reflector'],
-  ['rail-barrel', 'nova-ring', 'warhead', 'resonator', 'furnace-accelerator', 'heat-engine', 'pulse-emitter'],
-];
-
-/** How often a zone gives one of its own modules, rather than one from an earlier zone. */
-const OWN_SHARE = 0.55;
-/** How often it is the module you set out to find, in the zones that have it. */
-const WANTED_SHARE = 0.4;
-
 /** The best odds of a rare and an epic, however long you stay. */
 const BEST_CHANCES = { rare: 0.4, epic: 0.08 };
 
-/** Chance of each tier, by zone. */
-const TIER_CHANCES: readonly Readonly<Record<Tier, number>>[] = [
-  { common: 1, rare: 0, epic: 0 },
-  { common: 0.88, rare: 0.12, epic: 0 },
-  { common: 0.62, rare: 0.24, epic: 0.045 },
-];
-
 const pick = <T>(items: readonly T[], random: () => number): T => items[Math.floor(random() * items.length)];
 
-/** The first zone a module is found in, or -1 for one that is never loot. */
-export const zoneOf = (module: ModuleId): number => FOUND_FROM.findIndex((modules) => modules.includes(module));
-
 /** `danger` is 1 at first, and raises the odds of better tiers as it grows. */
-export function rollFound(zone: number, wanted: ModuleId | null, random: () => number, danger = 1): Found {
-  let module: ModuleId;
-  if (wanted && zoneOf(wanted) >= 0 && zoneOf(wanted) <= zone && random() < WANTED_SHARE) module = wanted;
-  else {
-    const from = zone === 0 || random() < OWN_SHARE ? zone : Math.floor(random() * zone);
-    module = pick(FOUND_FROM[from], random);
-  }
-  const epic = Math.min(BEST_CHANCES.epic, TIER_CHANCES[zone].epic * danger);
-  const rare = Math.min(BEST_CHANCES.rare, TIER_CHANCES[zone].rare * danger);
+export function rollFound({ modules, tiers }: Pick<Stretch, 'modules' | 'tiers'>, random: () => number, danger = 1): Found {
+  const module = pick(modules, random);
+  const epic = Math.min(BEST_CHANCES.epic, tiers.epic * danger);
+  const rare = Math.min(BEST_CHANCES.rare, tiers.rare * danger);
   const roll = random();
   const tier = roll < epic ? 'epic' : roll < epic + rare ? 'rare' : 'common';
   return { module, tier };
 }
 
+/** The bosses that leave legendaries, and which one is theirs. */
+export const OWN_LEGENDARY: Readonly<Partial<Record<BossKind, ModuleId>>> = { hive: 'siphon', kiln: 'sunheart', ram: 'singularity-barrel' };
 /** How often a boss leaves a legendary, once you have one. */
 const LEGENDARY_CHANCE = 1 / 3;
 
+/** What a boss could still leave. Those with no boss of their own come from any, once you have its own. */
+export function legendariesFrom(boss: BossKind, have: readonly ModuleId[]): ModuleId[] {
+  const own = OWN_LEGENDARY[boss];
+  if (!own) return [];
+  if (!have.includes(own)) return [own];
+  const taken = Object.values(OWN_LEGENDARY);
+  return LEGENDARIES.filter((module) => !taken.includes(module) && !have.includes(module));
+}
+
 /** What a boss leaves behind. Your first is certain, and none ever turns up twice. */
-export function rollLegendary(have: readonly ModuleId[], random: () => number): ModuleId | null {
-  const left = LEGENDARIES.filter((module) => !have.includes(module));
+export function rollLegendary(boss: BossKind, have: readonly ModuleId[], random: () => number): ModuleId | null {
+  const left = legendariesFrom(boss, have);
   if (left.length === 0 || (have.length > 0 && random() >= LEGENDARY_CHANCE)) return null;
   return pick(left, random);
 }

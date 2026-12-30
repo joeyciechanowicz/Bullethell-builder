@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { canTake, gradeIn, type Loot, nextStep, owned, type Step, upgrade } from '../sim/collection.ts';
-import { FOUND_FROM } from '../sim/content/loot.ts';
+import { LOOT_MODULES } from '../sim/content/levels.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { gainText, Grade } from './grades.tsx';
 import { ModulePicture } from './Palette.tsx';
@@ -20,7 +20,7 @@ export function Workshop({ loot, first, onLoot }: WorkshopProps) {
       const step = nextStep(loot, id);
       return id === first ? 2 : step && canTake(loot, step) ? 1 : 0;
     };
-    return FOUND_FROM.flat().filter((id) => owned(loot, id)).sort((a, b) => rank(b) - rank(a));
+    return LOOT_MODULES.filter((id) => owned(loot, id)).sort((a, b) => rank(b) - rank(a));
   });
   return (
     <>

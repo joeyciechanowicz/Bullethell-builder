@@ -24,7 +24,7 @@ export interface Mark extends Spot {
 export interface BossActs {
   shoot(from: Spot, angle: number, speed: number, damage: number): void;
   mark(at: Spot, radius: number, fuse: number, damage: number): void;
-  call(kind: EnemyKind, at: Spot): void;
+  call(kind: EnemyKind, at: Spot, most?: number): void;
   random(): number;
 }
 
@@ -141,7 +141,7 @@ export class Boss {
         for (let i = 0; i < strike.count; i++) {
           const angle = ((i + acts.random()) / strike.count) * FULL_TURN;
           const out = body.radius + 40;
-          acts.call(strike.enemy, { x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out });
+          acts.call(strike.enemy, { x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out }, strike.most);
         }
         return;
       case 'charge':

@@ -880,11 +880,164 @@ select {
   text-shadow: 0 0 6px var(--ground);
 }
 
-.plan-choices {
+/* Always the same height, so the levels stay under your finger as you look from one to the next. */
+dialog:has(.star-map) {
+  height: 660px;
+}
+
+.dialog-body:has(.star-map) {
+  grid-template-rows: auto 1fr;
+  min-height: 100%;
+}
+
+.star-map {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  align-items: start;
-  gap: 8px 14px;
+  grid-template-rows: auto 1fr;
+  gap: 10px;
+}
+
+.sky {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: radial-gradient(circle at 30% 20%, #2a1c44, #0c0a10 75%);
+}
+
+/* A swipe moves from one cluster to the next. */
+.clusters {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.cluster {
+  position: relative;
+  flex: 0 0 100%;
+  height: 184px;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+
+.cluster svg {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  fill: #fff;
+}
+
+.cluster line {
+  stroke: var(--line);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
+}
+
+.cluster line.open {
+  stroke: var(--good);
+  stroke-dasharray: none;
+}
+
+.cluster-name {
+  position: absolute;
+  inset: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.cluster-name h3 {
+  margin: 0;
+}
+
+.cluster-name button {
+  width: 48px;
+  border: 0;
+  background: none;
+  font-size: 26px;
+  pointer-events: auto;
+}
+
+.node {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  width: 96px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  line-height: 1.15;
+  transform: translate(-50%, -32px);
+}
+
+.node i {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  margin: 6px;
+  place-items: center;
+  border: 3px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  font-size: 20px;
+  font-style: normal;
+  font-weight: 700;
+}
+
+.node.open i {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.node.done i {
+  border-color: var(--good);
+  background: #17433e;
+  color: var(--good);
+}
+
+.node.locked span {
+  color: var(--quiet);
+}
+
+.node[aria-pressed='true'] {
+  box-shadow: none;
+}
+
+.node[aria-pressed='true'] i {
+  outline: 2px solid var(--ink);
+  outline-offset: 3px;
+}
+
+.level-facts,
+.level-facts section {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+}
+
+.level-facts {
+  grid-template-rows: 1fr auto;
+  align-content: stretch;
+}
+
+.level-facts h3 {
+  margin: 0;
+}
+
+.level-facts p {
+  font-size: 14px;
+}
+
+.level-facts .found-list {
+  margin: 2px 0;
+}
+
+.story {
+  color: var(--quiet);
+  font-style: italic;
 }
 
 .wanted {
@@ -1404,6 +1557,21 @@ dialog::backdrop {
 
 /* Phones held sideways: everything narrower, tools beside the grid. */
 @media (max-height: 480px) and (orientation: landscape) {
+  /* The map beside what is known about the level. */
+  dialog:has(.star-map) {
+    width: min(760px, calc(100vw - 24px - env(safe-area-inset-left) - env(safe-area-inset-right)));
+  }
+
+  .star-map {
+    grid-template: 1fr / 1fr 1fr;
+  }
+
+  .sky {
+    position: sticky;
+    top: 0;
+    align-self: start;
+  }
+
   /* Too little height to keep the button in view as well. */
   .shaper-choices {
     grid-template-columns: 1fr 1fr;

@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import { benchTest, shieldTest } from '../src/sim/bench.ts';
 import { type Loot, nextStep, startingLoot, upgrade, wear } from '../src/sim/collection.ts';
-import { FOUND_FROM, gradeOf, SPARES_PER_STAR, STAR_COST, starsOf, starWorth, tierOf, TIERS, worthOf } from '../src/sim/content/loot.ts';
+import { LOOT_MODULES } from '../src/sim/content/levels.ts';
+import { gradeOf, SPARES_PER_STAR, STAR_COST, starsOf, starWorth, tierOf, TIERS, worthOf } from '../src/sim/content/loot.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { FIRST_SUIT } from '../src/sim/content/suit-parts.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
@@ -10,7 +11,7 @@ import { graded } from '../src/sim/pipeline/graded.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
 
-const having = (grade: number, spare: number, scrap = 1e6): Loot => ({ scrap, cores: 0, legendaries: [], traits: {}, suit: FIRST_SUIT, wanted: null, boss: 'hive', modules: { generator: { grade, spare } } });
+const having = (grade: number, spare: number, scrap = 1e6): Loot => ({ scrap, cores: 0, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: [], boss: 'kiln', modules: { generator: { grade, spare } } });
 const at = (build: Build, grade: number): Build => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
 
 describe('stars and tiers', () => {
@@ -58,7 +59,7 @@ describe('wearing upgraded modules', () => {
   });
 
   test('every module that can be found gets better at something, and never heavier or hungrier', () => {
-    for (const id of FOUND_FROM.flat()) {
+    for (const id of LOOT_MODULES) {
       const [before, after] = [MODULES[id], graded(MODULES[id], BEST_GRADE)];
       expect(after.weight, id).toBeLessThanOrEqual(before.weight);
       expect(after.idlePower, id).toBeLessThanOrEqual(before.idlePower);

@@ -24,15 +24,21 @@ async function setOut(page: Page): Promise<void> {
   await page.locator('[data-testid=arena][data-player]').waitFor();
 }
 
-test('an expedition remembers what to look for, moves with one thumb, and asks before giving up', async ({ page }) => {
+test('an expedition starts from the star map, moves with one thumb, and asks before giving up', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 708 });
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore' }).tap();
-  await page.getByRole('combobox', { name: 'Look for' }).selectOption('Igniter');
+  const map = page.getByRole('dialog', { name: 'Star map' });
+  await expect(map).toContainText('The Sentry waits at the end');
+  await expect(map.getByRole('list', { name: 'Found here' }).getByRole('listitem')).toHaveText(['Bullet feeder 1★', 'Scatter muzzle 1★', 'Splitter New', 'Long barrel New']);
+  // The next one is still shut.
+  await map.getByRole('button', { name: 'The Nests, locked' }).tap();
+  await expect(map).toContainText('Beat Landing and get home to open this level');
+  await expect(map.getByRole('button', { name: 'Set out' })).toBeDisabled();
+  await map.getByRole('button', { name: 'Landing' }).tap();
   await page.getByRole('button', { name: 'Set out' }).tap();
   await page.locator('[data-testid=arena][data-player]').waitFor();
-  await expect(page.getByTestId('zone')).toHaveText('Outskirts');
-  expect((await stored(page)).wanted).toBe('igniter');
+  await expect(page.getByTestId('zone')).toHaveText('Crash site');
 
   const start = await playerAt(page);
   const fingers = await Fingers.on(page);
@@ -56,19 +62,32 @@ test('an expedition remembers what to look for, moves with one thumb, and asks b
   expect((await stored(page)).scrap).toBe(0);
 });
 
-test('what was brought home is kept, and shown before the next expedition', async ({ page }) => {
+test('the star map remembers what you beat, and where you last went', async ({ page }) => {
   await page.addInitScript(() => {
-    const modules = { gate: { common: 2, rare: 1, epic: 0 }, conduit: { common: 9 }, nonsense: { common: 1 } };
-    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 120, cores: 1, modules, wanted: 'warhead', started: true }));
+    const modules = { gate: { common: 2, rare: 1, epic: 0 }, conduit: { common: 9 }, nonsense: { common: 1 }, igniter: { grade: 5, spare: 0 } };
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 120, cores: 1, modules, wanted: 'warhead', beaten: ['plain', 'nests', 'nowhere'], boss: 'hive', started: true }));
   });
   await page.goto('/');
+  const map = page.getByRole('dialog', { name: 'Star map' });
   await page.getByRole('button', { name: 'Explore' }).tap();
-  const stores = page.getByRole('region', { name: 'Stores' });
-  await expect(stores).toContainText('120 scrap, 1 core');
-  // Saved before there were bosses, so the first one waits.
-  await expect(page.getByRole('dialog')).toContainText('The Hive waits beyond the core');
-  await expect(stores.getByRole('listitem')).toHaveText(['Gate Rare 1★']);
-  await expect(page.getByRole('combobox', { name: 'Look for' })).toHaveValue('warhead');
+  // The first that is still to be beaten.
+  await expect(map).toContainText('The Hive waits at the end');
+  await expect(map).toContainText('Your first win leaves a legendary module');
+  await map.getByRole('button', { name: 'The Nests, beaten' }).tap();
+  await expect(map.getByRole('list', { name: 'Found here' })).toContainText('Igniter Rare 1★');
+  await map.getByRole('button', { name: 'Set out' }).tap();
+  await expect(page.locator('.where')).toContainText('3 nests left');
+  await page.reload();
+  await page.getByRole('button', { name: 'Explore' }).tap();
+  await expect(map.getByRole('button', { name: 'The Nests, beaten' })).toHaveAttribute('aria-pressed', 'true');
+
+  // A swipe goes to the next cluster, which is still shut.
+  await map.locator('.clusters').evaluate((all) => all.scrollTo({ left: all.clientWidth }));
+  await expect(map.getByRole('heading', { name: 'The Drift' })).toBeVisible();
+  await expect(map).toContainText('Beat The Hive and get home to open this level');
+  await map.getByRole('button', { name: 'Previous cluster' }).tap();
+  await expect(map.getByRole('button', { name: 'The Hive' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(map.getByRole('button', { name: 'The Hive' })).toBeInViewport({ ratio: 1 });
 });
 
 test('falling loses the haul', async ({ page }) => {
@@ -89,7 +108,7 @@ test('falling loses the haul', async ({ page }) => {
     await expect(result).toBeVisible({ timeout: 100 });
   }).toPass({ timeout: 120_000 });
   await expect(result).toContainText('Everything you carried is lost');
-  await expect(result.getByRole('button', { name: 'Go again' })).toBeInViewport({ ratio: 1 });
+  await expect(result.getByRole('button', { name: 'Star map' })).toBeInViewport({ ratio: 1 });
   expect((await stored(page)).scrap).toBe(0);
 });
 
@@ -107,7 +126,7 @@ function goodGear() {
   const modules = Object.fromEntries(ids.filter((id) => used.includes(id)).map((id) => [id, { grade: 0, spare: 0 }]));
   return {
     gear: { code: encodeBuild(gun), shield: encodeBuild(shield, 'shield'), grid: 1, shieldGrid: 0, suit: SUITS.mid },
-    loot: { scrap: 0, cores: 0, modules, wanted: null, started: true },
+    loot: { scrap: 0, cores: 0, modules, started: true },
   };
 }
 
@@ -140,7 +159,7 @@ async function walkTo(page: Page, spot: { x: number; y: number }, until: () => P
 for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }, sideways: { width: 667, height: 330 } })) {
   test(`a boost and a module make it through a run on a small phone held ${name}`, async ({ page }) => {
     test.setTimeout(240_000);
-    const map = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 10, null, CHANCE * 2 ** 32);
+    const map = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 10, { level: 'plain', seed: CHANCE * 2 ** 32 });
     await page.setViewportSize(size);
     await page.addInitScript(({ chance, gear, loot }) => {
       Math.random = () => chance;
@@ -186,7 +205,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const result = page.getByRole('region', { name: 'Result' });
     await walkTo(page, map.exits[0], () => result.isVisible());
     await expect(result).toContainText('Home with your haul');
-    await expect(result.getByRole('button', { name: 'Go again' })).toBeInViewport({ ratio: 1 });
+    await expect(result.getByRole('button', { name: 'Star map' })).toBeInViewport({ ratio: 1 });
     const { scrap } = await stored(page);
     expect(scrap).toBeGreaterThan(0);
     const boosts = result.getByRole('list', { name: 'Your boosts' });
@@ -211,10 +230,9 @@ test('without storage, loot lasts until the page is closed', async ({ page }) =>
   );
   await page.goto('/');
   await page.getByRole('button', { name: 'Explore' }).tap();
-  await page.getByRole('combobox', { name: 'Look for' }).selectOption('Gate');
   await page.getByRole('button', { name: 'Set out' }).tap();
   await page.getByRole('button', { name: 'Leave', exact: true }).tap();
   await page.getByRole('button', { name: 'Give up' }).tap();
   await page.getByRole('button', { name: 'Explore' }).tap();
-  await expect(page.getByRole('combobox', { name: 'Look for' })).toHaveValue('gate');
+  await expect(page.getByRole('button', { name: 'Landing' })).toHaveAttribute('aria-pressed', 'true');
 });

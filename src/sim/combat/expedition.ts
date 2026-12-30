@@ -2,12 +2,13 @@ import { BOOST } from '../content/boosts.ts';
 import { type BossKind, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
-  BIGGEST_CROWD, BOSS_LOOT, BOSS_QUIET, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
-  FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MAP_SIZE, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, ZONE_HEIGHT, ZONES,
+  BIGGEST_CROWD, BOSS_QUIET, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
+  FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH,
 } from '../content/expedition.ts';
+import { type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
 import type { ModuleId } from '../content/modules.ts';
-import { moveSpeed, TICKS_PER_SECOND } from '../content/tuning.ts';
+import { moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
 import type { ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
@@ -16,10 +17,11 @@ import { Battle, type BattleStep, type Enemy, quietStep } from './battle.ts';
 import { type BoostChoice, Boosts } from './boosts.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
-const START = { x: MAP_SIZE.width / 2, y: MAP_SIZE.height - 200 };
+/** How far from the bottom of the map you set out. */
+const START = 200;
 /** Enemies arrive between these distances, out of sight on a phone. */
 const ARRIVAL = { nearest: 620, furthest: 820 };
-const LAIR = { x: MAP_SIZE.width / 2, y: LAIR_HEIGHT * 0.45 };
+const LAIR_MIDDLE = LAIR_HEIGHT * 0.45;
 /** How far from its lair a boss shows up. */
 const BOSS_SIGHT = 550;
 /** Enemies left this far behind give up. */
@@ -33,11 +35,15 @@ const BOSS_LOOT_APART = 130;
 const QUIET_START = 450;
 /** Crates and exits keep clear of each other and of the walls. */
 const CRATE_MARGIN = 160;
+/** Nests keep this far from those, so neither is in the way of the other. */
+const NEST_MARGIN = 330;
 const MOST_ENEMIES = 400;
 /** Chilled enough to show, and to count as slowed. */
 const SLOWED = 0.5;
 
 export interface Haul {
+  /** Where it is from. */
+  level: LevelId;
   scrap: number;
   cores: number;
   modules: Found[];
@@ -75,16 +81,26 @@ export interface ExpeditionStep extends BattleStep {
   found: Prize[];
 }
 
-/** A run through the map: fight, gather, and leave before it is too much. */
+export interface Trip {
+  level: LevelId;
+  seed?: number;
+  /** Who waits at the end, where bosses take turns. */
+  boss?: BossKind;
+  /** Starts just before the boss, with the boosts of a whole run. */
+  rehearse?: boolean;
+  /** Legendaries you have already, which bosses won't give again. */
+  legendaries?: readonly ModuleId[];
+}
+
+/** A run through a level: fight, gather, and leave before it is too much. */
 export class Expedition extends Battle {
   outcome: 'out there' | 'home' | 'lost' = 'out there';
-  readonly haul: Haul = { scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
+  readonly haul: Haul;
+  readonly level: LevelDef;
   readonly crates: Crate[];
   readonly exits: Exit[];
   pickups: Pickup[] = [];
   offer: Offer | null = null;
-  /** The module that turns up more often this time. */
-  readonly wanted: ModuleId | null;
   /** Who waits at the end. */
   readonly bossKind: BossKind;
   /** Legendaries you have already, which bosses won't give again. */
@@ -92,6 +108,8 @@ export class Expedition extends Battle {
   deepest = 0;
   readonly boosts: Boosts;
 
+  /** Nests that keep the lair shut. */
+  private readonly nests: Enemy[] = [];
   private readonly worn: number;
   /** Separate from the enemies' randomness, so changing the loot doesn't change the fights. */
   private readonly luck: () => number;
@@ -107,40 +125,75 @@ export class Expedition extends Battle {
   private readonly posts = new Map<Enemy, Crate>();
 
   constructor(
-    loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, wanted: ModuleId | null, seed = 1,
-    boss: BossKind = 'hive', rehearse = false, legendaries: readonly ModuleId[] = [],
+    loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number,
+    { level: id, seed = 1, boss, rehearse = false, legendaries = [] }: Trip,
   ) {
-    super(loadout, catalog, suit, projectileLimit, START, MOST_ENEMIES, seed, MAP_SIZE);
-    this.wanted = wanted;
-    this.bossKind = boss;
+    const level = LEVELS[id];
+    const size = { width: level.width, height: level.length * level.stretches.length + LAIR_HEIGHT };
+    super(loadout, catalog, suit, projectileLimit, { x: size.width / 2, y: size.height - START }, MOST_ENEMIES, seed, size);
+    this.level = level;
+    this.haul = { level: id, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
+    this.bossKind = boss && level.bosses.includes(boss) ? boss : level.bosses[0];
     this.legendaries = legendaries;
     this.boosts = new Boosts(loadout);
     this.luck = createRandom(seed ^ 0x5eed);
     this.worn = buildLoad(loadout.gun, catalog).weight + (loadout.shield ? buildLoad(loadout.shield, catalog).weight : 0);
-    this.exits = ZONES.map((_, zone) => {
+    this.exits = level.stretches.map((_, zone) => {
       const side = this.luck() < 0.5 ? 0.2 : 0.8;
-      return { x: MAP_SIZE.width * side, y: zoneBottom(zone) - ZONE_HEIGHT * (0.7 + this.luck() * 0.2), zone, progress: 0 };
+      return { x: size.width * side, y: this.zoneBottom(zone) - level.length * (0.7 + this.luck() * 0.2), zone, progress: 0 };
     });
-    this.crates = ZONES.flatMap(({ crates }, zone) =>
+    this.crates = level.stretches.flatMap(({ crates }, zone) =>
       Array.from({ length: crates }, (_, n) => {
         // One in each slice of the zone, so they never bunch up.
         const quiet = zone === 0 ? QUIET_START : 0;
-        const slice = (ZONE_HEIGHT - quiet) / crates;
-        const y = zoneBottom(zone) - quiet - slice * (n + 0.3 + this.luck() * 0.4);
-        const free = MAP_SIZE.width - CRATE_MARGIN * 2;
+        const slice = (level.length - quiet) / crates;
+        const y = this.zoneBottom(zone) - quiet - slice * (n + 0.3 + this.luck() * 0.4);
+        const free = size.width - CRATE_MARGIN * 2;
         let x = CRATE_MARGIN + this.luck() * free;
         const exit = this.exits[zone];
         // Moved to the other side if it would share a spot with the exit.
-        if (Math.hypot(x - exit.x, y - exit.y) < CRATE_MARGIN * 2) x = MAP_SIZE.width - exit.x;
+        if (Math.hypot(x - exit.x, y - exit.y) < CRATE_MARGIN * 2) x = size.width - exit.x;
         return { x, y, zone, progress: 0, guarded: false, open: false };
       }),
     );
+    if (level.nests && !rehearse) level.stretches.forEach(({ toughness }, zone) => this.nests.push(this.add('nest', this.nestSpot(zone), toughness)));
     if (rehearse) this.skipToLair();
   }
 
   /** 0 for the first zone, where you set out. */
   get zone(): number {
-    return zoneAt(this.player.y);
+    return this.zoneAt(this.player.y);
+  }
+
+  zoneAt(y: number): number {
+    const { level, size } = this;
+    return Math.max(0, Math.min(level.stretches.length - 1, Math.floor((size.height - y) / level.length)));
+  }
+
+  private zoneBottom(zone: number): number {
+    return this.size.height - zone * this.level.length;
+  }
+
+  /** Nests still to be destroyed before the lair opens. */
+  get nestsLeft(): readonly Enemy[] {
+    return this.nests.filter((nest) => !nest.gone);
+  }
+
+  /** Somewhere in the middle of a stretch, clear of its crates and its exit. */
+  private nestSpot(zone: number): { x: number; y: number } {
+    const { level, size, crates, exits, luck } = this;
+    let best = { x: 0, y: 0, room: -1 };
+    for (let i = 0; i < 40 && best.room < NEST_MARGIN; i++) {
+      const x = CRATE_MARGIN + luck() * (size.width - CRATE_MARGIN * 2);
+      const y = this.zoneBottom(zone) - level.length * (0.35 + luck() * 0.5);
+      const room = Math.min(...[...crates, ...exits].map((s) => Math.hypot(s.x - x, s.y - y)));
+      if (room > best.room) best = { x, y, room };
+    }
+    return { x: best.x, y: best.y };
+  }
+
+  private get last() {
+    return this.level.stretches[this.level.stretches.length - 1];
   }
 
   /** 1 on setting out, then slowly higher. */
@@ -190,12 +243,12 @@ export class Expedition extends Battle {
   /** As if you had come all the way, taking boosts at random. */
   private skipToLair(): void {
     this.tick = REHEARSAL.minutes * 60 * TICKS_PER_SECOND;
-    for (let i = 0; i < REHEARSAL.crates; i++) {
+    for (let i = 0; i < Math.min(REHEARSAL.crates, this.crates.length); i++) {
       this.crates[i].open = this.crates[i].guarded = true;
       this.offer = this.fill(this.crates[i]);
       this.choose(Math.floor(this.luck() * this.offer.choices.length));
     }
-    Object.assign(this.player, { x: LAIR.x, y: LAIR_HEIGHT + 200 });
+    Object.assign(this.player, { x: this.size.width / 2, y: LAIR_HEIGHT + 200 });
     this.deepest = this.zone;
   }
 
@@ -278,11 +331,15 @@ export class Expedition extends Battle {
   /** A boss shows up as you come near its lair, and fights while you are in it. */
   private stir(): void {
     const { player, boss, haul, danger } = this;
+    if (this.nestsLeft.length > 0) {
+      player.y = Math.max(player.y, LAIR_HEIGHT + PLAYER_RADIUS);
+      return;
+    }
     if (boss) {
       boss.awake = player.y < LAIR_HEIGHT;
       if (boss.body.y > LAIR_HEIGHT - boss.body.radius) boss.body.y = LAIR_HEIGHT - boss.body.radius;
     } else if (!haul.boss && player.y < LAIR_HEIGHT + BOSS_SIGHT) {
-      this.addBoss(this.bossKind, { ...LAIR }, ZONES[ZONES.length - 1].toughness * danger);
+      this.addBoss(this.bossKind, { x: this.size.width / 2, y: LAIR_MIDDLE }, this.last.toughness * danger);
     }
   }
 
@@ -290,7 +347,7 @@ export class Expedition extends Battle {
     const { player } = this;
     this.stir();
     this.enemies = this.enemies.filter((e) => {
-      if (Math.hypot(e.x - player.x, e.y - player.y) < FORGOTTEN) return true;
+      if (Math.hypot(e.x - player.x, e.y - player.y) < FORGOTTEN || this.nests.includes(e)) return true;
       if (e === this.boss?.body) this.boss = null;
       const crate = this.posts.get(e);
       this.posts.delete(e);
@@ -298,7 +355,7 @@ export class Expedition extends Battle {
       if (crate && !this.isGuarded(crate)) crate.guarded = false;
       return false;
     });
-    const zone = ZONES[this.zone];
+    const zone = this.level.stretches[this.zone];
     const { danger } = this;
     this.fierceness = 1 + (danger - 1) * FIERCER;
     const quiet = this.boss?.awake ? BOSS_QUIET : 1;
@@ -311,7 +368,7 @@ export class Expedition extends Battle {
     for (const crate of this.crates) {
       if (crate.guarded || Math.hypot(crate.x - player.x, crate.y - player.y) > GUARD_DISTANCE) continue;
       crate.guarded = true;
-      const { guards, toughness } = ZONES[crate.zone];
+      const { guards, toughness } = this.level.stretches[crate.zone];
       for (const kind of guards) {
         if (this.enemies.length >= MOST_ENEMIES) break;
         const angle = this.random() * Math.PI * 2;
@@ -327,10 +384,10 @@ export class Expedition extends Battle {
   }
 
   private pickKind(): EnemyKind {
-    const { enemies } = ZONES[this.zone];
+    const { enemies } = this.level.stretches[this.zone];
     let roll = this.random();
     for (const kind of ENEMY_KINDS) {
-      roll -= enemies[kind];
+      roll -= enemies[kind] ?? 0;
       if (roll < 0) return kind;
     }
     return 'swarmer';
@@ -350,11 +407,12 @@ export class Expedition extends Battle {
   /** Loot all around, and a way out where it fell. */
   private dropFromBoss({ x, y }: Enemy): void {
     const { danger } = this;
-    const zone = ZONES.length - 1;
+    const { last } = this;
+    const zone = this.level.stretches.length - 1;
     this.haul.boss = this.bossKind;
     this.exits.push({ x, y, zone, progress: 0 });
-    const { scrap, cores, modules } = BOSS_LOOT;
-    const legendary = rollLegendary(this.legendaries, this.luck);
+    const { scrap, cores, modules } = this.level.bossLoot;
+    const legendary = rollLegendary(this.bossKind, this.legendaries, this.luck);
     const count = 1 + cores + modules.length + (legendary ? 1 : 0);
     let placed = 0;
     const place = () => {
@@ -364,10 +422,10 @@ export class Expedition extends Battle {
       return at;
     };
     if (legendary) this.pickups.push({ ...place(), kind: 'module', found: { module: legendary, tier: 'legendary' } });
-    this.pickups.push({ ...place(), kind: 'scrap', amount: scrap * ZONES[zone].scrap * danger });
+    this.pickups.push({ ...place(), kind: 'scrap', amount: scrap * last.scrap * danger });
     for (let i = 0; i < cores; i++) this.pickups.push({ ...place(), kind: 'core' });
     for (const tier of modules) {
-      const found = rollFound(zone, this.wanted, this.luck, danger);
+      const found = rollFound(last, this.luck, danger);
       // At least this good.
       this.pickups.push({ ...place(), kind: 'module', found: found.tier === 'epic' ? found : { ...found, tier } });
     }
@@ -377,18 +435,19 @@ export class Expedition extends Battle {
     const { x, y } = enemy;
     const kind = enemy.kind as EnemyKind;
     const { danger } = this;
-    const zone = zoneAt(y);
+    const stretch = this.level.stretches[this.zoneAt(y)];
     const { scrap, module } = DROPS[kind];
-    this.pickups.push({ x, y, kind: 'scrap', amount: scrap * ZONES[zone].scrap * danger });
+    this.pickups.push({ x, y, kind: 'scrap', amount: scrap * stretch.scrap * danger });
     // Beside the scrap, so you can take one and leave the other.
-    if (this.luck() < module) this.pickups.push({ x, y, kind: 'module', found: rollFound(zone, this.wanted, this.luck, danger) });
+    if (this.luck() < module) this.pickups.push({ x, y, kind: 'module', found: rollFound(stretch, this.luck, danger) });
 
     const crate = this.posts.get(enemy);
     this.posts.delete(enemy);
     if (!crate || this.isGuarded(crate)) return;
     const at = { x: x + LOOT_APART, y };
-    this.pickups.push({ ...at, kind: 'module', found: rollFound(crate.zone, this.wanted, this.luck, danger) });
-    if (this.luck() < ZONES[crate.zone].core) this.pickups.push({ x, y, kind: 'core' });
+    const post = this.level.stretches[crate.zone];
+    this.pickups.push({ ...at, kind: 'module', found: rollFound(post, this.luck, danger) });
+    if (this.luck() < post.core) this.pickups.push({ x, y, kind: 'core' });
   }
 
   private gather(result: ExpeditionStep): void {
@@ -438,15 +497,7 @@ export class Expedition extends Battle {
     const now = { health: this.health, mostHealth: PLAYER_HEALTH, heat };
     return {
       choices: this.boosts.offer(CRATE_CHOICES, zone, now, this.luck),
-      scrap: Math.round(SCRAP_INSTEAD * ZONES[zone].scrap * this.danger),
+      scrap: Math.round(SCRAP_INSTEAD * this.level.stretches[zone].scrap * this.danger),
     };
   }
-}
-
-function zoneBottom(zone: number): number {
-  return MAP_SIZE.height - zone * ZONE_HEIGHT;
-}
-
-export function zoneAt(y: number): number {
-  return Math.max(0, Math.min(ZONES.length - 1, Math.floor((MAP_SIZE.height - y) / ZONE_HEIGHT)));
 }

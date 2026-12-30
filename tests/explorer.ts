@@ -32,7 +32,11 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
   const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
   const crate = zones === null ? undefined : run.crates.filter((c) => !c.open && c.zone < zones).sort((a, b) => b.y - a.y)[0];
   const module = run.pickups.filter((p) => p.kind === 'module' && far(p) < DETOUR).sort((a, b) => far(a) - far(b))[0];
-  const goal = (zones === null ? undefined : module) ?? crate ?? (boss && zones !== null && !run.haul.boss ? { x: run.size.width / 2, y: LAIR_HEIGHT - 60 } : null) ?? [...run.exits].sort((a, b) => far(a) - far(b))[0];
+  // Nests are cleared along the way, from a little distance.
+  const nest = zones === null ? undefined : run.nestsLeft.filter((n) => run.zoneAt(n.y) < zones).sort((a, b) => b.y - a.y)[0];
+  const next = crate && nest ? (crate.y > nest.y ? crate : nest) : (crate ?? nest);
+  if (next && next === nest && far(nest) < 190) return circle(run, nest);
+  const goal = (zones === null ? undefined : module) ?? next ?? (boss && zones !== null && !run.haul.boss ? { x: run.size.width / 2, y: LAIR_HEIGHT - 60 } : null) ?? [...run.exits].sort((a, b) => far(a) - far(b))[0];
   const distance = far(goal);
   let moveX = distance > 12 ? (goal.x - player.x) / distance : 0;
   let moveY = distance > 12 ? (goal.y - player.y) / distance : 0;
@@ -53,6 +57,12 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
     moveX -= turn * 0.7;
   }
   return { moveX, moveY };
+}
+
+/** Walks around something it is shooting at. */
+function circle({ player }: Expedition, { x, y }: { x: number; y: number }): Commands {
+  const angle = Math.atan2(player.y - y, player.x - x) + 0.4;
+  return { moveX: x + Math.cos(angle) * 160 - player.x, moveY: y + Math.sin(angle) * 160 - player.y };
 }
 
 /** How far around it looks for a safer spot. */

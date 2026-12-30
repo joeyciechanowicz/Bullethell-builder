@@ -1,6 +1,7 @@
 import type { Haul } from './combat/expedition.ts';
-import { type BossKind, nextBoss } from './content/bosses.ts';
-import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf, zoneOf } from './content/loot.ts';
+import type { BossKind } from './content/bosses.ts';
+import { isLootModule, LEVEL_IDS, type LevelId, LEVELS } from './content/levels.ts';
+import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
 import { FIRST_SUIT, type Price, SUIT_PRICES, type SuitLevels, type SuitPart } from './content/suit-parts.ts';
@@ -26,14 +27,14 @@ export interface Loot {
   traits: Partial<Record<ModuleId, readonly Trait[]>>;
   /** How far each part of the suit has come. */
   suit: SuitLevels;
-  /** What the last expedition was looking for. */
-  wanted: ModuleId | null;
-  /** Who waits at the end of the next expedition. Stays until you beat it and get home. */
+  /** Levels whose boss you beat and then got home from. */
+  beaten: readonly LevelId[];
+  /** Where bosses take turns, who waits next. Stays until you beat it and get home. */
   boss: BossKind;
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, wanted: null, boss: 'hive' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: [], boss: 'kiln' });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -60,13 +61,29 @@ export function bank(loot: Loot, haul: Haul): Loot {
     else modules[module] = withCopy(had, gradeOf(tier));
   }
   const legendaries = haul.legendary && !loot.legendaries.includes(haul.legendary) ? [...loot.legendaries, haul.legendary] : loot.legendaries;
-  return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, boss: haul.boss ? nextBoss(haul.boss) : loot.boss };
+  const beaten = haul.boss && !loot.beaten.includes(haul.level) ? [...loot.beaten, haul.level] : loot.beaten;
+  return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, beaten, boss: nextBoss(loot.boss, haul) };
 }
+
+/** Bosses only take turns where there are several. */
+function nextBoss(waiting: BossKind, { level, boss }: Haul): BossKind {
+  const { bosses } = LEVELS[level];
+  return boss && bosses.length > 1 ? bosses[(bosses.indexOf(boss) + 1) % bosses.length] : waiting;
+}
+
+/** Each level opens once the one before it is beaten. */
+export function isOpen(loot: Loot, level: LevelId): boolean {
+  const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
+  return !before || loot.beaten.includes(before) || loot.beaten.includes(level);
+}
+
+/** The first level you have yet to beat, or the last of all. */
+export const nextLevel = (loot: Loot): LevelId => LEVEL_IDS.find((level) => !loot.beaten.includes(level)) ?? LEVEL_IDS[LEVEL_IDS.length - 1];
 
 /** Whether you can build with it. Modules that are never loot, such as conduits, are there for everyone. */
 export function owned(loot: Loot, module: ModuleId): boolean {
   if (isLegendary(module)) return loot.legendaries.includes(module);
-  return zoneOf(module) < 0 || loot.modules[module] !== undefined;
+  return !isLootModule(module) || loot.modules[module] !== undefined;
 }
 
 export function gradeIn(loot: Loot, module: ModuleId): number {
