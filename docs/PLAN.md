@@ -318,10 +318,11 @@ tests with both mouse and emulated touch.
 | 11. Collection | Starting set, crates, and a builder that only offers what you have found | You can go from the starting set to a gun built from loot |
 | 12. Stars and tiers | Duplicates raise modules, on a workshop tab | An upgrade can be made in two taps on a phone |
 | 13. Boosts | Crates give boosts for the run and their guards drop the loot, then electricity and pairs, then balance | Two runs with the same gun feel different, and good boosts get about two in three home from the deepest zone |
-| 14. Legendaries | The first five, with upgrades that change their name | Each one changes how you build |
-| 15. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
-| 16. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
-| 17. Storyline | Planned separately | The loop is fun without it |
+| 14. Bosses | Three, each with its own attacks, in a lair beyond the core | Each asks for a different build, and good gear beats it with boosts |
+| 15. Legendaries | Found on bosses. The first five, with upgrades that change their name | Each one changes how you build |
+| 16. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
+| 17. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
+| 18. Storyline | Planned separately | The loop is fun without it |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -420,6 +421,32 @@ other: arcs jump from explosions as well as from shots.
   outgrow them. That is why danger also makes enemies hit harder, by half as much as it toughens them.
   With all the boosts a map can give, staying ends within about 10 minutes.
 
+### Bosses
+
+A boss waits in **the lair**, at the top of the map beyond the core. No crate or exit is in there, so
+facing it is a choice.
+
+| Boss | What it does | Below half health, it adds | Bring |
+|---|---|---|---|
+| The Hive | Rings and fans of shots, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
+| The Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build, or a strong shield |
+| The Ram | Shows a line, then charges along it and throws out shots. Lines of explosions and wide fans | Four quick charges in a row | Heavy hits or burn, as it is armoured |
+
+- **You know who waits before you set out**, so you can build for it. The same one stays until you beat
+  it and get home, and then the next takes its place.
+- **Every attack gives a warning**, and they come in the same order, so a boss can be learned. Even the
+  heaviest build has time to walk off marked ground.
+- **Lots of health**: 6 to 8 brutes' worth, and tougher with danger like everyone else. Boosts that take
+  a share of health treat a boss as a brute.
+- **It only fights while you are in the lair.** Step out and it stops, but gets back 5% of its health
+  each second.
+- Fewer of the usual enemies come meanwhile. When it falls, everything around it falls too, **a way out
+  opens**, and it leaves 2 cores, 3 rares or better, and plenty of scrap. Legendaries will come from here.
+- Practice runs in the test lab can start at any boss, with the boosts of a full run.
+
+In 144 simulated runs with boosts and lightly upgraded starter guns, 54 reached the lair fit to
+fight and 48 of those won, most in 15 to 90 seconds. Without boosts, nobody did.
+
 ### Where modules come from
 
 | | Modules |
@@ -475,6 +502,7 @@ about 25 runs of farming. It is meant to be a serious effort.
 
 ### Legendaries
 
+- **Found on bosses**, and nowhere else.
 - **One of a kind.** Each is found once, only one can be placed, and each does something no other
   module can.
 - **Upgraded one by one**, five times each, with cores from the deepest zone. The last upgrades
@@ -495,14 +523,14 @@ about 25 runs of farming. It is meant to be a serious effort.
 ### Materials
 
 - **Scrap**, from every zone and from duplicates of finished modules, pays for stars and tiers.
-- **Cores**, from the guards in the deepest zone, one to three a run, pay for legendaries.
+- **Cores**, from the guards in the deepest zone, one to three a run, and from bosses, pay for legendaries.
 - Suit limits and bigger grids cost both.
 
 ### Later
 
 More maps, each pushing a different kind of build: cold areas that favour hot guns, armoured
-enemies that favour single heavy shots, dense swarms that favour splitting. Then bosses, a group
-of healing modules, and more legendaries.
+enemies that favour single heavy shots, dense swarms that favour splitting. Then a group of healing
+modules, more bosses, and more legendaries.
 
 ## 8. Main risks
 

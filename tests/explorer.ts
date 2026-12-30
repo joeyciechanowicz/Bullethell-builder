@@ -1,5 +1,7 @@
 import type { Commands } from '../src/sim/combat/arena.ts';
 import { Expedition } from '../src/sim/combat/expedition.ts';
+import { FOES } from '../src/sim/content/bosses.ts';
+import { LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
 import { TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 
 export interface Plan {
@@ -9,26 +11,28 @@ export interface Plan {
   careful?: number;
   /** Takes scrap instead of boosts. */
   plain?: boolean;
+  /** Fights the boss once every crate is open. */
+  boss?: boolean;
 }
 
 /** Modules this near are worth a detour. */
 const DETOUR = 350;
 
 /** Heads for each crate in turn and then for an exit, picking up modules and keeping away from enemies. */
-export function explore(run: Expedition, { zones, careful = 40, plain = false }: Plan, maxSeconds = 600): Expedition {
+export function explore(run: Expedition, { zones, careful = 40, plain = false, boss = false }: Plan, maxSeconds = 600): Expedition {
   for (let i = 0; i < maxSeconds * TICKS_PER_SECOND && run.outcome === 'out there'; i++) {
     if (run.offer) run.choose(plain ? null : Math.floor(run.seconds) % run.offer.choices.length);
-    run.step(towards(run, run.health <= careful ? null : zones));
+    run.step(run.boss?.awake && boss ? duel(run) : towards(run, run.health <= careful ? null : zones, boss));
   }
   return run;
 }
 
-function towards(run: Expedition, zones: number | null): Commands {
+function towards(run: Expedition, zones: number | null, boss: boolean): Commands {
   const { player, enemies } = run;
   const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
   const crate = zones === null ? undefined : run.crates.filter((c) => !c.open && c.zone < zones).sort((a, b) => b.y - a.y)[0];
   const module = run.pickups.filter((p) => p.kind === 'module' && far(p) < DETOUR).sort((a, b) => far(a) - far(b))[0];
-  const goal = (zones === null ? undefined : module) ?? crate ?? [...run.exits].sort((a, b) => far(a) - far(b))[0];
+  const goal = (zones === null ? undefined : module) ?? crate ?? (boss && zones !== null && !run.haul.boss ? { x: run.size.width / 2, y: LAIR_HEIGHT - 60 } : null) ?? [...run.exits].sort((a, b) => far(a) - far(b))[0];
   const distance = far(goal);
   let moveX = distance > 12 ? (goal.x - player.x) / distance : 0;
   let moveY = distance > 12 ? (goal.y - player.y) / distance : 0;
@@ -49,4 +53,48 @@ function towards(run: Expedition, zones: number | null): Commands {
     moveX -= turn * 0.7;
   }
   return { moveX, moveY };
+}
+
+/** How far around it looks for a safer spot. */
+const DIRECTIONS = 12;
+/** Seconds ahead it thinks. */
+const LOOK_AHEAD = [0.15, 0.35, 0.6];
+
+/** Keeps its distance from the boss, and goes wherever the least is about to hit it. */
+function duel(run: Expedition): Commands {
+  const { player, enemies, enemyShots, marks, boss, speed, size } = run;
+  const body = boss!.body;
+  let best = { cost: Infinity, moveX: 0, moveY: 0 };
+  const near = enemyShots.filter((s) => Math.hypot(s.x - player.x, s.y - player.y) < 260);
+  const crowd = enemies.filter((e) => e !== body && Math.hypot(e.x - player.x, e.y - player.y) < 260);
+  for (let i = 0; i <= DIRECTIONS; i++) {
+    const angle = (i / DIRECTIONS) * Math.PI * 2;
+    const [moveX, moveY] = i === DIRECTIONS ? [0, 0] : [Math.cos(angle), Math.sin(angle)];
+    let cost = 0;
+    for (const t of LOOK_AHEAD) {
+      const x = player.x + moveX * speed * t;
+      const y = player.y + moveY * speed * t;
+      for (const s of near) if (Math.hypot(s.x + s.vx * t - x, s.y + s.vy * t - y) < 32) cost += 3;
+      for (const m of marks) if (m.left > t - 0.1 && Math.hypot(m.x - x, m.y - y) < m.radius + 8) cost += 4 / (0.3 + m.left);
+      for (const e of crowd) {
+        const gap = Math.hypot(e.x + e.vx * t - x, e.y + e.vy * t - y) - e.radius;
+        if (gap < 45) cost += (FOES[e.kind].touchDamage / 4) * (1 - gap / 90);
+      }
+      if (boss!.rush) {
+        // Beside the way it is about to go.
+        const { angle: way } = boss!.rush;
+        const ahead = (x - body.x) * Math.cos(way) + (y - body.y) * Math.sin(way);
+        const aside = Math.abs((x - body.x) * -Math.sin(way) + (y - body.y) * Math.cos(way));
+        if (ahead > -60 && aside < body.radius + 25) cost += 8 * (1 - aside / 150);
+      }
+      const away = Math.hypot(body.x - x, body.y - y) - body.radius;
+      cost += away < 90 ? 5 : Math.abs(away - 200) / 150;
+      // Corners are where runs end.
+      const wall = Math.min(x, size.width - x, y);
+      if (wall < 90) cost += (90 - wall) / 40;
+      if (y > LAIR_HEIGHT - 30) cost += 6;
+    }
+    if (cost < best.cost) best = { cost, moveX, moveY };
+  }
+  return best;
 }

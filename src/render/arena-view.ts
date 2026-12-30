@@ -119,9 +119,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
     for (const event of damage) this.addNumber(event.target, event.damage, event.burn);
   }
 
-  /** A ring that spreads out from the player. */
-  protected addWave(radius: number, color: number): void {
-    const { x, y } = this.arena.player;
+  /** A ring that spreads out, from the player unless told otherwise. */
+  protected addWave(radius: number, color: number, { x, y }: { x: number; y: number } = this.arena.player): void {
     this.blasts.push({ x, y, radius, burn: 0, chill: 0, age: 0, color });
   }
 

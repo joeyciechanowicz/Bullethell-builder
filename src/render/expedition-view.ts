@@ -1,13 +1,14 @@
 import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
 import type { Expedition } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
-import { CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, MAP_SIZE, ZONE_HEIGHT, ZONES } from '../sim/content/expedition.ts';
+import { CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, MAP_SIZE, ZONE_HEIGHT, ZONES } from '../sim/content/expedition.ts';
 import type { Tier } from '../sim/content/loot.ts';
 import { createApp } from './app.ts';
 import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
 
 const ZONE_COLORS = [0x5cf2d6, 0xffb066, 0xff5c8a];
+const LAIR = 0xff4a4a;
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
 const SCRAP = 0xb9b2c9;
@@ -37,6 +38,7 @@ export class ExpeditionView extends BattleView<Expedition> {
   }
 
   protected override drawGround(): void {
+    super.drawGround();
     const { crates, exits, pickups, player } = this.arena;
     const g = this.ground;
     const beat = (Math.sin(this.time * 4) + 1) / 2;
@@ -70,7 +72,8 @@ export class ExpeditionView extends BattleView<Expedition> {
   }
 
   protected drawMarkers(): void {
-    const { crates, exits, player, zone } = this.arena;
+    const { crates, exits, player, zone, boss } = this.arena;
+    if (boss) this.pointAtEnemy(boss.body, 1.8);
     const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
     for (const crate of crates) if (!crate.open && far(crate) < CRATE_SIGHT) this.pointAt({ ...crate, radius: 0 }, CRATE);
     const exit = exits.reduce((a, b) => (far(b) < far(a) ? b : a), exits[zone]);
@@ -90,12 +93,7 @@ function zones(): Container {
   const all = new Container();
   const g = new Graphics();
   all.addChild(g);
-  ZONES.forEach(({ name }, zone) => {
-    const top = MAP_SIZE.height - (zone + 1) * ZONE_HEIGHT;
-    const color = ZONE_COLORS[zone];
-    g.rect(0, top, MAP_SIZE.width, ZONE_HEIGHT).fill({ color, alpha: 0.025 });
-    if (zone === 0) return;
-    const line = top + ZONE_HEIGHT;
+  const border = (name: string, line: number, color: number) => {
     g.moveTo(0, line).lineTo(MAP_SIZE.width, line).stroke({ width: 5, color, alpha: 0.6 });
     for (const x of [MAP_SIZE.width * 0.2, MAP_SIZE.width * 0.5, MAP_SIZE.width * 0.8]) {
       const text = new BitmapText({ text: name, style: { fontFamily: 'sans-serif', fontSize: 34, fill: '#ffffff' } });
@@ -105,6 +103,14 @@ function zones(): Container {
       text.position.set(x, line - 10);
       all.addChild(text);
     }
+  };
+  ZONES.forEach(({ name }, zone) => {
+    const line = MAP_SIZE.height - zone * ZONE_HEIGHT;
+    const color = ZONE_COLORS[zone];
+    g.rect(0, line - ZONE_HEIGHT, MAP_SIZE.width, ZONE_HEIGHT).fill({ color, alpha: 0.025 });
+    if (zone > 0) border(name, line, color);
   });
+  g.rect(0, 0, MAP_SIZE.width, LAIR_HEIGHT).fill({ color: LAIR, alpha: 0.06 });
+  border('The lair', LAIR_HEIGHT, LAIR);
   return all;
 }

@@ -6,6 +6,7 @@ import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Offer } from '../sim/combat/expedition.ts';
 import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
+import { BOSS_KINDS, BOSSES, type BossKind } from '../sim/content/bosses.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
 import { type Found, FOUND_FROM, gradeOf, tierOf, TIERS } from '../sim/content/loot.ts';
@@ -39,9 +40,12 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, onLoot, onLeav
   /** Which expedition this is, or 0 before the first. */
   const [round, setRound] = useState(0);
   const [planning, setPlanning] = useState(true);
+  /** The boss a practice run starts at, if any. */
+  const [rehearse, setRehearse] = useState<BossKind | null>(null);
 
-  const start = (wanted: ModuleId | null) => {
+  const start = (wanted: ModuleId | null, straightTo: BossKind | null) => {
     onLoot({ ...loot, wanted });
+    setRehearse(straightTo);
     setPlanning(false);
     setRound(round + 1);
   };
@@ -49,7 +53,7 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, onLoot, onLeav
   return (
     <section class="range" aria-label="Expedition">
       {planning ? (
-        <PlanDialog loot={loot} practice={practice} onStart={start} onClose={onLeave} />
+        <PlanDialog loot={loot} practice={practice} straightTo={rehearse} onStart={start} onClose={onLeave} />
       ) : (
         <Run
           key={round}
@@ -57,6 +61,7 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, onLoot, onLeav
           suit={suit}
           loot={loot}
           practice={practice}
+          rehearse={rehearse}
           onLoot={onLoot}
           onAgain={() => setPlanning(true)}
           onLeave={onLeave}
@@ -68,35 +73,63 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, onLoot, onLeav
 
 const ZONE_LABELS = ['Found everywhere', `From the ${ZONES[1].name} on`, `Only in ${ZONES[2].name[0].toLowerCase()}${ZONES[2].name.slice(1)}`];
 
-function PlanDialog({ loot, practice, onStart, onClose }: { loot: Loot; practice: boolean; onStart(wanted: ModuleId | null): void; onClose(): void }) {
+interface PlanDialogProps {
+  loot: Loot;
+  practice: boolean;
+  straightTo: BossKind | null;
+  onStart(wanted: ModuleId | null, straightTo: BossKind | null): void;
+  onClose(): void;
+}
+
+function PlanDialog({ loot, practice, straightTo, onStart, onClose }: PlanDialogProps) {
   const [wanted, setWanted] = useState(loot.wanted);
+  const [boss, setBoss] = useState(straightTo);
+  const waiting = BOSSES[boss ?? loot.boss];
   return (
     <Dialog title="Expedition" onClose={onClose}>
       <p>
         {practice
-          ? 'A practice run with your test lab build. Nothing you find is kept.'
+          ? 'A practice run, so nothing you find is kept. Crates hold boosts, and their guards carry the loot.'
           : 'Go deeper for better loot, then stand on an exit to bring it home. If you fall, you lose what you carry, but never your gear.'}
       </p>
-      <p>Crates hold boosts that last until you leave. Their guards carry the loot.</p>
-      <label class="wanted">
-        <span>Look for</span>
-        <select value={wanted ?? ''} onChange={(e) => setWanted((e.currentTarget.value || null) as ModuleId | null)}>
-          <option value="">Anything</option>
-          {FOUND_FROM.map((modules, zone) => (
-            <optgroup key={zone} label={ZONE_LABELS[zone]}>
-              {modules.map((id) => (
-                <option key={id} value={id}>
-                  {MODULES[id].name}
+      {!practice && <p>Crates hold boosts that last until you leave. Their guards carry the loot.</p>}
+      <p class="waiting">
+        <b>{waiting.name}</b> waits beyond the core. {waiting.hint}.
+      </p>
+      <div class="plan-choices">
+        {practice && (
+          <label class="wanted">
+            <span>Start</span>
+            <select value={boss ?? ''} onChange={(e) => setBoss((e.currentTarget.value || null) as BossKind | null)}>
+              <option value="">At the beginning</option>
+              {BOSS_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  At {BOSSES[kind].name}, with boosts
                 </option>
               ))}
-            </optgroup>
-          ))}
-        </select>
-        <small>Turns up more often this time</small>
-      </label>
+            </select>
+          </label>
+        )}
+        <label class="wanted">
+          <span>Look for</span>
+          <select value={wanted ?? ''} onChange={(e) => setWanted((e.currentTarget.value || null) as ModuleId | null)}>
+            <option value="">Anything</option>
+            {FOUND_FROM.map((modules, zone) => (
+              <optgroup key={zone} label={ZONE_LABELS[zone]}>
+                {modules.map((id) => (
+                  <option key={id} value={id}>
+                    {MODULES[id].name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <small>Turns up more often this time</small>
+        </label>
+      </div>
       {!practice && <Stores loot={loot} />}
       <div class="dialog-action">
-        <button type="button" class="primary" onClick={() => onStart(wanted)}>
+        <button type="button" class="primary" onClick={() => onStart(wanted, boss)}>
           Set out
         </button>
       </div>
@@ -151,19 +184,24 @@ interface Hud {
   modules: number;
   /** 1 on setting out, and higher the longer you stay. */
   danger: number;
+  /** Share of its health left, while it is fighting. */
+  boss: number | null;
 }
 
 interface RunProps extends ExpeditionScreenProps {
+  rehearse: BossKind | null;
   onAgain(): void;
 }
 
-function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunProps) {
+function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave }: RunProps) {
   /** As it was on setting out, to tell what is new. */
   const [before] = useState(loot);
   const arena = useRef<HTMLDivElement>(null);
   const gauges = useRef<HTMLDivElement>(null);
-  const [run] = useState(() => new Expedition(loadout, MODULES, suit, projectileLimit, loot.wanted, Math.random() * 2 ** 32));
-  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1 });
+  const [run] = useState(
+    () => new Expedition(loadout, MODULES, suit, projectileLimit, loot.wanted, Math.random() * 2 ** 32, rehearse ?? loot.boss, rehearse !== null),
+  );
+  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, boss: null });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [note, setNote] = useState<Found | null>(null);
@@ -197,10 +235,11 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
         // One last frame can come after the screen has closed.
         if (!gauges.current) return;
         view.covered = coveredBy(gauges.current);
-        const { zone, health, haul, player } = run;
+        const { zone, health, haul, player, boss } = run;
         setHud({
           zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
           scrap: haul.scrap, cores: haul.cores, modules: haul.modules.length, danger: run.danger,
+          boss: boss?.awake ? boss.body.health / boss.body.maxHealth : null,
         });
         parent.dataset.player = `${Math.round(player.x)},${Math.round(player.y)}`;
         // For tests, which can't see the ground.
@@ -243,8 +282,14 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
           Leave
         </button>
         <div class="where">
-          <strong data-testid="zone">{ZONES[zone].name}</strong>
-          <small title="Enemies get tougher and drop more the longer you stay">Danger {Math.round(hud.danger * 100)}%</small>
+          <strong data-testid="zone">{hud.boss === null ? ZONES[zone].name : BOSSES[run.bossKind].name}</strong>
+          {hud.boss === null ? (
+            <small title="Enemies get tougher and drop more the longer you stay">Danger {Math.round(hud.danger * 100)}%</small>
+          ) : (
+            <div class="boss-health" role="meter" aria-label={BOSSES[run.bossKind].name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss * 100)}>
+              <i style={{ width: `${hud.boss * 100}%` }} />
+            </div>
+          )}
         </div>
         <div class="range-damage haul" data-testid="haul">
           <b>{scrap}</b> scrap
@@ -391,6 +436,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
     <Panel label="Result">
       <h2>{!home ? 'You fell' : practice ? 'You got out' : 'Home with your haul'}</h2>
       {practice ? <p>A practice run, so nothing is kept.</p> : !home && <p>Everything you carried is lost.</p>}
+      {haul.boss && <p class="beaten">You beat {BOSSES[haul.boss].name}.</p>}
       {!saved && <p class="bad">This browser won't save your haul, so it lasts until you close the page.</p>}
       <dl aria-label="The expedition">
         <dt>Time</dt>

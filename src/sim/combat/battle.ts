@@ -1,13 +1,14 @@
-import { ARMOUR_LIMIT, ENEMIES, ENEMY_KINDS, type EnemyDef, type EnemyKind, PLAYER_HEALTH, STRIKE_SECONDS } from '../content/enemies.ts';
+import { type BossKind, type FoeKind, FOES } from '../content/bosses.ts';
+import { ARMOUR_LIMIT, type EnemyDef, ENEMIES, PLAYER_HEALTH, STRIKE_SECONDS } from '../content/enemies.ts';
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
+import { Boss, type BossActs, type Mark } from './boss.ts';
 import type { Hit, Target } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
-const BIGGEST_RADIUS = Math.max(...ENEMY_KINDS.map((kind) => ENEMIES[kind].radius));
 /** How hard crowded enemies push each other apart, in units per second. */
 const PUSH = 170;
 /** A touch counts from slightly further than contact, as bodies are kept from overlapping. */
@@ -19,9 +20,12 @@ const THROW_SECONDS = 0.15;
 export const AIM_SECONDS = 0.45;
 export const ENEMY_SHOT_RADIUS = 5;
 const ENEMY_SHOT_SECONDS = 3;
+const BOSS_SHOT_SECONDS = 5;
+/** A boss that runs into you hits this much harder than by touching you. */
+const RAMMING = 1.4;
 
 export interface Enemy extends Target {
-  readonly kind: EnemyKind;
+  readonly kind: FoeKind;
   readonly maxHealth: number;
   health: number;
   vx: number;
@@ -65,13 +69,21 @@ export interface BattleStep extends StepResult {
   /** How far each pulse from the shield reached. */
   pulses: number[];
   arcs: Arc[];
+  /** Marks that went off. */
+  landed: Mark[];
 }
+
+/** A step in which nothing happens. */
+export const quietStep = (): BattleStep => ({ fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [], landed: [] });
 
 /** A player against enemies. What sends them, and when it ends, is up to each kind of battle. */
 export abstract class Battle extends Arena {
   health = PLAYER_HEALTH;
   enemies: Enemy[] = [];
   enemyShots: EnemyShot[] = [];
+  marks: Mark[] = [];
+  /** Its body is also among the enemies. */
+  boss: Boss | null = null;
   kills = 0;
   /** Damage that took health off an enemy. */
   damageDealt = 0;
@@ -86,6 +98,22 @@ export abstract class Battle extends Arena {
   /** Multiplies the damage of everything enemies do. */
   protected fierceness = 1;
   private readonly grid: SpatialGrid;
+  /** The largest radius among the enemies. */
+  private biggest = 0;
+  private readonly mostEnemies: number;
+  /** Multiplies the health of whoever the boss calls. */
+  private bossToughness = 1;
+  private readonly bossActs: BossActs = {
+    shoot: ({ x, y }, angle, speed, damage) =>
+      this.enemyShots.push({
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: damage * this.fierceness, secondsLeft: BOSS_SHOT_SECONDS,
+      }),
+    mark: ({ x, y }, radius, fuse, damage) => this.marks.push({ x, y, radius, damage: damage * this.fierceness, fuse, left: fuse }),
+    call: (kind, at) => {
+      if (this.enemies.length < this.mostEnemies) this.add(kind, { ...at }, this.bossToughness);
+    },
+    random: () => this.random(),
+  };
 
   constructor(
     loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number,
@@ -93,7 +121,9 @@ export abstract class Battle extends Arena {
   ) {
     super(loadout, catalog, suit, projectileLimit, start, size);
     this.random = createRandom(seed);
-    this.grid = new SpatialGrid(this.size.width, this.size.height, 40, mostEnemies);
+    this.mostEnemies = mostEnemies;
+    // With room for a boss.
+    this.grid = new SpatialGrid(this.size.width, this.size.height, 40, mostEnemies + 1);
   }
 
   /** Length so far, or of the whole battle once it is over. */
@@ -109,7 +139,7 @@ export abstract class Battle extends Arena {
 
   /** The player's half of a step: moving, and shooting whatever is there. */
   protected attack(commands: Commands, arrive: () => void): BattleStep {
-    const result: BattleStep = { fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [] };
+    const result = quietStep();
     this.movePlayer(commands);
     arrive();
     this.moveEnemies();
@@ -120,14 +150,23 @@ export abstract class Battle extends Arena {
       this.wound(enemy, burnOff(enemy), true, result);
     }
     this.discharge(result);
+    // Everything around falls along with a boss.
+    if (this.boss?.body.gone) {
+      this.boss = null;
+      this.enemyShots = [];
+      this.marks = [];
+      for (const enemy of this.enemies) if (!enemy.gone) this.finish(enemy, result);
+    }
     if (result.killed.length > 0) this.enemies = this.enemies.filter((e) => !e.gone);
     return result;
   }
 
   /** The enemies' half. */
   protected defend(result: BattleStep): void {
+    this.boss?.step(this.player, this.bossActs);
     this.touch();
     this.moveEnemyShots();
+    this.setOff(result);
     const { hurt, shots, pulses } = this.shield.step();
     result.hurt = hurt * this.hurtShare;
     result.pulses = pulses;
@@ -137,8 +176,13 @@ export abstract class Battle extends Arena {
     this.tick++;
   }
 
-  protected add(kind: EnemyKind, at: { x: number; y: number }, toughness: number): Enemy {
-    const def = ENEMIES[kind];
+  protected addBoss(kind: BossKind, at: { x: number; y: number }, toughness: number): void {
+    this.bossToughness = toughness;
+    this.boss = new Boss(kind, this.add(kind, at, toughness));
+  }
+
+  protected add(kind: FoeKind, at: { x: number; y: number }, toughness: number): Enemy {
+    const def = FOES[kind];
     const health = def.health * toughness;
     keepInside(at, def.radius, this.size);
     const enemy: Enemy = {
@@ -154,8 +198,17 @@ export abstract class Battle extends Arena {
   private moveEnemies(): void {
     const { enemies, grid, player } = this;
     grid.rebuild(enemies);
+    this.biggest = enemies.reduce((most, e) => Math.max(most, e.radius), 0);
     for (const enemy of enemies) {
-      const def = ENEMIES[enemy.kind];
+      const def = FOES[enemy.kind];
+      if (enemy === this.boss?.body) {
+        // Nobody shoulders a boss aside.
+        const { vx, vy, steady } = this.boss.heading(player);
+        const share = steady ? 1 : pace(enemy);
+        enemy.vx = vx * share;
+        enemy.vy = vy * share;
+        continue;
+      }
       const toX = player.x - enemy.x;
       const toY = player.y - enemy.y;
       const distance = Math.hypot(toX, toY) || 1;
@@ -163,7 +216,7 @@ export abstract class Battle extends Arena {
       const [ahead, aside] = this.heading(def, enemy, distance);
       let vx = ((toX * ahead - toY * aside) / distance) * speed;
       let vy = ((toY * ahead + toX * aside) / distance) * speed;
-      grid.near(enemy.x, enemy.y, enemy.radius + BIGGEST_RADIUS, (j) => {
+      grid.near(enemy.x, enemy.y, enemy.radius + this.biggest, (j) => {
         const other = enemies[j];
         const dx = enemy.x - other.x;
         const dy = enemy.y - other.y;
@@ -214,7 +267,7 @@ export abstract class Battle extends Arena {
   /** The nearest enemies to one of them. Only while the gun and its shots have their turn. */
   protected neighbours(of: Enemy, reach: number, count: number): Enemy[] {
     const near: { enemy: Enemy; gap: number }[] = [];
-    this.grid.near(of.x, of.y, reach + BIGGEST_RADIUS, (i) => {
+    this.grid.near(of.x, of.y, reach + this.biggest, (i) => {
       const enemy = this.enemies[i];
       const gap = Math.hypot(enemy.x - of.x, enemy.y - of.y) - enemy.radius;
       if (enemy !== of && !enemy.gone && gap <= reach) near.push({ enemy, gap });
@@ -231,7 +284,7 @@ export abstract class Battle extends Arena {
 
   private strike({ target: enemy, damage: sent, burn, chill }: Hit<Enemy>, result: BattleStep): void {
     const damage = sent * this.weakness(enemy);
-    const stopped = Math.min(ENEMIES[enemy.kind].armour, damage * ARMOUR_LIMIT);
+    const stopped = Math.min(FOES[enemy.kind].armour, damage * ARMOUR_LIMIT);
     this.stoppedByArmour += stopped;
     enemy.burning += burn;
     enemy.chilled += chill;
@@ -246,8 +299,12 @@ export abstract class Battle extends Arena {
     this.overkill += damage - dealt;
     result.damage.push({ target: enemy, damage: dealt, burn });
     if (enemy.health > 0) return;
-    enemy.gone = true;
     this.overkill += enemy.burning;
+    this.finish(enemy, result);
+  }
+
+  private finish(enemy: Enemy, result: BattleStep): void {
+    enemy.gone = true;
     this.kills++;
     result.killed.push(enemy);
   }
@@ -271,12 +328,13 @@ export abstract class Battle extends Arena {
     const { player } = this;
     for (const enemy of this.enemies) {
       if (enemy.wait > 0) continue;
-      const def = ENEMIES[enemy.kind];
+      const def = FOES[enemy.kind];
       const toX = player.x - enemy.x;
       const toY = player.y - enemy.y;
       const distance = Math.hypot(toX, toY);
       if (distance <= enemy.radius + PLAYER_RADIUS + TOUCH_MARGIN) {
-        this.shield.hit(def.touchDamage * this.fierceness);
+        const ramming = enemy === this.boss?.body && this.boss.rush !== null;
+        this.shield.hit(def.touchDamage * (ramming ? RAMMING : 1) * this.fierceness);
         enemy.wait = STRIKE_SECONDS;
       } else if (def.gun && distance <= def.gun.range * 1.1) {
         enemy.wait = def.gun.seconds;
@@ -290,6 +348,17 @@ export abstract class Battle extends Arena {
         });
       }
     }
+  }
+
+  private setOff(result: BattleStep): void {
+    const { player } = this;
+    this.marks = this.marks.filter((mark) => {
+      mark.left -= DT;
+      if (mark.left > 0) return true;
+      result.landed.push(mark);
+      if (Math.hypot(mark.x - player.x, mark.y - player.y) <= mark.radius) this.shield.hit(mark.damage);
+      return false;
+    });
   }
 
   private moveEnemyShots(): void {
