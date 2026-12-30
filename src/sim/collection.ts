@@ -3,6 +3,7 @@ import { type BossKind, nextBoss } from './content/bosses.ts';
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf, zoneOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
+import { FIRST_SUIT, type Price, SUIT_PRICES, type SuitLevels, type SuitPart } from './content/suit-parts.ts';
 import { RESET_REFUND, RESET_SCRAP, TRAIT_COSTS } from './content/traits.ts';
 import type { Build, GridKind, Placement, Trait } from './pipeline/types.ts';
 
@@ -23,6 +24,8 @@ export interface Loot {
   legendaries: readonly ModuleId[];
   /** The upgrades chosen for each legendary, in order. */
   traits: Partial<Record<ModuleId, readonly Trait[]>>;
+  /** How far each part of the suit has come. */
+  suit: SuitLevels;
   /** What the last expedition was looking for. */
   wanted: ModuleId | null;
   /** Who waits at the end of the next expedition. Stays until you beat it and get home. */
@@ -30,7 +33,7 @@ export interface Loot {
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, wanted: null, boss: 'hive' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, wanted: null, boss: 'hive' });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -154,4 +157,19 @@ export function resetTraits(loot: Loot, module: ModuleId): Loot {
   const { scrap, cores } = resetTerms(traits);
   if (traits.length === 0 || loot.scrap < scrap) return loot;
   return { ...loot, scrap: loot.scrap - scrap, cores: loot.cores + cores, traits: rest };
+}
+
+/** What the next upgrade of a part of the suit costs, or null if there is none. */
+export const suitPrice = (loot: Loot, part: SuitPart): Price | null => SUIT_PRICES[part][loot.suit[part]] ?? null;
+
+export function canImprove(loot: Loot, part: SuitPart): boolean {
+  const price = suitPrice(loot, part);
+  return price !== null && loot.scrap >= price.scrap && loot.cores >= price.cores;
+}
+
+/** Upgrades one part of the suit. Changes nothing if you can't afford it. */
+export function improveSuit(loot: Loot, part: SuitPart): Loot {
+  const price = suitPrice(loot, part);
+  if (!price || !canImprove(loot, part)) return loot;
+  return { ...loot, scrap: loot.scrap - price.scrap, cores: loot.cores - price.cores, suit: { ...loot.suit, [part]: loot.suit[part] + 1 } };
 }

@@ -21,7 +21,7 @@ async function begin(page: Page, mode: 'gear' | 'lab', loot: object = {}): Promi
 
 test('cores upgrade a legendary, one choice and syllable at a time', async ({ page }) => {
   // One saved before there were upgrades, along with one nobody has.
-  await begin(page, 'gear', { cores: 7, scrap: 1200, legendaries: ['echo-chamber'], traits: { sunheart: ['power'] } });
+  await begin(page, 'gear', { cores: 7, scrap: 10_200, legendaries: ['echo-chamber'], traits: { sunheart: ['power'] } });
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   await press(page, 'Legendary');
   const name = page.getByTestId('shaped-name');
@@ -46,7 +46,7 @@ test('cores upgrade a legendary, one choice and syllable at a time', async ({ pa
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   await press(page, 'Legendary');
   await press(page, 'Start over');
-  await expect(dialog(page)).toContainText('1000 scrap, and gives back 3 of the 6 cores it took');
+  await expect(dialog(page)).toContainText('10,000 scrap, and gives back 3 of the 6 cores it took');
   await press(page, 'Take them off');
   await expect(name).toHaveText('Echo chamber');
   expect(await stored(page)).toMatchObject({ scrap: 200, cores: 4, traits: {} });

@@ -4,15 +4,16 @@ import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from 
 import { addTrait, gradeIn, type Loot, missing, owned, resetTraits, wear } from '../sim/collection.ts';
 import { zoneOf } from '../sim/content/loot.ts';
 import { isLegendary, LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
+import { STARTERS } from '../sim/content/starters.ts';
 import { traitName } from '../sim/content/traits.ts';
-import { SUITS } from '../sim/content/tuning.ts';
+import { GRID_SIZES, SUITS } from '../sim/content/tuning.ts';
+import { gridAt, suitAt } from '../sim/content/suit-parts.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { hundredths } from '../sim/pipeline/graded.ts';
 import { buildLoad, checkPlacement, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
-import { BuildsDialog, type SuitId, UpgradesDialog } from './Dialogs.tsx';
+import { BuildsDialog, sameSize, sizeText, type SuitId, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { ExpeditionScreen } from './ExpeditionScreen.tsx';
@@ -22,7 +23,8 @@ import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
 import { Shaper } from './Shaper.tsx';
-import { type Builds, loadLabGrade, loadLabTraits, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLabTraits, saveLoot, saveWork } from './storage.ts';
+import { SuitShop } from './SuitShop.tsx';
+import { type Builds, loadLabGrade, loadLabTraits, loadGear, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLabTraits, saveLoot, saveWork } from './storage.ts';
 import { Tool, usePress } from './Tool.tsx';
 import { Workshop } from './Workshop.tsx';
 
@@ -100,14 +102,19 @@ interface BuilderProps {
   onMode(mode: Mode): void;
 }
 
-/** What you wear the first time. The starting set has everything it needs. */
-function firstBuilds(mode: Mode): Builds {
-  return { gun: STARTERS[0].build, shield: mode === 'gear' ? STARTER_SHIELDS[0].build : NO_SHIELD };
+/** Anyone from before there was gear to own, or suits to pay for, will wonder where their work went. */
+function welcome(replaced: readonly GridKind[]): string {
+  if (replaced.length > 0) return `Suits now start small. Your old ${replaced.join(' and ')} ${replaced.length > 1 ? 'are' : 'is'} under Builds`;
+  return !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : '';
 }
 
 export function Builder({ mode, onMode }: BuilderProps) {
-  const [work] = useState(() => loadWork(mode) ?? { builds: firstBuilds(mode), suit: { ...SUITS.early } });
   const [loot, setLoot] = useState(loadLoot);
+  const [work] = useState(() => {
+    if (mode === 'lab') return { suit: SUITS.early, notice: '', ...(loadWork('lab') ?? { builds: { gun: STARTERS[0].build, shield: NO_SHIELD } }) };
+    const { builds, replaced } = loadGear(loot);
+    return { suit: SUITS.early, builds, notice: welcome(replaced) };
+  });
   /** Which grid is open. Everything on screen but the suit's limits belongs to it. */
   const [kind, setKind] = useState<GridKind>('gun');
   const [gun, changeGun] = useReducer(edit, work.builds.gun, createEditor);
@@ -133,15 +140,15 @@ export function Builder({ mode, onMode }: BuilderProps) {
     return { gun: level(next.gun), shield: level(next.shield) };
   };
   const worn = useMemo(() => dress(builds), [builds, loot, labGrade, labTraits]);
-  const [suit, setSuit] = useState<Suit>(work.suit);
+  const [labSuit, setLabSuit] = useState<Suit>(work.suit);
+  const suit = useMemo(() => (mode === 'lab' ? labSuit : suitAt(loot.suit)), [labSuit, loot.suit]);
   const [drag, showDrag] = useState<Drag | null>(null);
   const [armed, setArmed] = useState<{ module: ModuleId; rotation: Rotation } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [shieldBench, setShieldBench] = useState<ShieldBenchResult | null>(null);
-  // Anyone who was here before there was gear to own will wonder where their work went.
-  const [notice, setNotice] = useState(() => (mode === 'gear' && !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : ''));
+  const [notice, setNotice] = useState(work.notice);
   const [screen, setScreen] = useState<'range' | 'horde' | 'expedition' | 'debug' | null>(null);
   /** What phones show beside or below the grid. Larger screens show everything. */
   const [openTab, setTab] = useState<Tab>('modules');
@@ -162,14 +169,25 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const otherLoad = useMemo(() => buildLoad(worn[otherKind], MODULES), [worn, kind]);
   /** Whether there is no more of a legendary to place. */
   const usedUp = (module: ModuleId): boolean => build.placements.filter((p) => p.module === module).length >= (MODULES[module].most ?? Infinity);
-  /** What you have yet to find before you can use this, or nothing if you have it all. */
-  const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(missing(loot, next)));
+  /** What you still need before you can use this, or nothing if you have it all. */
+  const lacking = (next: Build): string => {
+    if (mode === 'lab') return '';
+    const mine = gridAt(loot.suit, kind);
+    const enough = GRID_SIZES[kind].slice(loot.suit[kind]).find((size) => resizeGrid(next, size, MODULES)) ?? mine;
+    const { weight, idlePower } = buildLoad({ ...next, placements: next.placements.map(asWorn) }, MODULES);
+    const needs = [
+      !sameSize(enough, mine) && `the ${sizeText(enough)} grid`,
+      weight > suit.weightCap && `a weight limit of ${Math.ceil(weight / 10) * 10}`,
+      idlePower > suit.idlePowerCap && `a power limit of ${Math.ceil(idlePower / 10) * 10}`,
+    ].filter(Boolean);
+    return [describe(missing(loot, next)), needs.length > 0 && `Needs ${needs.join(' and ')}`].filter(Boolean).join('. ');
+  };
   const load = addLoads(buildLoad(worn[kind], MODULES), otherLoad);
   const warnings = useMemo(() => {
     const list = layoutWarnings(worn[kind], MODULES, kind);
     if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy for this suit' });
     if (load.idlePower > suit.idlePowerCap) list.unshift({ placementId: null, message: 'Needs more power than this suit has' });
-    const short = lacking(build);
+    const short = mode === 'gear' && describe(missing(loot, build));
     if (short) list.unshift({ placementId: null, message: short });
     return list;
   }, [worn, kind, suit]);
@@ -510,6 +528,9 @@ export function Builder({ mode, onMode }: BuilderProps) {
     return saveLoot(next);
   };
 
+  const over = [load.weight > suit.weightCap && 'weight', load.idlePower > suit.idlePowerCap && 'power'].filter(Boolean).join(' and ');
+  const blocked = mode === 'gear' && over ? `Over your suit's ${over} limit. Remove something, or upgrade the suit.` : '';
+
   const shapeInLab = (next: Loot['traits']) => {
     setLabTraits(next);
     saveLabTraits(next);
@@ -643,7 +664,6 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
         {dialog === 'upgrades' && (
           <UpgradesDialog
-            mode={mode}
             workshop={
               mode === 'gear' && <Workshop loot={loot} first={improving} onLoot={keep} />
             }
@@ -659,6 +679,17 @@ export function Builder({ mode, onMode }: BuilderProps) {
                 onReset={(module) => (mode === 'lab' ? shapeInLab({ ...labTraits, [module]: [] }) : keep(resetTraits(loot, module)))}
               />
             }
+            suitShop={
+              mode === 'gear' && (
+                <SuitShop
+                  loot={loot}
+                  onBuy={(part, next) => {
+                    keep(next);
+                    if (part === 'gun' || part === 'shield') change[part]({ type: 'grow', size: gridAt(next.suit, part) });
+                  }}
+                />
+              )
+            }
             first={improving && isLegendary(improving) ? 'legendary' : null}
             labGrade={labGrade}
             onLabGrade={(grade) => {
@@ -667,7 +698,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
             }}
             suit={suit}
             builds={builds}
-            onChange={setSuit}
+            onChange={setLabSuit}
             onResize={(which, next) => change[which]({ type: 'load', build: next })}
             onClose={() => setDialog(null)}
           />
@@ -684,11 +715,11 @@ export function Builder({ mode, onMode }: BuilderProps) {
               const dressed = dress({ ...builds, [kind]: next });
               const both = addLoads(buildLoad(dressed.gun, MODULES), buildLoad(dressed.shield, MODULES));
               const carries = (s: Suit) => both.weight <= s.weightCap && both.idlePower <= s.idlePowerCap;
-              const weak = !carries(suit);
+              const weak = mode === 'lab' && !carries(suit);
               if (suitId && weak) {
                 const stages = Object.keys(SUITS) as SuitId[];
                 const enough = stages.slice(stages.indexOf(suitId)).find((id) => carries(SUITS[id])) ?? 'late';
-                setSuit({ ...SUITS[enough] });
+                setLabSuit({ ...SUITS[enough] });
               }
               // Keep the grid you have if it fits, or take the one it came with.
               const fitted = resizeGrid(next, build, MODULES);
@@ -711,6 +742,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           suit={suit}
           loot={loot}
           practice={mode === 'lab'}
+          blocked={blocked}
           onLoot={keep}
           onLeave={() => setScreen(null)}
         />

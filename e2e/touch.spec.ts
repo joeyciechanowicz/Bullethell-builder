@@ -332,6 +332,26 @@ test('what you wear only lists legendaries you have found', async ({ page }) => 
   await expect(page.getByRole('group', { name: 'Kind of module' }).getByRole('button', { name: 'Legendary' })).toHaveCount(0);
 });
 
+test('buying a suit fits an upright phone', async ({ page }) => {
+  const edges = { top: 104, bottom: 34, left: 0, right: 0 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await reserveEdges(page, edges);
+  // The longest numbers there are.
+  await page.addInitScript(() => {
+    localStorage.setItem('gun-builder.mode', '"gear"');
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 99999, cores: 7, modules: {}, suit: { weight: 9, power: 6, battery: 5, gun: 2, shield: 2 } }));
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Upgrades' }).tap();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Suit', exact: true }).tap();
+  await expect(dialog.getByRole('listitem')).toHaveCount(5);
+  await expect(dialog.getByRole('button', { name: 'Upgrade Gun grid' })).toBeDisabled();
+  expect(await cutOff(page, 'dialog header button, .places button, .suit-list li *', edges)).toEqual([]);
+  const tops = await dialog.getByRole('listitem').evaluateAll((all) => all.map((e) => e.clientHeight));
+  expect(Math.max(...tops)).toBeLessThan(80);
+});
+
 test('upgrading legendaries fits an upright phone', async ({ page }) => {
   const edges = { top: 104, bottom: 34, left: 0, right: 0 };
   await page.setViewportSize({ width: 375, height: 812 });

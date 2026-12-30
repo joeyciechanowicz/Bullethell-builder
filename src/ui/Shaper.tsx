@@ -3,7 +3,7 @@ import { type Loot, resetTerms, traitCost } from '../sim/collection.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { TRAIT_COSTS, TRAIT_IDS, traitName, TRAITS } from '../sim/content/traits.ts';
 import type { Trait } from '../sim/pipeline/types.ts';
-import { countTraits, traitText } from './grades.tsx';
+import { coresText, countTraits, scrapText, traitText } from './grades.tsx';
 import { ModulePicture } from './Palette.tsx';
 
 interface ShaperProps {
@@ -60,7 +60,6 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
   const cost = traitCost(traits);
   const terms = resetTerms(traits);
   const lacking = purse && cost !== null ? Math.max(0, cost - purse.cores) : 0;
-  const cores = (n: number) => `${n} ${n === 1 ? 'core' : 'cores'}`;
   return (
     <>
       <div class="shaper-top">
@@ -72,8 +71,8 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
       {resetting ? (
         <div class="shaper-reset">
           <p>
-            {purse ? `This takes off every upgrade for ${terms.scrap} scrap, and gives back ${terms.cores} of the ${cores(terms.spent)} it took.` : 'This takes off every upgrade.'}
-            {purse && purse.scrap < terms.scrap && ` You have ${purse.scrap} scrap.`}
+            {purse ? `This takes off every upgrade for ${scrapText(terms.scrap)}, and gives back ${terms.cores} of the ${coresText(terms.spent)} it took.` : 'This takes off every upgrade.'}
+            {purse && purse.scrap < terms.scrap && ` You have ${scrapText(purse.scrap)}.`}
           </p>
           <button
             type="button"
@@ -130,7 +129,7 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
                 }}
               >
                 {choice ? `Make it ${traitName(def, [...traits, choice])}` : 'Choose what to improve'}
-                {purse && <small>{lacking > 0 ? `Takes ${cost}, so ${cores(lacking)} more` : cores(cost)}</small>}
+                {purse && <small>{lacking > 0 ? `Takes ${cost}, so ${coresText(lacking)} more` : coresText(cost)}</small>}
               </button>
             </div>
           )}

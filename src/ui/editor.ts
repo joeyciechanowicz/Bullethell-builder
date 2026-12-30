@@ -1,4 +1,6 @@
-import type { Build, ModuleConfig, Placement } from '../sim/pipeline/types.ts';
+import { MODULES } from '../sim/content/modules.ts';
+import { resizeGrid } from '../sim/pipeline/arrange.ts';
+import type { Build, GridSize, ModuleConfig, Placement } from '../sim/pipeline/types.ts';
 
 const HISTORY_LIMIT = 200;
 
@@ -15,6 +17,8 @@ export type EditorAction =
   | { type: 'remove'; id: string }
   | { type: 'configure'; id: string; config: ModuleConfig }
   | { type: 'load'; build: Build }
+  /** A bigger grid, for good, so undoing goes back to earlier builds but not to the old grid. */
+  | { type: 'grow'; size: GridSize }
   | { type: 'select'; id: string | null }
   | { type: 'undo' }
   | { type: 'redo' };
@@ -45,6 +49,10 @@ export function edit(state: Editor, action: EditorAction): Editor {
     }
     case 'load':
       return change(state, action.build, null);
+    case 'grow': {
+      const grown = (b: Build) => resizeGrid(b, action.size, MODULES) ?? b;
+      return { ...state, build: grown(build), past: state.past.map(grown), future: state.future.map(grown) };
+    }
     case 'select':
       return { ...state, selected: action.id };
     case 'undo': {

@@ -512,7 +512,7 @@ about 25 runs of farming. It is meant to be a serious effort.
 - **Every upgrade is a choice of stat, and adds its syllable to the name**: power *ka*, cooling
   *ve*, lightness *li*, low power use *no*, speed *zi*. Echo chamber becomes Echo Ka, Echo Kave,
   and so on. The same choices in the same order always give the same name.
-- **Choices are permanent**, apart from a very costly reset: 1000 scrap, and half of the cores are lost.
+- **Choices are permanent**, apart from a very costly reset: 10,000 scrap, and half of the cores are lost.
   In the test lab they are free, so anything can be tried first.
 
 | First legendaries | What they do |
@@ -556,7 +556,23 @@ What one upgrade does. Phase link shares cooling, lightness and low power betwee
 
 - **Scrap**, from every zone and from duplicates of finished modules, pays for stars and tiers.
 - **Cores**, from the guards in the deepest zone, one to three a run, and from bosses, pay for legendaries.
-- Suit limits and bigger grids cost both.
+- **The suit costs both.** Its five parts are upgraded one by one, so you buy what your build needs most.
+
+| Part | From and to | Early steps, scrap | Later steps, scrap | Their cores |
+|---|---|---|---|---|
+| Weight limit | 40 to 140, by 10 | 50, 100, 200, 400 | 800, 1200, 1800, 2500, 3500, 5000 | 1, 1, 2, 2, 3, 4 |
+| Power limit | 20 to 90, by 10 | 60, 150, 400 | 1000, 1800, 3000, 4500 | 1, 2, 3, 4 |
+| Battery | 60 to 240, by 30, and 15 more recharge | 60, 200 | 700, 1500, 2500, 4000 | 1, 2, 2, 3 |
+| Gun grid | 6 x 6, 8 x 6, 9 x 7, 10 x 8 | 400 | 2500, 6000 | 3, 8 |
+| Shield grid | 5 x 5, 6 x 6, 7 x 7 | 300 | 3000 | 4 |
+
+In simulated runs with modules at 4 stars or better, a try at two zones brings about 500 scrap, and one at the core about 2,500 to
+3,700 with 2 or 3 cores. So the early steps, 2,320 scrap in all, take about 5 runs through two zones. The rest, 45,300 scrap
+and 46 cores, take about 20 to the core, with stars and legendaries competing for the same.
+
+- You can't set out with more than your suit carries, and builds say what suit they still need.
+- Suits used to be free. Everyone began again with the first one, and what no longer fitted went to the saved builds.
+- In the test lab every size is still free.
 
 ### Later
 

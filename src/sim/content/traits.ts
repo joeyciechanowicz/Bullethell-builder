@@ -14,7 +14,7 @@ export const TRAIT_IDS = Object.keys(TRAITS) as Trait[];
 /** Cores for each upgrade of a legendary, from the first to the last. */
 export const TRAIT_COSTS: readonly number[] = [2, 4, 7, 12, 20];
 /** Scrap to start a legendary over. */
-export const RESET_SCRAP = 1000;
+export const RESET_SCRAP = 10_000;
 /** Share of its cores you get back. */
 export const RESET_REFUND = 0.5;
 

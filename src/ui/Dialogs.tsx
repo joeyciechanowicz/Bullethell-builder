@@ -37,18 +37,19 @@ const SUIT_NAMES = { early: 'Early game', mid: 'Mid game', late: 'Late game' };
 export type SuitId = keyof typeof SUITS;
 const KINDS: readonly GridKind[] = ['gun', 'shield'];
 
-const sizeText = ({ width, height }: GridSize) => `${width} × ${height}`;
-const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.height === b.height;
+export const sizeText = ({ width, height }: GridSize) => `${width} × ${height}`;
+export const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.height === b.height;
 
 /** What to try in the lab, from new to as good as it gets. */
 const LEVELS = [gradeOf('common'), gradeOf('common', STARS), gradeOf('rare', STARS), BEST_GRADE];
 
 interface UpgradesDialogProps {
-  mode: Mode;
   /** The workshop, or null in the lab, where there is nothing to pay with. */
   workshop: ComponentChildren;
   /** Where legendaries are upgraded. */
   shaper: ComponentChildren;
+  /** Where the suit is upgraded, or null in the lab, where it can be anything. */
+  suitShop: ComponentChildren;
   /** The page to open, or null for the first. */
   first: 'legendary' | null;
   labGrade: number;
@@ -61,7 +62,7 @@ interface UpgradesDialogProps {
   onClose(): void;
 }
 
-export function UpgradesDialog({ workshop, shaper, first, onClose, ...suitProps }: UpgradesDialogProps) {
+export function UpgradesDialog({ workshop, shaper, suitShop, first, onClose, ...suitProps }: UpgradesDialogProps) {
   const [page, setPage] = useState<'modules' | 'legendary' | 'suit'>(first ?? (workshop ? 'modules' : 'suit'));
   const tab = (id: typeof page, label: string) => (
     <button type="button" aria-pressed={page === id} onClick={() => setPage(id)}>
@@ -75,13 +76,13 @@ export function UpgradesDialog({ workshop, shaper, first, onClose, ...suitProps 
         {tab('legendary', 'Legendary')}
         {tab('suit', 'Suit')}
       </div>
-      {page === 'modules' ? workshop : page === 'legendary' ? shaper : <SuitPage {...suitProps} />}
+      {page === 'modules' ? workshop : page === 'legendary' ? shaper : suitShop || <SuitPage {...suitProps} />}
     </Dialog>
   );
 }
 
-/** Stands in for the upgrades you will earn while playing. */
-function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'shaper' | 'first' | 'onClose'>) {
+/** In the lab, everything about the suit can be set at once. */
+function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'shaper' | 'suitShop' | 'first' | 'onClose'>) {
   const resize = (kind: GridKind, size: GridSize) => {
     const resized = sameSize(size, builds[kind]) ? null : resizeGrid(builds[kind], size, MODULES);
     if (resized) onResize(kind, resized);
@@ -105,7 +106,7 @@ function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize
   return (
     <>
       <p class="quiet">
-        {mode === 'lab' ? 'Try out what you could have at each stage of the game.' : 'Free for now. Later you will pay for these with scrap and cores.'}
+        Try out what you could have at each stage of the game.
       </p>
       <div class="row">
         {(Object.keys(SUITS) as SuitId[]).map((id) => {
@@ -127,18 +128,14 @@ function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize
           );
         })}
       </div>
-      {mode === 'lab' && (
-        <>
-          <h3>Modules</h3>
-          <div class="row" role="group" aria-label="Module level">
-            {LEVELS.map((grade) => (
-              <button key={grade} type="button" aria-pressed={labGrade === grade} onClick={() => onLabGrade(grade)}>
-                {grade === 0 ? 'New' : gradeName(grade)}
-              </button>
-            ))}
-          </div>
-        </>
-      )}
+      <h3>Modules</h3>
+      <div class="row" role="group" aria-label="Module level">
+        {LEVELS.map((grade) => (
+          <button key={grade} type="button" aria-pressed={labGrade === grade} onClick={() => onLabGrade(grade)}>
+            {grade === 0 ? 'New' : gradeName(grade)}
+          </button>
+        ))}
+      </div>
       {KINDS.map((kind) => (
         <GridSizes key={kind} kind={kind} build={builds[kind]} onPick={(size) => resize(kind, size)} />
       ))}
@@ -188,7 +185,7 @@ interface BuildsDialogProps {
   build: Build;
   mode: Mode;
   onMode(mode: Mode): void;
-  /** What you have yet to find for a build, or nothing. */
+  /** What a build still needs before you can use it, or nothing. */
   lacking(build: Build): string;
   onLoad(build: Build, name: string, suit?: SuitId): void;
   onClose(): void;

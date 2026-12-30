@@ -47,8 +47,7 @@ test('a module can be placed as often as it fits, on the gun and the shield', as
   await page.touchscreen.tap(at.x, at.y);
   await expect(message(page)).toContainText('your suit carries 40');
   await page.evaluate(() => {
-    const gear = JSON.parse(localStorage.getItem('gun-builder.gear')!);
-    localStorage.setItem('gun-builder.gear', JSON.stringify({ ...gear, suit: { ...gear.suit, weightCap: 200 } }));
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ modules: {}, suit: { weight: 10 } }));
   });
   await page.reload();
   await put(page, 'Radiator', 4.5, 1);

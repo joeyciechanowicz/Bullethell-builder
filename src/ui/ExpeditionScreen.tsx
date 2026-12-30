@@ -32,12 +32,14 @@ interface ExpeditionScreenProps {
   loot: Loot;
   /** From the test lab, so nothing is kept. */
   practice: boolean;
+  /** Why you can't set out like this, or nothing. */
+  blocked: string;
   /** Returns whether it could be saved. */
   onLoot(loot: Loot): boolean;
   onLeave(): void;
 }
 
-export function ExpeditionScreen({ loadout, suit, loot, practice, onLoot, onLeave }: ExpeditionScreenProps) {
+export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoot, onLeave }: ExpeditionScreenProps) {
   /** Which expedition this is, or 0 before the first. */
   const [round, setRound] = useState(0);
   const [planning, setPlanning] = useState(true);
@@ -54,7 +56,7 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, onLoot, onLeav
   return (
     <section class="range" aria-label="Expedition">
       {planning ? (
-        <PlanDialog loot={loot} practice={practice} straightTo={rehearse} onStart={start} onClose={onLeave} />
+        <PlanDialog loot={loot} practice={practice} blocked={blocked} straightTo={rehearse} onStart={start} onClose={onLeave} />
       ) : (
         <Run
           key={round}
@@ -77,12 +79,13 @@ const ZONE_LABELS = ['Found everywhere', `From the ${ZONES[1].name} on`, `Only i
 interface PlanDialogProps {
   loot: Loot;
   practice: boolean;
+  blocked: string;
   straightTo: BossKind | null;
   onStart(wanted: ModuleId | null, straightTo: BossKind | null): void;
   onClose(): void;
 }
 
-function PlanDialog({ loot, practice, straightTo, onStart, onClose }: PlanDialogProps) {
+function PlanDialog({ loot, practice, blocked, straightTo, onStart, onClose }: PlanDialogProps) {
   const [wanted, setWanted] = useState(loot.wanted);
   const [boss, setBoss] = useState(straightTo);
   const waiting = BOSSES[boss ?? loot.boss];
@@ -132,7 +135,12 @@ function PlanDialog({ loot, practice, straightTo, onStart, onClose }: PlanDialog
       </div>
       {!practice && <Stores loot={loot} />}
       <div class="dialog-action">
-        <button type="button" class="primary" onClick={() => onStart(wanted, boss)}>
+        {blocked && (
+          <p class="bad" role="alert">
+            {blocked}
+          </p>
+        )}
+        <button type="button" class="primary" disabled={blocked !== ''} onClick={() => onStart(wanted, boss)}>
           Set out
         </button>
       </div>
@@ -199,7 +207,7 @@ interface Hud {
   boss: number | null;
 }
 
-interface RunProps extends ExpeditionScreenProps {
+interface RunProps extends Omit<ExpeditionScreenProps, 'blocked'> {
   rehearse: BossKind | null;
   onAgain(): void;
 }

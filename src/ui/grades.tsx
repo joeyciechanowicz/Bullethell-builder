@@ -53,3 +53,6 @@ export function traitText(module: ModuleId, trait: Trait, times: number): string
       return start(`uses ${share(TRAIT_IDLE_POWER)} less${each ? '' : ' power'}, even below 0`);
   }
 }
+
+export const scrapText = (scrap: number): string => `${scrap.toLocaleString('en')} scrap`;
+export const coresText = (cores: number): string => `${cores} ${cores === 1 ? 'core' : 'cores'}`;

@@ -1033,6 +1033,15 @@ select {
   width: 100%;
 }
 
+.suit-list li {
+  grid-template-columns: 1fr auto;
+  min-height: 60px;
+}
+
+.suit-list b {
+  color: var(--good);
+}
+
 .tier-rare {
   color: var(--rare);
 }
