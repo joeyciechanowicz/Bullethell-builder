@@ -38,6 +38,8 @@ const ABSORBER_HEAT = 1;
 const REFLECTOR_HEAT = 0.75;
 const SUNHEART_CHARGE = 40;
 const SINGULARITY_PULL = 130;
+/** Damage a phase link adds to each packet for every whole point of bonus. */
+const LINK_DAMAGE = 40;
 export const DEFAULT_GATE_THRESHOLD = 40;
 
 /** Unrotated modules point up: packets enter from the south and leave to the north. */
@@ -556,6 +558,7 @@ const defs = [
     venting: 8,
     most: 1,
     siphon: { energyPerDamage: 1.5 },
+    empowers: { by: 0.2, does: (times) => `Charges the battery ${20 * times}% more` },
   },
   {
     id: 'echo-chamber',
@@ -570,6 +573,7 @@ const defs = [
     venting: 8,
     most: 1,
     echo: { every: 4 },
+    empowers: { by: 0.3, does: (times) => `Echoes are ${30 * times}% stronger, and hotter` },
     process: (p) => ({ ticks: 4, outputs: [p] }),
   },
   {
@@ -586,8 +590,9 @@ const defs = [
     most: 1,
     fireproof: true,
     conducts: 3,
-    process: (p, { efficiency }) => {
-      const added = SUNHEART_CHARGE * efficiency;
+    empowers: { by: 0.1, does: (times) => `Adds ${10 * times}% more charge` },
+    process: (p, { efficiency, bonus }) => {
+      const added = SUNHEART_CHARGE * efficiency * bonus;
       return { ticks: 12, nominalDamage: SUNHEART_CHARGE, outputs: [{ ...p, charge: p.charge + added, momentum: p.momentum + added }] };
     },
   },
@@ -603,7 +608,8 @@ const defs = [
     heatCapacity: 100,
     venting: 9,
     most: 1,
-    process: (p) => ({ ticks: 6, shot: shot(p, 1, { pellets: 1, spread: 0.02, range: 0.9, pull: SINGULARITY_PULL }) }),
+    empowers: { by: 0.15, does: (times) => `Drags from ${15 * times}% further, and faster` },
+    process: (p, { bonus }) => ({ ticks: 6, shot: shot(p, 1, { pellets: 1, spread: 0.02, range: 0.9, pull: SINGULARITY_PULL * bonus }) }),
   },
   {
     id: 'phase-link',
@@ -618,7 +624,11 @@ const defs = [
     venting: 4,
     most: 2,
     linked: true,
-    process: (p) => ({ ticks: 2, outputs: [p] }),
+    empowers: { by: 0.1, does: (times) => `Adds ${LINK_DAMAGE * 0.1 * times} damage, for heat and power` },
+    process: (p, { bonus, efficiency }) => {
+      const damage = LINK_DAMAGE * (bonus - 1);
+      return { ticks: 2, nominalDamage: damage, outputs: [{ ...p, momentum: p.momentum + damage * efficiency }] };
+    },
   },
   conduit('conduit', 'Conduit', N),
   conduit('conduit-right', 'Right-turn conduit', E),

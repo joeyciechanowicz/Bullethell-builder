@@ -319,7 +319,7 @@ tests with both mouse and emulated touch.
 | 12. Stars and tiers | Duplicates raise modules, on a workshop tab | An upgrade can be made in two taps on a phone |
 | 13. Boosts | Crates give boosts for the run and their guards drop the loot, then electricity and pairs, then balance | Two runs with the same gun feel different, and good boosts get about two in three home from the deepest zone |
 | 14. Bosses | Three, each with its own attacks, in a lair beyond the core | Each asks for a different build, and good gear beats it with boosts |
-| 15. Legendaries | Found on bosses. The first five (built), then upgrades that change their name | Each one changes how you build |
+| 15. Legendaries | Found on bosses. The first five, with upgrades that change their name | Each one changes how you build |
 | 16. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
 | 17. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
 | 18. Storyline | Planned separately | The loop is fun without it |
@@ -507,12 +507,13 @@ about 25 runs of farming. It is meant to be a serious effort.
   module can.
 - **Your first win always leaves one**, then about one win in three, never one you already have. That
   makes about 13 wins for all five. You have to pick it up and get home with it, like any other loot.
-- **Upgraded one by one** (next to build), five times each, with cores from the deepest zone. The last upgrades
-  cost the most.
+- **Upgraded one by one**, five times each, with cores from the deepest zone: 2, 4, 7, 12 and then 20,
+  so 45 for each. The first boss leaves enough for the first upgrade.
 - **Every upgrade is a choice of stat, and adds its syllable to the name**: power *ka*, cooling
   *ve*, lightness *li*, low power use *no*, speed *zi*. Echo chamber becomes Echo Ka, Echo Kave,
   and so on. The same choices in the same order always give the same name.
-- **Choices are permanent**, apart from a very costly reset.
+- **Choices are permanent**, apart from a very costly reset: 1000 scrap, and half of the cores are lost.
+  In the test lab they are free, so anything can be tried first.
 
 | First legendaries | What they do |
 |---|---|
@@ -534,6 +535,22 @@ All five are built. What was settled along the way:
 - **The siphon only works in shields and the other four only in guns.**
 - The test lab has all five, and starter builds that show them off.
 - The automated search leaves legendaries out, unless told to look at one.
+
+What one upgrade does. Phase link shares cooling, lightness and low power between its two ends.
+
+| Choice | Effect |
+|---|---|
+| Power | Siphon: 20% more charge. Echo chamber: echoes 30% stronger. Sunheart: 10% more charge. Singularity barrel: drags from 15% further. Phase link: adds 4 damage to each packet |
+| Cooling | Sheds 5 more heat per second |
+| Lightness | Weighs 3 less |
+| Speed | It and everything it touches work 10% faster |
+| Low power | Uses 2 less idle power |
+
+- **Weight and power can drop below nothing.** The legendary then makes room for other modules.
+- **Speed depends on placement.** Beside the feeder it raises the rate of fire. Beside something that
+  was waiting anyway, it does nothing.
+- **Power brings heat.** An echo chamber or phase link with nothing but power overheats its starter
+  build, and does less than before. With some cooling it does more.
 
 ### Materials
 

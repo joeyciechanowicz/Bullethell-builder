@@ -1,6 +1,8 @@
 import { type Prize, STARS, starsOf, tierOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { TRAIT_HASTE, TRAIT_IDLE_POWER, TRAIT_VENTING, TRAIT_WEIGHT } from '../sim/content/traits.ts';
 import { gainAt } from '../sim/pipeline/graded.ts';
+import type { Trait } from '../sim/pipeline/types.ts';
 
 export const TIER_NAMES: Record<Prize['tier'], string> = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
@@ -28,4 +30,26 @@ export function gainText(module: ModuleId, grade: number): string {
   if (gains === 'damage') return `${gain} more damage`;
   if (gains === 'blocking') return `blocks ${gain} more`;
   return idlePower > 0 ? `${gain} less weight and power` : `${gain} lighter`;
+}
+
+export const countTraits = (traits: readonly Trait[], trait: Trait): number => traits.filter((t) => t === trait).length;
+
+/** What choosing this for a legendary so many times does. */
+export function traitText(module: ModuleId, trait: Trait, times: number): string {
+  const { empowers, most = 1 } = MODULES[module];
+  const share = (amount: number) => (amount * times) / most;
+  const each = most > 1 ? 'Each end ' : '';
+  const start = (text: string) => (each ? each + text : text[0].toUpperCase() + text.slice(1));
+  switch (trait) {
+    case 'power':
+      return empowers!.does(times);
+    case 'cooling':
+      return start(`sheds ${share(TRAIT_VENTING)} more heat/s`);
+    case 'lightness':
+      return start(`weighs ${share(TRAIT_WEIGHT)} less, even below 0`);
+    case 'speed':
+      return `It and all it touches work ${Math.round(TRAIT_HASTE * times * 100)}% faster`;
+    case 'thrift':
+      return start(`uses ${share(TRAIT_IDLE_POWER)} less${each ? '' : ' power'}, even below 0`);
+  }
 }

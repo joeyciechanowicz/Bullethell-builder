@@ -14,7 +14,7 @@ import {
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
 import { Battery } from './battery.ts';
-import { plainPacket } from './packet.ts';
+import { plainPacket, scaled } from './packet.ts';
 import { compileGrid, type GridNode } from './grid.ts';
 import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
 
@@ -100,6 +100,8 @@ export interface ModuleStatus {
 
 interface Runtime {
   grid: GridNode;
+  /** How fast it works, with help from itself and its neighbours. */
+  pace: number;
   heat: number;
   /** Heat made this step, applied once every module has acted. */
   newHeat: number;
@@ -177,8 +179,9 @@ export class Pipeline {
     this.power = options.battery ?? new Battery(suit);
     this.sharesBattery = options.battery !== undefined;
     this.observer = options.observer;
-    this.nodes = compileGrid(build, catalog).map((grid) => ({
+    this.nodes = compileGrid(build, catalog).map((grid, _, all) => ({
       grid,
+      pace: 1 + [grid, ...grid.neighbours.map((nb) => all[nb.index])].reduce((sum, { def }) => sum + (def.haste ?? 0), 0),
       heat: 0,
       newHeat: 0,
       overheated: false,
@@ -330,7 +333,7 @@ export class Pipeline {
   /** Energy this module wants in one step at full speed. */
   private energyDemand(n: Runtime): number {
     if (n.overheated) return 0;
-    if (n.work) return ((n.work.nominalDamage ?? 0) * ENERGY_PER_DAMAGE) / n.work.ticks;
+    if (n.work) return ((n.work.nominalDamage ?? 0) * ENERGY_PER_DAMAGE * n.pace) / n.work.ticks;
     if (n.grid.def.coolant && this.thermal && this.coolable(n).length > 0) {
       return n.grid.def.coolant.energyPerSecond * DT;
     }
@@ -370,7 +373,7 @@ export class Pipeline {
       if (n.overheated) continue;
 
       if (def.feeder) {
-        n.cooldown = Math.max(0, n.cooldown - 1);
+        n.cooldown = Math.max(0, n.cooldown - n.pace);
         if (triggerHeld && n.cooldown === 0 && isEmpty(n)) {
           const { charge, intervalTicks, velocity } = def.feeder;
           const slug = plainPacket(charge);
@@ -383,7 +386,7 @@ export class Pipeline {
       }
 
       if (def.collector) {
-        n.cooldown = Math.max(0, n.cooldown - 1);
+        n.cooldown = Math.max(0, n.cooldown - n.pace);
         if (n.cooldown === 0 && n.queue.length > 0 && isEmpty(n)) {
           const charge = n.queue.shift()!;
           n.outbox[0] = plainPacket(charge);
@@ -433,7 +436,7 @@ export class Pipeline {
 
       if (n.work) {
         const nominal = n.work.nominalDamage ?? 0;
-        const wanted = nominal > 0 ? this.poweredSpeed : 1;
+        const wanted = (nominal > 0 ? this.poweredSpeed : 1) * n.pace;
         const progress = Math.min(wanted, n.work.ticks - n.progress);
         n.progress += progress;
         const damageShare = (nominal * progress) / n.work.ticks;
@@ -486,7 +489,8 @@ export class Pipeline {
     const emitters = n.grid.neighbours.map((nb) => this.nodes[nb.index]).filter((nb) => nb.grid.def.pulse);
     for (const e of emitters) e.stored += damage / emitters.length;
     for (const { index } of n.grid.neighbours) {
-      const energy = damage * (this.nodes[index].grid.def.siphon?.energyPerDamage ?? 0);
+      const { siphon, bonus = 1 } = this.nodes[index].grid.def;
+      const energy = damage * (siphon?.energyPerDamage ?? 0) * bonus;
       this.power.gain(energy);
       this.totals.energyMade += energy;
     }
@@ -651,11 +655,11 @@ export class Pipeline {
   private copy(n: Runtime, packet: Packet): void {
     n.passed = 0;
     packet.echoed = true;
-    n.copy = { ...packet };
+    n.copy = scaled(packet, n.grid.def.bonus ?? 1);
     this.observer?.fed(n.grid.placement.id, n.copy);
-    this.totals.echoedDamage += packet.momentum;
-    this.totals.echoedBurn += packet.burn;
-    this.addHeat(n, packet.momentum * HEAT_PER_DAMAGE);
+    this.totals.echoedDamage += n.copy.momentum;
+    this.totals.echoedBurn += n.copy.burn;
+    this.addHeat(n, n.copy.momentum * HEAT_PER_DAMAGE);
   }
 
   /** Whatever reaches an open end of a shield gets to the player. */

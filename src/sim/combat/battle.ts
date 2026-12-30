@@ -16,8 +16,8 @@ const TOUCH_MARGIN = 2;
 /** How far a pulse throws a swarmer, and roughly how long that takes. */
 const THROW_DISTANCE = 150;
 const THROW_SECONDS = 0.15;
-/** The furthest a shot drags a swarmer. */
-const DRAG_DISTANCE = 90;
+/** The furthest a shot drags a swarmer, as a share of how far it reaches. */
+const DRAG_SHARE = 0.7;
 /** Shooters show they are about to fire for this long. */
 export const AIM_SECONDS = 0.45;
 export const ENEMY_SHOT_RADIUS = 5;
@@ -333,7 +333,7 @@ export abstract class Battle extends Arena {
       const dy = y - enemy.y;
       const distance = Math.hypot(dx, dy);
       if (enemy.gone || distance === 0 || distance > radius) continue;
-      const speed = Math.min(distance, (DRAG_DISTANCE * ENEMIES.swarmer.radius) / enemy.radius) / THROW_SECONDS;
+      const speed = Math.min(distance, (DRAG_SHARE * radius * ENEMIES.swarmer.radius) / enemy.radius) / THROW_SECONDS;
       enemy.thrownX = (dx / distance) * speed;
       enemy.thrownY = (dy / distance) * speed;
     }

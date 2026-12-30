@@ -1,4 +1,4 @@
-import { graded, hundredths } from './graded.ts';
+import { graded, hundredths, shaped } from './graded.ts';
 import type { Build, Cell, Dir, GridKind, ModuleCatalog, ModuleDef, Placement, Port, Rotation, Suit } from './types.ts';
 
 const STEP: readonly Cell[] = [
@@ -53,9 +53,9 @@ export function buildLoad(build: Build, catalog: ModuleCatalog): Load {
 }
 
 /** What this copy of a module can do, upgrades included. */
-export function moduleDef(catalog: ModuleCatalog, { module, grade }: Pick<Placement, 'module' | 'grade'>): ModuleDef {
+export function moduleDef(catalog: ModuleCatalog, { module, grade, traits }: Pick<Placement, 'module' | 'grade' | 'traits'>): ModuleDef {
   if (!Object.hasOwn(catalog, module)) throw new Error(`Unknown module "${module}"`);
-  return graded(catalog[module], grade);
+  return shaped(graded(catalog[module], grade), traits);
 }
 
 export type PlacementProblem = 'out-of-bounds' | 'overlap' | 'too-heavy' | 'too-much-power' | 'one-of-a-kind';
@@ -98,11 +98,12 @@ export function checkPlacement(
 
   const load = buildLoad({ ...build, placements: others }, catalog);
   const weight = hundredths(load.weight + otherLoad.weight + def.weight);
-  if (weight > suit.weightCap) {
+  // Something that lightens the load is never too heavy.
+  if (def.weight > 0 && weight > suit.weightCap) {
     return fail('too-heavy', `Needs ${weight} weight; your suit carries ${suit.weightCap}`);
   }
   const idlePower = hundredths(load.idlePower + otherLoad.idlePower + def.idlePower);
-  if (idlePower > suit.idlePowerCap) {
+  if (def.idlePower > 0 && idlePower > suit.idlePowerCap) {
     return fail('too-much-power', `Needs ${idlePower} power; your suit supplies ${suit.idlePowerCap}`);
   }
   return { ok: true };

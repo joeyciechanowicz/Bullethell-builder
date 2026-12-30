@@ -11,6 +11,7 @@ import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
 import { FOUND_FROM, gradeOf, type Prize, tierOf, TIERS } from '../sim/content/loot.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { traitName } from '../sim/content/traits.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
@@ -150,7 +151,7 @@ function Stores({ loot }: { loot: Loot }) {
       <ul class="found-list" aria-label="Modules">
         {loot.legendaries.map((module) => (
           <li key={module}>
-            {MODULES[module].name}
+            {traitName(MODULES[module], loot.traits[module] ?? [])}
             <TierName tier="legendary" />
           </li>
         ))}

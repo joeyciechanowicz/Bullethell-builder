@@ -2,9 +2,8 @@ import type { TargetedPointerEvent } from 'preact';
 import { useState } from 'preact/hooks';
 import { starsOf, tierOf } from '../sim/content/loot.ts';
 import { isLegendary, LEGENDARIES, MODULES, type ModuleId, worksIn } from '../sim/content/modules.ts';
-import { graded } from '../sim/pipeline/graded.ts';
-import { placeShape } from '../sim/pipeline/grid.ts';
-import type { GridKind } from '../sim/pipeline/types.ts';
+import { moduleDef, placeShape } from '../sim/pipeline/grid.ts';
+import type { GridKind, Trait } from '../sim/pipeline/types.ts';
 import { gradeName, TIER_NAMES } from './grades.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { usePress } from './Tool.tsx';
@@ -35,6 +34,8 @@ interface PaletteProps {
   owned(module: ModuleId): boolean;
   /** How upgraded a module is, or null if it never can be. */
   gradeOf(module: ModuleId): number | null;
+  /** The upgrades chosen for a legendary. */
+  traitsOf(module: ModuleId): readonly Trait[] | undefined;
   /** Whether every one there is has been placed already. */
   usedUp(module: ModuleId): boolean;
   armed: ModuleId | null;
@@ -44,7 +45,7 @@ interface PaletteProps {
   onKeyboardAdd(module: ModuleId): void;
 }
 
-export function Palette({ kind, owned, gradeOf, usedUp, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
+export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
   const groups = GROUPS.map(({ modules, ...group }) => ({ ...group, modules: modules.filter((id) => worksIn(id, kind) && owned(id)) })).filter(
     (g) => g.modules.length > 0,
   );
@@ -63,7 +64,7 @@ export function Palette({ kind, owned, gradeOf, usedUp, armed, removing, onPress
           <h2>{group.name}</h2>
           {group.modules.map((id) => {
             const grade = gradeOf(id);
-            const def = graded(MODULES[id], grade ?? 0);
+            const def = moduleDef(MODULES, { module: id, grade: grade ?? 0, traits: traitsOf(id) });
             return (
               <button
                 key={id}
@@ -87,7 +88,7 @@ export function Palette({ kind, owned, gradeOf, usedUp, armed, removing, onPress
                   )}
                   <small>
                     <span>Weight {tenths(def.weight)}</span>
-                    {def.idlePower > 0 && <span>Power {tenths(def.idlePower)}</span>}
+                    {def.idlePower !== 0 && <span>Power {tenths(def.idlePower)}</span>}
                   </small>
                 </span>
               </button>

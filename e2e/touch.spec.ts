@@ -332,6 +332,34 @@ test('what you wear only lists legendaries you have found', async ({ page }) => 
   await expect(page.getByRole('group', { name: 'Kind of module' }).getByRole('button', { name: 'Legendary' })).toHaveCount(0);
 });
 
+test('upgrading legendaries fits an upright phone', async ({ page }) => {
+  const edges = { top: 104, bottom: 34, left: 0, right: 0 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await reserveEdges(page, edges);
+  await page.addInitScript((legendaries) => {
+    const traits = Object.fromEntries(legendaries.map((id) => [id, ['power', 'cooling', 'thrift', 'lightness']]));
+    localStorage.setItem('gun-builder.mode', '"gear"');
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 19, modules: {}, legendaries, traits }));
+  }, LEGENDARIES);
+  await page.goto('/');
+  await everyGroupFits(page, edges);
+  await page.getByRole('button', { name: 'Upgrades' }).tap();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Legendary' }).tap();
+  const parts = 'dialog header button, .places button, .shaper-list button, .shaper-top *, .shaper-choices > *, .shaper-choices small, .dialog-action button';
+  for (const which of await page.getByRole('group', { name: 'Which legendary' }).getByRole('button').all()) {
+    await which.tap();
+    // Even the priciest one, and one you are a core short of.
+    await dialog.getByRole('button', { name: /^Speed/ }).tap();
+    await expect(dialog.getByRole('button', { name: /^Make it .*Kavenolizi/ })).toContainText('Takes 20, so 1 core more');
+    expect(await cutOff(page, parts, edges)).toEqual([]);
+    // Every choice and the button below them, with no scrolling.
+    const button = (await dialog.locator('.dialog-action').boundingBox())!;
+    const last = (await dialog.locator('.shaper-choices > *').last().boundingBox())!;
+    expect(last.y + last.height).toBeLessThanOrEqual(button.y);
+  }
+});
+
 test('modules can be picked up, and removed, from an upright phone', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 708 });
   await openEmpty(page);

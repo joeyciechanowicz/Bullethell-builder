@@ -47,6 +47,10 @@ interface UpgradesDialogProps {
   mode: Mode;
   /** The workshop, or null in the lab, where there is nothing to pay with. */
   workshop: ComponentChildren;
+  /** Where legendaries are upgraded. */
+  shaper: ComponentChildren;
+  /** The page to open, or null for the first. */
+  first: 'legendary' | null;
   labGrade: number;
   onLabGrade(grade: number): void;
   suit: Suit;
@@ -57,27 +61,27 @@ interface UpgradesDialogProps {
   onClose(): void;
 }
 
-export function UpgradesDialog({ workshop, onClose, ...suitProps }: UpgradesDialogProps) {
-  const [page, setPage] = useState<'modules' | 'suit'>(workshop ? 'modules' : 'suit');
+export function UpgradesDialog({ workshop, shaper, first, onClose, ...suitProps }: UpgradesDialogProps) {
+  const [page, setPage] = useState<'modules' | 'legendary' | 'suit'>(first ?? (workshop ? 'modules' : 'suit'));
+  const tab = (id: typeof page, label: string) => (
+    <button type="button" aria-pressed={page === id} onClick={() => setPage(id)}>
+      {label}
+    </button>
+  );
   return (
     <Dialog title="Upgrades" onClose={onClose}>
-      {workshop && (
-        <div class="row places" role="group" aria-label="What to upgrade">
-          <button type="button" aria-pressed={page === 'modules'} onClick={() => setPage('modules')}>
-            Modules
-          </button>
-          <button type="button" aria-pressed={page === 'suit'} onClick={() => setPage('suit')}>
-            Suit and grids
-          </button>
-        </div>
-      )}
-      {page === 'modules' ? workshop : <SuitPage {...suitProps} />}
+      <div class="row places" role="group" aria-label="What to upgrade">
+        {workshop && tab('modules', 'Modules')}
+        {tab('legendary', 'Legendary')}
+        {tab('suit', 'Suit')}
+      </div>
+      {page === 'modules' ? workshop : page === 'legendary' ? shaper : <SuitPage {...suitProps} />}
     </Dialog>
   );
 }
 
 /** Stands in for the upgrades you will earn while playing. */
-function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'onClose'>) {
+function SuitPage({ mode, labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'shaper' | 'first' | 'onClose'>) {
   const resize = (kind: GridKind, size: GridSize) => {
     const resized = sameSize(size, builds[kind]) ? null : resizeGrid(builds[kind], size, MODULES);
     if (resized) onResize(kind, resized);

@@ -253,6 +253,7 @@ button[aria-pressed='true'] {
 
 .places button {
   flex: 1;
+  padding-inline: 6px;
 }
 
 .palette-item small {
@@ -971,6 +972,67 @@ select {
   background: var(--good);
 }
 
+.shaper-list {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.shaper-list button {
+  display: grid;
+  place-items: center;
+  padding: 6px;
+}
+
+.shaper-top {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.shaper-choices {
+  display: grid;
+  gap: 6px;
+}
+
+.shaper-choices > * {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 5px 12px;
+  border-radius: 8px;
+  background: var(--raised);
+  line-height: 1.25;
+  text-align: left;
+}
+
+.shaper-choices small,
+.dialog-action small {
+  display: block;
+}
+
+.dialog-action button small {
+  color: inherit;
+}
+
+.shaper-choices i {
+  color: var(--legendary);
+}
+
+.shaper-reset {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shaper-reset p {
+  width: 100%;
+}
+
 .tier-rare {
   color: var(--rare);
 }
@@ -1333,6 +1395,15 @@ dialog::backdrop {
 
 /* Phones held sideways: everything narrower, tools beside the grid. */
 @media (max-height: 480px) and (orientation: landscape) {
+  /* Too little height to keep the button in view as well. */
+  .shaper-choices {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .shaper-choices ~ .dialog-action {
+    position: static;
+  }
+
   .builder {
     grid-template-columns: 164px minmax(0, 1fr) 186px;
   }

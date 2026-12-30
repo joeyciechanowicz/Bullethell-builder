@@ -3,7 +3,8 @@ import { type BossKind, nextBoss } from './content/bosses.ts';
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf, zoneOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
-import type { Build, GridKind } from './pipeline/types.ts';
+import { RESET_REFUND, RESET_SCRAP, TRAIT_COSTS } from './content/traits.ts';
+import type { Build, GridKind, Placement, Trait } from './pipeline/types.ts';
 
 /** How far a module has come. Every copy you place is at this level. */
 export interface Level {
@@ -20,6 +21,8 @@ export interface Loot {
   modules: Partial<Record<ModuleId, Level>>;
   /** Those you have found. */
   legendaries: readonly ModuleId[];
+  /** The upgrades chosen for each legendary, in order. */
+  traits: Partial<Record<ModuleId, readonly Trait[]>>;
   /** What the last expedition was looking for. */
   wanted: ModuleId | null;
   /** Who waits at the end of the next expedition. Stays until you beat it and get home. */
@@ -27,7 +30,7 @@ export interface Loot {
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], wanted: null, boss: 'hive' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, wanted: null, boss: 'hive' });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -67,6 +70,11 @@ export function gradeIn(loot: Loot, module: ModuleId): number {
   return loot.modules[module]?.grade ?? 0;
 }
 
+/** Everything done to a module so far. */
+export function upgradesOf(loot: Loot, module: ModuleId): Pick<Placement, 'grade' | 'traits'> {
+  return { grade: gradeIn(loot, module), traits: loot.traits[module] };
+}
+
 /** Modules in a build that you have yet to find. */
 export function missing(loot: Loot, build: Build): ModuleId[] {
   return [...new Set(build.placements.map((p) => p.module as ModuleId))].filter((module) => !owned(loot, module));
@@ -78,7 +86,7 @@ type Builds = Readonly<Record<GridKind, Build>>;
 export function wear(loot: Loot, { gun, shield }: Builds): Builds {
   const fill = (build: Build): Build => ({
     ...build,
-    placements: build.placements.map((p) => ({ ...p, grade: gradeIn(loot, p.module as ModuleId) })),
+    placements: build.placements.map((p) => ({ ...p, ...upgradesOf(loot, p.module as ModuleId) })),
   });
   return { gun: fill(gun), shield: fill(shield) };
 }
@@ -121,4 +129,29 @@ export function upgrade(loot: Loot, module: ModuleId): Loot {
   if (!step || !level || !canTake(loot, step)) return loot;
   const raised = { grade: step.to, spare: level.spare - starWorth(level.grade) };
   return { ...loot, scrap: loot.scrap - step.scrap, modules: { ...loot.modules, [module]: raised } };
+}
+
+/** Cores for the next upgrade of a legendary, or null if it has had them all. */
+export const traitCost = (traits: readonly Trait[]): number | null => TRAIT_COSTS[traits.length] ?? null;
+
+/** Upgrades a legendary for good. Changes nothing if you can't afford it. */
+export function addTrait(loot: Loot, module: ModuleId, trait: Trait): Loot {
+  const traits = loot.traits[module] ?? [];
+  const cost = traitCost(traits);
+  if (!loot.legendaries.includes(module) || cost === null || loot.cores < cost) return loot;
+  return { ...loot, cores: loot.cores - cost, traits: { ...loot.traits, [module]: [...traits, trait] } };
+}
+
+/** What starting a legendary over takes, and gives back. */
+export function resetTerms(traits: readonly Trait[]): { scrap: number; cores: number; spent: number } {
+  const spent = TRAIT_COSTS.slice(0, traits.length).reduce((sum, cost) => sum + cost, 0);
+  return { scrap: RESET_SCRAP, cores: Math.floor(spent * RESET_REFUND), spent };
+}
+
+/** Takes every upgrade off a legendary again. */
+export function resetTraits(loot: Loot, module: ModuleId): Loot {
+  const { [module]: traits = [], ...rest } = loot.traits;
+  const { scrap, cores } = resetTerms(traits);
+  if (traits.length === 0 || loot.scrap < scrap) return loot;
+  return { ...loot, scrap: loot.scrap - scrap, cores: loot.cores + cores, traits: rest };
 }

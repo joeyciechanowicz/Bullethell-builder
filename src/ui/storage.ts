@@ -3,9 +3,10 @@ import { BOSS_KINDS, type BossKind } from '../sim/content/bosses.ts';
 import { gradeOf, TIERS, worthOf, zoneOf } from '../sim/content/loot.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
+import { TRAIT_COSTS, TRAIT_IDS } from '../sim/content/traits.ts';
 import { BEST_GRADE, GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
-import type { Build, GridKind, Suit } from '../sim/pipeline/types.ts';
+import type { Build, GridKind, Suit, Trait } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 
 /** Where you build: with what you own, or in the test lab, where everything is unlocked. */
@@ -15,6 +16,7 @@ const MODE_KEY = 'gun-builder.mode';
 /** The lab came first, so its key is the plain one. */
 const WORK_KEYS: Readonly<Record<Mode, string>> = { gear: 'gun-builder.gear', lab: 'gun-builder.work' };
 const LAB_GRADE_KEY = 'gun-builder.lab-grade';
+const LAB_TRAITS_KEY = 'gun-builder.lab-traits';
 const SAVED_KEY = 'gun-builder.saved';
 const HORDE_KEY = 'gun-builder.horde';
 const LOOT_KEY = 'gun-builder.loot';
@@ -67,6 +69,13 @@ export function saveMode(mode: Mode): void {
 export function loadLabGrade(): number {
   const grade = count(read(LAB_GRADE_KEY));
   return grade <= BEST_GRADE ? grade : 0;
+}
+
+/** The upgrades of each legendary in the lab. */
+export const loadLabTraits = (): Loot['traits'] => readTraits(read(LAB_TRAITS_KEY), LEGENDARIES);
+
+export function saveLabTraits(traits: Loot['traits']): void {
+  write(LAB_TRAITS_KEY, traits);
 }
 
 export function saveLabGrade(grade: number): void {
@@ -161,14 +170,26 @@ function readLevel(stored: Record<string, unknown>): Level | undefined {
   return level;
 }
 
+/** Only legendaries you have can be upgraded, and only so often. */
+function readTraits(data: unknown, legendaries: readonly ModuleId[]): Loot['traits'] {
+  const traits: Loot['traits'] = {};
+  if (!isRecord(data)) return traits;
+  for (const id of legendaries) {
+    const chosen = data[id];
+    if (Array.isArray(chosen)) traits[id] = chosen.filter((t): t is Trait => TRAIT_IDS.includes(t)).slice(0, TRAIT_COSTS.length);
+  }
+  return traits;
+}
+
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
-  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], wanted: null, boss: 'hive' };
+  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, wanted: null, boss: 'hive' };
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
   const { legendaries } = data;
   if (Array.isArray(legendaries)) loot.legendaries = LEGENDARIES.filter((id) => legendaries.includes(id));
+  loot.traits = readTraits(data.traits, loot.legendaries);
   if (isLoot(data.wanted)) loot.wanted = data.wanted;
   if (BOSS_KINDS.includes(data.boss as BossKind)) loot.boss = data.boss as BossKind;
   for (const [id, stored] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
