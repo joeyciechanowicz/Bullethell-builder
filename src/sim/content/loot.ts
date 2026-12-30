@@ -10,11 +10,17 @@ export const gradeOf = (tier: Tier, stars = 1): number => TIERS.indexOf(tier) * 
 export const tierOf = (grade: number): Tier => TIERS[Math.floor(grade / STARS)];
 export const starsOf = (grade: number): number => (grade % STARS) + 1;
 
-/** Spare copies of the same tier that go into each upgrade. */
+/** Duplicates of the same tier that go into each upgrade. */
 export const SPARES_PER_STAR = 3;
+/** What a new module of each tier is worth as a duplicate, in new commons: as much as it takes to make one. */
+export const WORTH: Readonly<Record<Tier, number>> = { common: 1, rare: 16, epic: 256 };
+/** What the upgrade from this grade takes, in new commons. */
+export const starWorth = (grade: number): number => SPARES_PER_STAR * WORTH[tierOf(grade)];
+/** What a module of this grade is worth, in new commons. */
+export const worthOf = (grade: number): number => WORTH[tierOf(grade)] + (starsOf(grade) - 1) * starWorth(grade);
 /** Scrap for each upgrade, by the tier it starts from. */
 export const STAR_COST: Readonly<Record<Tier, number>> = { common: 30, rare: 150, epic: 600 };
-/** Scrap from breaking one down. Always less than it would save you. */
+/** Scrap for a duplicate of a module that has nothing left to gain. */
 export const SCRAP_VALUE: Readonly<Record<Tier, number>> = { common: 5, rare: 40, epic: 200 };
 
 /** A module lying around, or on its way home. */
@@ -23,23 +29,12 @@ export interface Found {
   tier: Tier;
 }
 
-/**
- * What everyone begins with: enough for the simplest gun and shield, and a little to play with.
- * More copies turn up in every zone.
- */
-export const STARTING_SET = {
-  feeder: 1,
-  generator: 2,
-  accelerator: 1,
-  'scatter-muzzle': 1,
-  radiator: 2,
-  collector: 1,
-  absorber: 1,
-} as const satisfies Partial<Record<ModuleId, number>>;
+/** What everyone begins with: enough for the simplest gun and shield. */
+export const STARTING_SET: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber'];
 
 /** What each zone adds to the zones before it. Conduits are never loot, as everyone has plenty. */
 export const FOUND_FROM: readonly (readonly ModuleId[])[] = [
-  [...(Object.keys(STARTING_SET) as ModuleId[]), 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
+  [...STARTING_SET, 'splitter', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'long-barrel', 'mine-layer', 'heat-feeder', 'deflector'],
   ['heavy-feeder', 'igniter', 'chiller', 'compressor', 'crossover', 'overflow-valve', 'heat-sink', 'delay-coil', 'reflector'],
   ['rail-barrel', 'nova-ring', 'warhead', 'resonator', 'furnace-accelerator', 'heat-engine', 'pulse-emitter'],
 ];

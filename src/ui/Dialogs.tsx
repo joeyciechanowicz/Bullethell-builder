@@ -171,7 +171,7 @@ function GridSizes({ kind, build, onPick }: { kind: GridKind; build: Build; onPi
 }
 
 const PLACES: readonly { id: Mode; name: string; hint: string }[] = [
-  { id: 'gear', name: 'My gear', hint: 'Build with what you own, and find more on expeditions.' },
+  { id: 'gear', name: 'My gear', hint: 'Build with the modules you have found. Each can be placed as often as it fits.' },
   { id: 'lab', name: 'Test lab', hint: 'Everything is unlocked, but nothing you find is kept.' },
 ];
 
@@ -184,7 +184,7 @@ interface BuildsDialogProps {
   build: Build;
   mode: Mode;
   onMode(mode: Mode): void;
-  /** What you would still need to use a build, or nothing. */
+  /** What you have yet to find for a build, or nothing. */
   lacking(build: Build): string;
   onLoad(build: Build, name: string, suit?: SuitId): void;
   onClose(): void;

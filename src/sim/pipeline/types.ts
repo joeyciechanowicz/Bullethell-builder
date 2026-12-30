@@ -141,7 +141,7 @@ export interface Placement extends Cell {
   module: string;
   rotation: Rotation;
   config?: ModuleConfig;
-  /** How many times this copy has been upgraded. Set when a build is put on, and never saved with it. */
+  /** How many times this module has been upgraded. Set when a build is put on, and never saved with it. */
   grade?: number;
 }
 

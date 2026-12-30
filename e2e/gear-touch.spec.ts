@@ -4,7 +4,7 @@ import { cellAt, load, module, openGrid, palette, showInPalette } from './helper
 // A new player, with nothing stored.
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 375, height: 674 } });
 
-const left = (page: Page, name: string) => showInPalette(page, name).then((item) => item.locator('.left'));
+const stars = (page: Page, name: string) => showInPalette(page, name).then((item) => item.locator('.stars'));
 const message = (page: Page) => page.getByRole('status');
 
 async function switchTo(page: Page, place: 'My gear' | 'Test lab'): Promise<void> {
@@ -28,42 +28,42 @@ test('a new player has a working gun and shield, and only the modules they own',
   await page.goto('/');
   await expect(page.getByTestId('dps')).toHaveText('74');
   await expect(module(page, 'Accelerator')).toHaveCount(1);
-  await expect(await left(page, 'Explosion generator')).toContainText('1');
-  await expect(await left(page, 'Accelerator')).toContainText('0');
+  await expect(await stars(page, 'Explosion generator')).toContainText('1★');
   await expect(palette(page, 'Resonator')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Effects' })).toHaveCount(0);
-  // Conduits never run out, so they show no number.
-  await expect(await left(page, 'Conduit')).toHaveCount(0);
+  // Conduits can't be upgraded.
+  await expect(await stars(page, 'Conduit')).toHaveCount(0);
   await openGrid(page, 'Shield');
   await expect(module(page, 'Collector')).toHaveCount(1);
 });
 
-test('a module in use has to come off before it can go elsewhere', async ({ page }) => {
+test('a module can be placed as often as it fits, on the gun and the shield', async ({ page }) => {
   await page.goto('/');
-  await (await showInPalette(page, 'Accelerator')).tap();
-  await expect(message(page)).toHaveText('Your only Accelerator is in use');
   await takeOff(page, 'Accelerator');
-  await expect(await left(page, 'Accelerator')).toContainText('1');
-
-  // Off the gun and onto the shield, so the gun can't have it back.
   await put(page, 'Radiator', 0.5, 1);
   await expect(module(page, 'Radiator')).toHaveCount(1);
-  await expect(await left(page, 'Radiator')).toContainText('0');
-  await takeOff(page, 'Radiator');
-  await openGrid(page, 'Shield');
+  // It stays ready to place, and only the suit's limits are in the way.
+  const at = await cellAt(page, 4.5, 1);
+  await page.touchscreen.tap(at.x, at.y);
+  await expect(message(page)).toContainText('your suit carries 40');
+  await page.evaluate(() => {
+    const gear = JSON.parse(localStorage.getItem('gun-builder.gear')!);
+    localStorage.setItem('gun-builder.gear', JSON.stringify({ ...gear, suit: { ...gear.suit, weightCap: 200 } }));
+  });
+  await page.reload();
   await put(page, 'Radiator', 4.5, 1);
   await expect(module(page, 'Radiator')).toHaveCount(2);
-  await openGrid(page, 'Gun');
-  await page.getByRole('button', { name: 'Undo' }).tap();
-  await expect(message(page)).toHaveText("Can't undo. Needs 1 more Radiator");
-  await expect(module(page, 'Radiator')).toHaveCount(0);
+  await openGrid(page, 'Shield');
+  await expect(module(page, 'Radiator')).toHaveCount(1);
+  await put(page, 'Radiator', 4.5, 1);
+  await expect(module(page, 'Radiator')).toHaveCount(2);
 });
 
 test('ready-made builds say what is missing, until you find it', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Builds' }).tap();
   const burner = page.getByRole('listitem').filter({ hasText: 'Burner' });
-  await expect(burner).toContainText('Needs 1 more Igniter');
+  await expect(burner).toContainText('Still to find: Igniter');
   await expect(burner.getByRole('button')).toBeDisabled();
   await page.evaluate(() => {
     localStorage.setItem('gun-builder.loot', JSON.stringify({ modules: { igniter: { epic: 1 } } }));
@@ -78,7 +78,7 @@ test('the test lab has everything, and keeps its work apart from your gear', asy
   await takeOff(page, 'Accelerator');
   await switchTo(page, 'Test lab');
   await expect(module(page, 'Accelerator')).toHaveCount(1);
-  await expect((await showInPalette(page, 'Resonator')).locator('.left')).toHaveCount(0);
+  await expect(await stars(page, 'Resonator')).toContainText('1★');
   await load(page, 'Twin charge');
   await page.reload();
   await expect(module(page, 'Explosion generator')).toHaveCount(2);
@@ -102,7 +102,7 @@ test('work and loot from before there was gear are kept', async ({ page }) => {
   });
   await page.reload();
   await expect(message(page)).toContainText('Your earlier builds are in the test lab');
-  await expect(await left(page, 'Gate')).toContainText('1');
+  await expect(await stars(page, 'Gate')).toContainText('1★');
   await expect(module(page, 'Bullet feeder')).toHaveCount(1);
   await switchTo(page, 'Test lab');
   await expect(module(page, 'Explosion generator')).toHaveCount(2);

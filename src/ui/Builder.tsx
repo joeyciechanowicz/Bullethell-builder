@@ -1,7 +1,7 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
-import { copies, type Loot, owned, placedCount, type Shortage, shortages, wear } from '../sim/collection.ts';
+import { gradeIn, type Loot, missing, owned, wear } from '../sim/collection.ts';
 import { zoneOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
@@ -80,11 +80,8 @@ function useMedia(query: string): boolean {
   return matches;
 }
 
-const plural = (module: ModuleId) => `${MODULES[module].name}s`;
-
-function describe(short: readonly Shortage[]): string {
-  if (short.length === 0) return '';
-  return `Needs ${short.map(({ module, count }) => `${count} more ${count === 1 ? MODULES[module].name : plural(module)}`).join(', ')}`;
+function describe(unfound: readonly ModuleId[]): string {
+  return unfound.length === 0 ? '' : `Still to find: ${unfound.map((module) => MODULES[module].name).join(', ')}`;
 }
 
 const addLoads = (a: Load, b: Load): Load => ({
@@ -118,7 +115,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const dispatch = change[kind];
   const builds = useMemo<Builds>(() => ({ gun: gun.build, shield: shield.build }), [gun.build, shield.build]);
   const [labGrade, setLabGrade] = useState(loadLabGrade);
-  /** These builds with the copies you would wear, upgrades and all. */
+  /** These builds as you would wear them, upgrades and all. */
   const dress = (next: Builds): Builds => {
     if (mode === 'gear') return wear(loot, next);
     const level = (b: Build): Build => ({
@@ -153,19 +150,12 @@ export function Builder({ mode, onMode }: BuilderProps) {
   // Held sideways, the modules are always in view and need no tab.
   if (tab === 'modules' && !upright) tab = 'results';
   const otherKind = kind === 'gun' ? 'shield' : 'gun';
-  const other = builds[otherKind];
   /** Weight and power are shared, so the other grid's modules count too. */
   const otherLoad = useMemo(() => buildLoad(worn[otherKind], MODULES), [worn, kind]);
-  /** Copies you could still place. The lab never runs out. */
-  const left = (module: ModuleId) => (mode === 'lab' ? Infinity : owned(loot, module) - placedCount(module, [build, other]));
-  /** How upgraded the next copy to be placed is. The best go first. */
-  const nextGrade = (module: ModuleId): number => {
-    if (mode === 'lab') return zoneOf(module) < 0 ? 0 : labGrade;
-    const mine = copies(loot, module);
-    return mine[Math.min(mine.length - 1, placedCount(module, [build, other]))] ?? 0;
-  };
-  /** What you would need to wear this along with the other grid, or nothing if you have it all. */
-  const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(shortages(loot, [next, other])));
+  /** How upgraded a module is. Null for conduits, which never are. */
+  const gradeOf = (module: ModuleId): number | null => (zoneOf(module) < 0 ? null : mode === 'lab' ? labGrade : gradeIn(loot, module));
+  /** What you have yet to find before you can use this, or nothing if you have it all. */
+  const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(missing(loot, next)));
   const load = addLoads(buildLoad(worn[kind], MODULES), otherLoad);
   const warnings = useMemo(() => {
     const list = layoutWarnings(build, MODULES, kind);
@@ -211,13 +201,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const check = (placement: Placement): { ok: true } | { ok: false; message: string } => {
     const module = placement.module as ModuleId;
     const isNew = !build.placements.some((p) => p.id === placement.id);
-    if (isNew && left(module) <= 0) return { ok: false, message: allPlaced(module) };
-    return checkPlacement(worn[kind], isNew ? { ...placement, grade: nextGrade(module) } : placement, MODULES, suit, otherLoad);
-  };
-
-  const allPlaced = (module: ModuleId) => {
-    const count = owned(loot, module);
-    return count === 1 ? `Your only ${MODULES[module].name} is in use` : `All ${count} of your ${plural(module)} are in use`;
+    return checkPlacement(worn[kind], isNew ? { ...placement, grade: gradeOf(module) ?? 0 } : placement, MODULES, suit, otherLoad);
   };
 
   /** Where a held module would land, or null when it is away from the grid. */
@@ -242,19 +226,9 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   const place = (placement: Placement) => {
     const result = check(placement);
-    const isNew = !build.placements.some((p) => p.id === placement.id);
     if (result.ok) dispatch({ type: 'put', placement });
     else setNotice(result.message);
-    // That was the last one, so there is nothing more to place.
-    if (result.ok && isNew && left(placement.module as ModuleId) === 1) setArmed(null);
     return result.ok;
-  };
-
-  /** A module taken off here can be in the other grid by now, so there may be no going back. */
-  const travel = (type: 'undo' | 'redo') => {
-    const short = lacking(edit(editor, { type }).build);
-    if (short && short !== lacking(build)) setNotice(`Can't ${type}. ${short}`);
-    else dispatch({ type });
   };
 
   const armedPlacement = (a: { module: ModuleId; rotation: Rotation }): Placement => ({
@@ -336,7 +310,6 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const pressPalette = (module: ModuleId, e: TargetedPointerEvent<HTMLElement>) => {
-    if (left(module) <= 0) return setNotice(allPlaced(module));
     startDrag(e, { id: freshId(build), module, x: 0, y: 0, rotation: 0 }, true);
   };
 
@@ -347,9 +320,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const addFromKeyboard = (module: ModuleId) => {
-    if (left(module) <= 0) return setNotice(allPlaced(module));
     const base = { id: freshId(build), module, rotation: 0 as Rotation };
-    const next = { ...base, grade: nextGrade(module) };
+    const next = { ...base, grade: gradeOf(module) ?? 0 };
     const spot = firstFreeSpot({ build: worn[kind], catalog: MODULES, suit, otherLoad }, next);
     if (spot) {
       dispatch({ type: 'put', placement: { ...base, x: spot.x, y: spot.y } });
@@ -474,8 +446,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
     if (dialogOpen || screen || (e.target as Element).closest?.('input')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
-      if (key === 'z') travel(e.shiftKey ? 'redo' : 'undo');
-      else if (key === 'y') travel('redo');
+      if (key === 'z') dispatch({ type: e.shiftKey ? 'redo' : 'undo' });
+      else if (key === 'y') dispatch({ type: 'redo' });
       else return;
       e.preventDefault();
       return;
@@ -563,9 +535,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
         <Palette
           kind={kind}
-          left={left}
-          nextGrade={nextGrade}
-          owned={(module) => mode === 'lab' || owned(loot, module) > 0}
+          gradeOf={gradeOf}
+          owned={(module) => mode === 'lab' || owned(loot, module)}
           armed={armed?.module ?? null}
           removing={held !== null && !held.isNew}
           onPress={pressPalette}
@@ -593,8 +564,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
             />
           </div>
           <div class="tools" role="toolbar" aria-label="Edit">
-            <Tool label="Undo" icon="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" disabled={editor.past.length === 0} onPress={() => travel('undo')} />
-            <Tool label="Redo" icon="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" disabled={editor.future.length === 0} onPress={() => travel('redo')} />
+            <Tool label="Undo" icon="M9 7L4 12l5 5M4 12h10a5 5 0 0 1 0 10h-2" disabled={editor.past.length === 0} onPress={() => dispatch({ type: 'undo' })} />
+            <Tool label="Redo" icon="M15 7l5 5-5 5M20 12H10a5 5 0 0 0 0 10h2" disabled={editor.future.length === 0} onPress={() => dispatch({ type: 'redo' })} />
             <Tool label="Rotate" icon="M19 12a7 7 0 1 1-2-5M17 2v5h-5" disabled={!drag && !armed && !chosen} onPress={rotate} />
             <Tool label="Remove" icon="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13" disabled={!chosen} onPress={remove} />
             {zoom.scale > 1 && <Tool label="Fit" icon="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" onPress={() => setZoom(NO_ZOOM)} />}
@@ -644,7 +615,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           <UpgradesDialog
             mode={mode}
             workshop={
-              mode === 'gear' && <Workshop loot={loot} placed={(module) => placedCount(module, [build, other])} first={improving} onLoot={keep} />
+              mode === 'gear' && <Workshop loot={loot} first={improving} onLoot={keep} />
             }
             labGrade={labGrade}
             onLabGrade={(grade) => {

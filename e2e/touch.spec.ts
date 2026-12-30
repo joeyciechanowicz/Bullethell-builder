@@ -246,8 +246,8 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   const edges = { top: 104, bottom: 34, left: 0, right: 0 };
   await page.setViewportSize({ width: 375, height: 812 });
   await reserveEdges(page, edges);
-  // One upgrade short of the best, as those have the most to say.
-  const modules = Object.fromEntries(FOUND_FROM.flat().map((id) => [id, Array.from({ length: 15 }, (_, grade) => (grade === 13 ? 988 : 1))]));
+  // One upgrade short of the best, with the most to say.
+  const modules = Object.fromEntries(FOUND_FROM.flat().map((id, i) => [id, { grade: 13, spare: i === 1 ? 768 : 0 }]));
   await page.addInitScript((modules) => {
     localStorage.setItem('gun-builder.mode', '"gear"');
     localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, wanted: null, started: true }));
@@ -268,14 +268,12 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
         return e.getBoundingClientRect().right > Math.min(right, box.right) + 0.5;
       }).map((e) => e.textContent);
     });
-  await expect(page.getByRole('button', { name: 'Upgrade Epic 4★' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Upgrade Explosion generator' })).toBeEnabled();
   expect(await tooWide()).toEqual([]);
-  expect(await cutOff(page, 'dialog header button, dialog .places button, [aria-label="Upgrade Epic 4★"]', edges)).toEqual([]);
-  await page.getByRole('button', { name: 'All modules' }).tap();
-  expect(await tooWide()).toEqual([]);
-  // Names keep to one line.
-  const heights = await page.locator('.workshop-list button').evaluateAll((all) => all.map((e) => e.clientHeight));
-  expect(Math.max(...heights)).toBeLessThan(64);
+  expect(await cutOff(page, 'dialog header button, dialog .places button, [aria-label="Upgrade Explosion generator"], .workshop-list li:first-child small', edges)).toEqual([]);
+  // Names take two lines at most, and what is missing takes one.
+  const heights = await page.locator('.workshop-list li').evaluateAll((all) => all.map((e) => e.clientHeight));
+  expect(Math.max(...heights)).toBeLessThan(125);
   await page.getByRole('button', { name: 'Close' }).tap();
 
   await openGrid(page, 'Shield');

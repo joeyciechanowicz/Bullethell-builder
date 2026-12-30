@@ -18,7 +18,7 @@ first: is building weapons this way fun and deep enough to carry half the game?
 | Combat | Horde shooter |
 | Death | Lose that run's haul, keep your equipped gear |
 | Loot | Modules, found as loot. A small set is there from the start |
-| Upgrades | Duplicates raise a module through common, rare and epic, with 5 stars in each. Legendaries are one of a kind and get their own upgrades |
+| Upgrades | Each module has one level. Duplicates raise it through common, rare and epic, with 5 stars in each. Legendaries are one of a kind and get their own upgrades |
 | Look | Neon vector, drawn in code |
 | Tech | TypeScript and PixiJS |
 | Main device | **A phone, held upright.** The game is optimised for mobile first; larger screens get the same game with more room |
@@ -315,8 +315,8 @@ tests with both mouse and emulated touch.
 | 8. Full module set | The 16 modules in section 3, in groups | Each has a horde or a build it is right for, and one it is wrong for |
 | 9. Tuning | Automated build search, playtest | The checks below are answered |
 | 10. Expedition | One map with three zones, crates, exits and carried loot | A run takes 3 to 5 minutes, and going deeper is a real decision |
-| 11. Collection | Starting set, crates, and a builder that only offers what you own | You can go from the starting set to a gun built from loot |
-| 12. Stars and tiers | Spare copies raise modules, on a workshop tab | An upgrade can be made in a few taps on a phone |
+| 11. Collection | Starting set, crates, and a builder that only offers what you have found | You can go from the starting set to a gun built from loot |
+| 12. Stars and tiers | Duplicates raise modules, on a workshop tab | An upgrade can be made in two taps on a phone |
 | 13. Boosts | Crates give boosts for the run and their guards drop the loot, then electricity and pairs, then balance | Two runs with the same gun feel different, and good boosts get about two in three home from the deepest zone |
 | 14. Legendaries | The first five, with upgrades that change their name | Each one changes how you build |
 | 15. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
@@ -418,28 +418,30 @@ Still to come is balance, with simulated runs.
 | From the middle zone | Heavy feeder, igniter, chiller, compressor, crossover, overflow valve, heat sink, delay coil, reflector |
 | Deepest zone | Rail barrel, nova ring, warhead, resonator, furnace accelerator, heat engine, pulse emitter |
 
-Every copy is an item of its own, so a gun with four generators needs four of them. The gun and
-shield share what you own.
+**Finding a module once unlocks it.** You can then place it as often as it fits, on the gun and the
+shield. Weight, power, heat and room are what limit a build, not how many copies you own.
 
-You begin with 1 bullet feeder, 2 generators, 1 accelerator, 1 scatter muzzle, 2 radiators,
-1 collector and 1 absorber. The simplest gun and shield use all but a generator and a radiator,
-and weigh exactly what the first suit can carry.
+You begin with the bullet feeder, generator, accelerator, scatter muzzle, radiator, collector and
+absorber. The simplest gun and shield weigh exactly what the first suit can carry.
 
 ### Stars and tiers
 
-A module climbs through three tiers, **common, rare and epic**, with **5 stars** in each.
+**Each module has one level**, and every copy you place is at that level. It climbs through three
+tiers, **common, rare and epic**, with **5 stars** in each.
 
-- **3 spare copies of the same tier**, and some scrap, add one star.
-- At 5 stars, 3 more spares lift it to 1 star in the next tier.
+- **Duplicates you bring home raise it.** 3 of the same tier fill its bar, and a full bar and some
+  scrap add one star. After 5 stars comes the next tier.
+- **You always have the best you have found.** A rare one takes over from a common one at once, and
+  all that went into the old one counts as duplicates.
+- Lower tiers count for less: 16 commons are worth a rare, and 16 rares an epic.
 - Each step adds a little: more damage or blocking for modules that do it, less weight and power for
   the rest. A 5-star epic is 30% better than a new common. The modules in a gun add to each other,
   so one made only of those does 1.6 to 2 times the damage.
 - An upgrade never makes a module itself hotter, heavier or hungrier. A better generator does send
   bigger packets, which are more work for a plain accelerator.
-- **Your best copies go on by themselves**, the gun's first.
-- An upgrade never uses up a copy better than the one it improves, or one you are wearing.
+- Duplicates of a finished module turn into scrap.
 
-| Tier | Scrap for each step | Scrap from breaking one down |
+| Tier | Scrap for each step | Scrap for a duplicate of a finished module |
 |---|---|---|
 | Common | 30 | 5 |
 | Rare | 150 | 40 |
@@ -449,7 +451,7 @@ In simulated runs, a trip to the first zone brings home about 80 scrap, one thro
 500 and one to the deepest about 1,700. A 5-star epic takes about 9,000 along the way, if most of it
 comes from the deepest zone.
 
-| Goal | Copies, if made only from commons |
+| Goal | Finds, if all of them are common |
 |---|---|
 | 5-star common | 13 |
 | 1-star rare | 16 |
@@ -459,9 +461,6 @@ comes from the deepest zone.
 Deeper zones also drop rares and epics, each worth many commons. In simulated runs, late gear brings
 home 4 commons, 2 rares and 0.4 epics of a wanted deep module each time, which makes a 5-star epic
 about 25 runs of farming. It is meant to be a serious effort.
-
-Spares count at the same tier, whatever their stars. Needing 3 copies with the same number of
-stars at every step would take 3 to the power of 14, nearly 5 million commons.
 
 ### Legendaries
 
@@ -484,7 +483,7 @@ stars at every step would take 3 to the power of 14, nearly 5 million commons.
 
 ### Materials
 
-- **Scrap**, from every zone and from breaking down spares, pays for stars and tiers.
+- **Scrap**, from every zone and from duplicates of finished modules, pays for stars and tiers.
 - **Cores**, from the guards in the deepest zone, one to three a run, pay for legendaries.
 - Suit limits and bigger grids cost both.
 

@@ -9,8 +9,8 @@ from looted modules. See the [game plan](docs/PLAN.md).
 **Status:** steps 1 to 12 of the plan, and most of 13. You can build a gun and a shield by mouse, touch or keyboard, bench
 test them, shoot at dummies in the firing range, and replay the gun in the debugger to see
 why it jams or overheats. You can take both into a fight against a horde you choose, or on an
-expedition to bring home loot, with crates that boost you for that run. You build with what you own, and spare copies raise its
-stars and tiers. The test lab has everything unlocked. Balancing the boosts comes next, then legendary modules. The stress test is at `/stress.html`.
+expedition to bring home loot, with crates that boost you for that run. You build with the modules you have found, as many
+of each as fit, and duplicates raise their level. The test lab has everything unlocked. Balancing the boosts comes next, then legendary modules. The stress test is at `/stress.html`.
 
 ## Commands
 
