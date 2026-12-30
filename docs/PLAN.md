@@ -317,10 +317,11 @@ tests with both mouse and emulated touch.
 | 10. Expedition | One map with three zones, crates, exits and carried loot | A run takes 3 to 5 minutes, and going deeper is a real decision |
 | 11. Collection | Starting set, crates, and a builder that only offers what you own | You can go from the starting set to a gun built from loot |
 | 12. Stars and tiers | Spare copies raise modules, on a workshop tab | An upgrade can be made in a few taps on a phone |
-| 13. Legendaries | The first five, with upgrades that change their name | Each one changes how you build |
-| 14. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
-| 15. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
-| 16. Storyline | Planned separately | The loop is fun without it |
+| 13. Boosts | Crates give boosts for the run and their guards drop the loot, then electricity and pairs, then balance | Two runs with the same gun feel different, and good boosts get about two in three home from the deepest zone |
+| 14. Legendaries | The first five, with upgrades that change their name | Each one changes how you build |
+| 15. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
+| 16. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
+| 17. Storyline | Planned separately | The loop is fun without it |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -351,13 +352,50 @@ deeper. Back at base, upgrade and rebuild.
 - **Exits in every zone** bank the haul. Dying loses the haul, but never your gear.
 - **Loot is heavy.** Picked-up modules slow you down like the ones you wear, so greed makes the
   way out harder.
-- **Crates offer 3 modules and you take one**, so bad luck can't block the gun you have in mind.
+- **Crates give boosts** that last until the run ends. **Their guards carry the loot**: the last one to
+  fall always drops a module, and in the deepest zone a core half the time. Others drop modules too,
+  but less often.
 - **You choose a module to look for** before setting out. It turns up more often, in the zones that
   have it, so you can farm for it.
-- **Staying longer than 4 minutes** brings more and tougher enemies every minute, in every zone.
+- **Danger rises slowly from the start.** Enemies get tougher and more numerous, and drop more scrap
+  and better modules. It is 9% up after a minute, 51% after four and doubled after about six and a half. Long runs pay,
+  but in the end nobody can stay.
 - The first builder stays, as a **test lab** where everything is unlocked. It keeps its own work,
   and expeditions from there are practice: nothing found is kept. The Builds dialog switches
   between it and your gear.
+
+### Boosts
+
+Stand on a crate, and choose 1 of 3 boosts, or some scrap instead. Each has 3 levels, and choosing
+it again raises it. Each zone has 5 crates, the first near the start.
+
+| Boost | For each level |
+|---|---|
+| Overclock | The whole gun runs 20% faster, cooling included |
+| Heavy rounds | Shots deal 25% more damage |
+| Twin shot | A second shot beside the first, with 30% of its damage |
+| Drill | Shots go through one more enemy |
+| Embers | Shots add 30% of their damage as burn |
+| Wildfire | Burning enemies that die set 3 others on fire |
+| Cold rounds | Shots slow enemies |
+| Brittle | Slowed enemies take 25% more damage |
+| Volatile | Enemies explode when they die, for 30% of their health |
+| Coolant | The gun sheds heat 40% faster |
+| Plating | Hits hurt 20% less |
+| Light feet | You move 12% faster |
+| Patch up | Restores 40 health, once |
+
+- **No boost has a catch**, and none makes a gun overheat or jam more for each shot, as you can't
+  rebuild it out there.
+- **None is ever useless.** Drill needs shots that fly, Coolant a gun that gets warm, Wildfire
+  something that burns and Brittle something that slows. One of the 3 suits your gun or adds to what
+  you have, whenever there is one.
+- **Deeper crates are better**: some boosts there go up two levels at once.
+- Effects are a share of the damage, never a chance for each hit, so fast and slow guns gain alike.
+
+Still to come are electricity (Arc: hits jump to others nearby, Static: standing close builds up a
+shock) and pairs that do something new together: Plasma (Arc and Embers), Shatter (Cold rounds and
+Volatile) and Storm (Arc and Overclock).
 
 ### Where modules come from
 
@@ -395,8 +433,9 @@ A module climbs through three tiers, **common, rare and epic**, with **5 stars**
 | Rare | 150 | 40 |
 | Epic | 600 | 200 |
 
-A trip to the first zone brings home about 50 scrap, and a good one through two zones about 330.
-A 5-star epic takes about 9,000 along the way, if most of it comes from the deepest zone.
+In simulated runs, a trip to the first zone brings home about 80 scrap, one through two zones about
+500 and one to the deepest about 1,700. A 5-star epic takes about 9,000 along the way, if most of it
+comes from the deepest zone.
 
 | Goal | Copies, if made only from commons |
 |---|---|
@@ -405,9 +444,9 @@ A 5-star epic takes about 9,000 along the way, if most of it comes from the deep
 | 1-star epic | 256 |
 | 5-star epic | 3,328 |
 
-Deeper zones also drop rares and epics, each worth many commons. A good run in the deepest zone
-might bring 6 commons, 3 rares and a quarter of an epic of the module you want, which makes a
-5-star epic about 30 runs of farming. It is meant to be a serious effort.
+Deeper zones also drop rares and epics, each worth many commons. In simulated runs, late gear brings
+home 4 commons, 2 rares and 0.4 epics of a wanted deep module each time, which makes a 5-star epic
+about 25 runs of farming. It is meant to be a serious effort.
 
 Spares count at the same tier, whatever their stars. Needing 3 copies with the same number of
 stars at every step would take 3 to the power of 14, nearly 5 million commons.
@@ -434,7 +473,7 @@ stars at every step would take 3 to the power of 14, nearly 5 million commons.
 ### Materials
 
 - **Scrap**, from every zone and from breaking down spares, pays for stars and tiers.
-- **Cores**, one or two a run from the deepest zone, pay for legendaries.
+- **Cores**, from the guards in the deepest zone, one to three a run, pay for legendaries.
 - Suit limits and bigger grids cost both.
 
 ### Later

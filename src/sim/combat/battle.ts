@@ -71,6 +71,8 @@ export abstract class Battle extends Arena {
 
   protected readonly random: () => number;
   protected tick = 0;
+  /** How much of what gets past the shield counts. */
+  protected hurtShare = 1;
   private readonly grid: SpatialGrid;
 
   constructor(
@@ -114,7 +116,7 @@ export abstract class Battle extends Arena {
     this.touch();
     this.moveEnemyShots();
     const { hurt, shots, pulses } = this.shield.step();
-    result.hurt = hurt;
+    result.hurt = hurt * this.hurtShare;
     result.pulses = pulses;
     for (const radius of pulses) this.shove(radius);
     for (const shot of shots) this.shoot(shot);
@@ -122,16 +124,18 @@ export abstract class Battle extends Arena {
     this.tick++;
   }
 
-  protected add(kind: EnemyKind, at: { x: number; y: number }, toughness: number): void {
+  protected add(kind: EnemyKind, at: { x: number; y: number }, toughness: number): Enemy {
     const def = ENEMIES[kind];
     const health = def.health * toughness;
     keepInside(at, def.radius, this.size);
-    this.enemies.push({
+    const enemy: Enemy = {
       ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, thrownX: 0, thrownY: 0, age: 0,
       // Spread out, so a group of shooters doesn't fire as one.
       wait: def.gun ? def.gun.seconds * this.random() : 0,
       turn: this.random() < 0.5 ? 1 : -1,
-    });
+    };
+    this.enemies.push(enemy);
+    return enemy;
   }
 
   private moveEnemies(): void {
@@ -183,7 +187,13 @@ export abstract class Battle extends Arena {
     return distance < gun.range * 0.75 ? [-0.8, 0.4 * turn] : [0, 0.6 * turn];
   }
 
-  private strike({ target: enemy, damage, burn, chill }: Hit<Enemy>, result: BattleStep): void {
+  /** Multiplies the damage of hits on an enemy. */
+  protected weakness(_enemy: Enemy): number {
+    return 1;
+  }
+
+  private strike({ target: enemy, damage: sent, burn, chill }: Hit<Enemy>, result: BattleStep): void {
+    const damage = sent * this.weakness(enemy);
     const stopped = Math.min(ENEMIES[enemy.kind].armour, damage * ARMOUR_LIMIT);
     this.stoppedByArmour += stopped;
     enemy.burning += burn;

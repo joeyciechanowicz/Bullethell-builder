@@ -49,11 +49,14 @@ const OWN_SHARE = 0.55;
 /** How often it is the module you set out to find, in the zones that have it. */
 const WANTED_SHARE = 0.4;
 
+/** The best odds of a rare and an epic, however long you stay. */
+const BEST_CHANCES = { rare: 0.4, epic: 0.08 };
+
 /** Chance of each tier, by zone. */
 const TIER_CHANCES: readonly Readonly<Record<Tier, number>>[] = [
   { common: 1, rare: 0, epic: 0 },
   { common: 0.88, rare: 0.12, epic: 0 },
-  { common: 0.62, rare: 0.3, epic: 0.08 },
+  { common: 0.62, rare: 0.24, epic: 0.045 },
 ];
 
 const pick = <T>(items: readonly T[], random: () => number): T => items[Math.floor(random() * items.length)];
@@ -61,21 +64,23 @@ const pick = <T>(items: readonly T[], random: () => number): T => items[Math.flo
 /** The first zone a module is found in, or -1 for one that is never loot. */
 export const zoneOf = (module: ModuleId): number => FOUND_FROM.findIndex((modules) => modules.includes(module));
 
-export function rollFound(zone: number, wanted: ModuleId | null, random: () => number): Found {
+/** `danger` is 1 at first, and raises the odds of better tiers as it grows. */
+export function rollFound(zone: number, wanted: ModuleId | null, random: () => number, danger = 1): Found {
   let module: ModuleId;
   if (wanted && zoneOf(wanted) >= 0 && zoneOf(wanted) <= zone && random() < WANTED_SHARE) module = wanted;
   else {
     const from = zone === 0 || random() < OWN_SHARE ? zone : Math.floor(random() * zone);
     module = pick(FOUND_FROM[from], random);
   }
-  const chances = TIER_CHANCES[zone];
+  const epic = Math.min(BEST_CHANCES.epic, TIER_CHANCES[zone].epic * danger);
+  const rare = Math.min(BEST_CHANCES.rare, TIER_CHANCES[zone].rare * danger);
   const roll = random();
-  const tier = roll < chances.epic ? 'epic' : roll < chances.epic + chances.rare ? 'rare' : 'common';
+  const tier = roll < epic ? 'epic' : roll < epic + rare ? 'rare' : 'common';
   return { module, tier };
 }
 
 /** Carried modules slow you down by this share of what they weigh when worn. */
-const CARRIED_SHARE = 0.35;
+const CARRIED_SHARE = 0.22;
 
 export function carriedWeight(modules: readonly Found[]): number {
   return modules.reduce((sum, { module, tier }) => sum + graded(MODULES[module], gradeOf(tier)).weight, 0) * CARRIED_SHARE;

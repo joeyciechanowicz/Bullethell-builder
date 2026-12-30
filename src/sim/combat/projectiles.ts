@@ -84,7 +84,7 @@ export class Projectiles {
   private readonly passed: (Target[] | null)[] = [];
   mines: Mine[] = [];
   /** Fired since the last step, which they go off in. */
-  private pulses: { shot: Shot; x: number; y: number }[] = [];
+  private pulses: { load: Omit<Load, 'blast'>; radius: number; x: number; y: number }[] = [];
   /** Everything that went off in the last step. */
   blasts: Blast[] = [];
   /** Damage dealt beyond what was fired, by hitting several targets with one shot. */
@@ -118,7 +118,7 @@ export class Projectiles {
       return;
     }
     if (shot.pulse > 0) {
-      this.pulses.push({ shot, x, y });
+      this.burst(shot, x, y, shot.pulse);
       return;
     }
     const crowded = this.count >= this.limit * CROWDED;
@@ -153,6 +153,11 @@ export class Projectiles {
     }
   }
 
+  /** Goes off in the next step, hitting everything this near. */
+  burst(load: Omit<Load, 'blast'>, x: number, y: number, radius: number): void {
+    this.pulses.push({ load, x, y, radius });
+  }
+
   /** Moves everything one step, reporting each hit as it lands. */
   step<T extends Target>(targets: readonly T[], strike: Strike<T>): void {
     this.blasts = [];
@@ -160,7 +165,7 @@ export class Projectiles {
     this.grid.rebuild(targets);
     this.biggest = 0;
     for (const t of targets) this.biggest = Math.max(this.biggest, t.radius);
-    for (const { shot, x, y } of this.pulses) this.explode(shot, x, y, shot.pulse, targets, strike);
+    for (const { load, x, y, radius } of this.pulses) this.explode(load, x, y, radius, targets, strike);
     this.pulses = [];
     this.stepMines(targets, strike);
     for (let i = this.count - 1; i >= 0; i--) {

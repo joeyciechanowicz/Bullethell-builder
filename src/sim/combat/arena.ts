@@ -59,6 +59,9 @@ export abstract class Arena {
   readonly forecast: ShotForecast;
   private readonly autoAim: AutoAim;
   private readonly spread = createRandom(1);
+  /** Steps the gun takes for each step of everything else. */
+  protected gunSpeed = 1;
+  private gunTime = 0;
 
   constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, start: { x: number; y: number }, size = ARENA_SIZE) {
     const { gun: build, shield = NO_SHIELD } = loadout;
@@ -86,23 +89,31 @@ export abstract class Arena {
     keepInside(p, PLAYER_RADIUS, this.size);
   }
 
-  protected shoot(shot: Shot): void {
-    this.projectiles.fire(shot, this.player.x, this.player.y, this.player.aim, this.spread);
+  protected shoot(shot: Shot, turn = 0): void {
+    this.projectiles.fire(shot, this.player.x, this.player.y, this.player.aim + turn, this.spread);
+  }
+
+  /** What happens as a shot leaves the gun. */
+  protected release(shot: Shot): void {
+    this.shoot(shot);
   }
 
   /** Aims and runs the gun for one step. Returns whether it fired. */
   protected runGun(targets: readonly Target[]): boolean {
     const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets);
     this.player.aim = aim ?? this.player.aim;
-    let fired = false;
-    for (const event of this.gun.step(triggerHeld)) {
-      if (event.type !== 'shot') continue;
-      fired = true;
-      this.autoAim.learn(event.shot);
-      this.shoot(event.shot);
+    let everFired = false;
+    for (this.gunTime += this.gunSpeed; this.gunTime >= 1; this.gunTime--) {
+      let fired = false;
+      for (const event of this.gun.step(triggerHeld)) {
+        if (event.type !== 'shot') continue;
+        fired = everFired = true;
+        this.autoAim.learn(event.shot);
+        this.release(event.shot);
+      }
+      this.forecast.step(triggerHeld, fired);
     }
-    this.forecast.step(triggerHeld, fired);
-    return fired;
+    return everFired;
   }
 }
 

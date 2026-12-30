@@ -1,5 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, type Locator, test, type Page } from '@playwright/test';
 import { Expedition } from '../src/sim/combat/expedition.ts';
+import { BOOSTS } from '../src/sim/content/boosts.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { placedCount } from '../src/sim/collection.ts';
@@ -82,7 +83,7 @@ test('falling loses the haul', async ({ page }) => {
   await page.keyboard.down('KeyW');
   const result = page.getByRole('region', { name: 'Result' });
   await expect(async () => {
-    const leave = page.getByRole('button', { name: 'Leave them, stay light' });
+    const leave = page.getByRole('button', { name: /scrap instead/ });
     if (await leave.isVisible()) await leave.tap();
     await expect(result).toBeVisible({ timeout: 100 });
   }).toPass({ timeout: 120_000 });
@@ -108,6 +109,12 @@ function goodGear() {
   };
 }
 
+/** Fills a list out to the most a long run could bring, to see that everything else still fits. */
+const fillOut = (list: Locator, entries: string[]) =>
+  list.evaluate((ul, texts) => {
+    for (const text of texts) ul.append(Object.assign(document.createElement('li'), { textContent: text }));
+  }, entries);
+
 /** Close enough to a crate or an exit to stay inside its circle. */
 const BESIDE = 35;
 /** Never faster than this, in pixels per millisecond. */
@@ -117,19 +124,19 @@ const FASTEST = 0.2;
  * Walks to a spot with the keys. Each press is too short to go past it, however slowly the
  * page reacts, as walking back and forth over an exit never counts as waiting there.
  */
-async function walkTo(page: Page, spot: { x: number; y: number }, until: () => Promise<boolean>): Promise<void> {
+async function walkTo(page: Page, spot: { x: number; y: number }, until: () => Promise<boolean>, beside = BESIDE): Promise<void> {
   await expect(async () => {
     if (await until()) return;
     const at = await playerAt(page);
     for (const [away, forward, back] of [[at.y - spot.y, 'KeyW', 'KeyS'], [at.x - spot.x, 'KeyA', 'KeyD']] as const) {
-      if (Math.abs(away) > BESIDE) await page.keyboard.press(away > 0 ? forward : back, { delay: Math.abs(away) / FASTEST });
+      if (Math.abs(away) > beside) await page.keyboard.press(away > 0 ? forward : back, { delay: Math.abs(away) / FASTEST });
     }
     expect(await until(), `at ${JSON.stringify(await playerAt(page))}, on the way to ${JSON.stringify(spot)}`).toBe(true);
   }).toPass({ timeout: 100_000, intervals: [150] });
 }
 
 for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }, sideways: { width: 667, height: 330 } })) {
-  test(`a module from a crate can be brought home on a small phone held ${name}`, async ({ page }) => {
+  test(`a boost and a module make it through a run on a small phone held ${name}`, async ({ page }) => {
     test.setTimeout(240_000);
     const map = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 10, null, CHANCE * 2 ** 32);
     await page.setViewportSize(size);
@@ -144,17 +151,24 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
 
     const crate = page.getByRole('region', { name: 'Crate' });
     await walkTo(page, map.crates[0], () => crate.isVisible());
-    const choices = crate.getByRole('button', { name: /^(Common|Rare|Epic) / });
+    const choices = crate.locator('.choice');
     await expect(choices).toHaveCount(3);
+    // As it looks late in a run, with every boost there is.
+    await crate.evaluate((panel) => panel.append(Object.assign(document.createElement('ul'), { className: 'found-list boost-list' })));
+    await fillOut(crate.locator('.boost-list'), Object.values(BOOSTS).map((b) => `${b.name} 3`));
     for (const button of await crate.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
     // Presses right after it opens don't count.
     await page.waitForTimeout(400);
     const choice = choices.first();
-    const name = (await choice.getAttribute('aria-label'))!.replace(/^(Common|Rare|Epic) /, '');
-    const isNew = (await choice.textContent())!.includes('new to you');
+    const boost = (await choice.getAttribute('aria-label'))!.replace(/, level (\d)$/, ' $1');
     await choice.tap();
     await expect(crate).toHaveCount(0);
-    await expect(page.getByTestId('haul')).toContainText(/[1-9]\d* modules?/);
+
+    // Its guards had a module, which is somewhere on the ground by now.
+    const loot = async () => (await page.getByTestId('arena').getAttribute('data-module')) || null;
+    await expect.poll(loot, { timeout: 60_000 }).not.toBeNull();
+    const [x, y] = (await loot())!.split(',').map(Number);
+    await walkTo(page, { x, y }, async () => /[1-9]\d* modules?/.test((await page.getByTestId('haul').textContent())!), 15);
 
     const result = page.getByRole('region', { name: 'Result' });
     await walkTo(page, map.exits[0], () => result.isVisible());
@@ -162,8 +176,14 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     await expect(result.getByRole('button', { name: 'Go again' })).toBeInViewport({ ratio: 1 });
     const { scrap } = await stored(page);
     expect(scrap).toBeGreaterThan(0);
-    const found = result.getByRole('listitem').filter({ hasText: name }).first();
-    await expect(found).toContainText(isNew ? 'New' : name);
+    const boosts = result.getByRole('list', { name: 'Your boosts' });
+    const modules = result.getByRole('list', { name: 'Modules' });
+    await expect(boosts).toContainText(boost);
+    const found = (await modules.getByRole('listitem').first().textContent())!;
+    await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
+    await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare New`));
+    for (const button of await result.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
+    const name = found.replace(/( × \d+)?( (Rare|Epic))?( New)?$/, '');
     await result.getByRole('button', { name: 'Back to builder' }).tap();
     // Ready to build with, as the gear uses every copy there was before.
     await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');

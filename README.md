@@ -6,11 +6,11 @@ from looted modules. See the [game plan](docs/PLAN.md).
 **The game is optimised for mobile first**: a phone held upright, played with one thumb. See
 [what that means](docs/PLAN.md#mobile-first) before changing any screen.
 
-**Status:** steps 1 to 12 of the plan. You can build a gun and a shield by mouse, touch or keyboard, bench
+**Status:** steps 1 to 12 of the plan, and most of 13. You can build a gun and a shield by mouse, touch or keyboard, bench
 test them, shoot at dummies in the firing range, and replay the gun in the debugger to see
 why it jams or overheats. You can take both into a fight against a horde you choose, or on an
-expedition to bring home loot. You build with what you own, and spare copies raise its
-stars and tiers. The test lab has everything unlocked. Legendary modules come next. The stress test is at `/stress.html`.
+expedition to bring home loot, with crates that boost you for that run. You build with what you own, and spare copies raise its
+stars and tiers. The test lab has everything unlocked. More boosts come next, then legendary modules. The stress test is at `/stress.html`.
 
 ## Commands
 
