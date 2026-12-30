@@ -28,6 +28,9 @@ function stayAt(run: Expedition, spot: { x: number; y: number }, seconds: number
   }
 }
 
+/** Makes it as dangerous as this long into a run. */
+const setMinutes = (run: Expedition, minutes: number) => ((run as unknown as { tick: number }).tick = minutes * 60 * TICKS_PER_SECOND);
+
 describe('loot', () => {
   test('covers every module but the conduits, once each', () => {
     const all = FOUND_FROM.flat();
@@ -154,7 +157,7 @@ describe('expedition', () => {
     const touchAfter = (minutes: number) => {
       const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, null, 1);
       while (run.enemies.length === 0) run.step(STILL);
-      (run as unknown as { tick: number }).tick = minutes * 60 * TICKS_PER_SECOND;
+      setMinutes(run, minutes);
       const [enemy] = run.enemies;
       Object.assign(enemy, { x: run.player.x + 1, y: run.player.y, health: 1e9, wait: 0 });
       run.enemies = [enemy];
@@ -173,12 +176,14 @@ describe('expedition', () => {
       run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
       run.choose(0);
     }
+    // Well into the run already, as the quiet start takes long to simulate.
+    setMinutes(run, 7);
     const step = run.step.bind(run);
     run.step = (commands) => {
       for (const exit of run.exits) exit.progress = 0;
       return step(commands);
     };
-    explore(run, { zones: ZONES.length, careful: 0, plain: true }, 15 * 60);
+    explore(run, { zones: ZONES.length, careful: 0, plain: true }, 8 * 60);
     expect(run.outcome).toBe('lost');
   });
 
