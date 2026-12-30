@@ -1,14 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
-import { bank, copies, type Loot, owned } from '../sim/collection.ts';
+import { bank, gradeIn, type Loot, owned } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Offer } from '../sim/combat/expedition.ts';
 import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
-import { type Found, FOUND_FROM, tierOf, TIERS } from '../sim/content/loot.ts';
+import { type Found, FOUND_FROM, gradeOf, tierOf, TIERS } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
@@ -105,20 +105,18 @@ function PlanDialog({ loot, practice, onStart, onClose }: { loot: Loot; practice
 }
 
 function Stores({ loot }: { loot: Loot }) {
-  const mine = FOUND_FROM.flat().map((module) => ({ module, grades: copies(loot, module) })).filter((m) => m.grades.length > 0);
+  const mine = FOUND_FROM.flat().filter((module) => owned(loot, module)).map((module) => ({ module, grade: gradeIn(loot, module) }));
   return (
     <section aria-label="Stores">
-      <h3>Everything you own</h3>
+      <h3>Everything you have</h3>
       <p>
         <b>{loot.scrap}</b> scrap, <b>{loot.cores}</b> {loot.cores === 1 ? 'core' : 'cores'}
       </p>
       <ul class="found-list" aria-label="Modules">
-        {mine.map(({ module, grades: [best, ...others] }) => (
+        {mine.map(({ module, grade }) => (
           <li key={module}>
             {MODULES[module].name}
-            {others.length > 0 && ` × ${others.length + 1}`}
-            {best > 0 && others.length > 0 && ', best'}
-            {best > 0 && <b class={`tier-${tierOf(best)}`}> {gradeName(best)}</b>}
+            {grade > 0 && <b class={`tier-${tierOf(grade)}`}> {gradeName(grade)}</b>}
           </li>
         ))}
       </ul>
@@ -126,7 +124,7 @@ function Stores({ loot }: { loot: Loot }) {
   );
 }
 
-function FoundList({ items, isNew }: { items: (Found & { count: number })[]; isNew?(module: ModuleId): boolean }) {
+function FoundList({ items, gained }: { items: (Found & { count: number })[]; gained?(found: Found): 'New' | 'Better' | null }) {
   const some = items.filter((i) => i.count > 0);
   if (some.length === 0) return null;
   return (
@@ -136,7 +134,7 @@ function FoundList({ items, isNew }: { items: (Found & { count: number })[]; isN
           {MODULES[module].name}
           {count > 1 && ` × ${count}`}
           {tier !== 'common' && <TierName tier={tier} />}
-          {isNew?.(module) && <b class="new"> New</b>}
+          {gained?.({ module, tier }) && <b class="new"> {gained({ module, tier })}</b>}
         </li>
       ))}
     </ul>
@@ -385,6 +383,10 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
   const items = FOUND_FROM.flat().flatMap((module) =>
     TIERS.map((tier) => ({ module, tier, count: haul.modules.filter((f) => f.module === module && f.tier === tier).length })),
   );
+  const gain = ({ module, tier }: Found) => {
+    if (!home || practice) return null;
+    return !owned(before, module) ? 'New' : gradeOf(tier) > gradeIn(before, module) ? 'Better' : null;
+  };
   return (
     <Panel label="Result">
       <h2>{!home ? 'You fell' : practice ? 'You got out' : 'Home with your haul'}</h2>
@@ -407,7 +409,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
         <dd>{haul.modules.length}</dd>
       </dl>
       <BoostList boosts={run.boosts.list} />
-      <FoundList items={items} isNew={(module) => home && !practice && owned(before, module) === 0} />
+      <FoundList items={items} gained={gain} />
       <div class="row">
         <button type="button" class="primary" onClick={onAgain}>
           Go again

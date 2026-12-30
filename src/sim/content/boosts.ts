@@ -34,7 +34,7 @@ export const BOOST = {
   coldRounds: 0.08,
   brittle: 0.25,
   /** Blast damage, as a share of the health of whatever died. */
-  volatile: 0.3,
+  volatile: 0.15,
   volatileReach: 85,
   /** What jumps on to others, as a share of a hit. Armour doesn't stop it. */
   arc: 0.25,

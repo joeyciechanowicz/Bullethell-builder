@@ -1,5 +1,5 @@
-import { type Loot, startingLoot, withStartingSet } from '../sim/collection.ts';
-import { gradeOf, TIERS, zoneOf } from '../sim/content/loot.ts';
+import { type Level, type Loot, startingLoot, withCopy, withStartingSet } from '../sim/collection.ts';
+import { gradeOf, TIERS, worthOf, zoneOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
 import { BEST_GRADE, GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
@@ -145,6 +145,21 @@ export function saveHorde(setup: HordeSetup): void {
 const isLoot = (id: unknown): id is ModuleId => typeof id === 'string' && Object.hasOwn(MODULES, id) && zoneOf(id as ModuleId) >= 0;
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
 
+function readLevel(stored: Record<string, unknown>): Level | undefined {
+  if ('grade' in stored) return { grade: Math.min(BEST_GRADE, count(stored.grade)), spare: count(stored.spare) };
+  // Every copy used to have a level of its own. At first only their tiers were counted, and later every grade.
+  const grades: [number, unknown][] = Array.isArray(stored)
+    ? stored.slice(0, BEST_GRADE + 1).map((copies, grade) => [grade, copies])
+    : TIERS.map((tier) => [gradeOf(tier), stored[tier]]);
+  let level: Level | undefined;
+  for (const [grade, copies] of grades) {
+    if (count(copies) === 0) continue;
+    level = withCopy(level, grade);
+    level.spare += (count(copies) - 1) * worthOf(grade);
+  }
+  return level;
+}
+
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
@@ -152,13 +167,9 @@ export function loadLoot(): Loot {
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
   if (isLoot(data.wanted)) loot.wanted = data.wanted;
-  for (const [id, counts] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
-    if (!isLoot(id) || !isRecord(counts)) continue;
-    const grades: number[] = Array(BEST_GRADE + 1).fill(0);
-    // Before there were stars, only the tiers were counted.
-    if (Array.isArray(counts)) grades.forEach((_, grade) => (grades[grade] = count(counts[grade])));
-    else for (const tier of TIERS) grades[gradeOf(tier)] = count(counts[tier]);
-    loot.modules[id] = grades;
+  for (const [id, stored] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
+    const level = isLoot(id) && isRecord(stored) ? readLevel(stored) : undefined;
+    if (level) loot.modules[id as ModuleId] = level;
   }
   // Loot from before there was a starting set.
   return data.started === true ? loot : withStartingSet(loot);

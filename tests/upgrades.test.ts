@@ -1,16 +1,15 @@
 import { describe, expect, test } from 'vitest';
 import { benchTest, shieldTest } from '../src/sim/bench.ts';
-import { breakDown, copies, type Loot, nextStep, startingLoot, upgrade, wear, worstSpare } from '../src/sim/collection.ts';
-import { FOUND_FROM, gradeOf, SCRAP_VALUE, SPARES_PER_STAR, STAR_COST, starsOf, tierOf } from '../src/sim/content/loot.ts';
+import { type Loot, nextStep, startingLoot, upgrade, wear } from '../src/sim/collection.ts';
+import { FOUND_FROM, gradeOf, SPARES_PER_STAR, STAR_COST, starsOf, starWorth, tierOf, TIERS, worthOf } from '../src/sim/content/loot.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { BEST_GRADE, SUITS } from '../src/sim/content/tuning.ts';
 import { graded } from '../src/sim/pipeline/graded.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
-import { grades } from './helpers.ts';
 
-const owning = (counts: Record<number, number>, scrap = 1e6): Loot => ({ scrap, cores: 0, wanted: null, modules: { generator: grades(counts) } });
+const having = (grade: number, spare: number, scrap = 1e6): Loot => ({ scrap, cores: 0, wanted: null, modules: { generator: { grade, spare } } });
 const at = (build: Build, grade: number): Build => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
 
 describe('stars and tiers', () => {
@@ -19,56 +18,40 @@ describe('stars and tiers', () => {
     expect(gradeOf('epic', 5)).toBe(BEST_GRADE);
   });
 
-  test('climb at the agreed price in copies', () => {
-    /** Everything needed to make one copy of this grade out of new commons. */
-    const commons = (grade: number): number => {
-      if (grade === 0) return 1;
-      const fuel = commons(gradeOf(tierOf(grade - 1)));
-      return commons(grade - 1) + SPARES_PER_STAR * fuel;
-    };
-    expect([gradeOf('common', 5), gradeOf('rare'), gradeOf('epic'), BEST_GRADE].map(commons)).toEqual([13, 16, 256, 3328]);
+  test('climb at the agreed price in duplicates', () => {
+    expect([gradeOf('common', 5), gradeOf('rare'), gradeOf('epic'), BEST_GRADE].map(worthOf)).toEqual([13, 16, 256, 3328]);
+    for (let grade = 0; grade < BEST_GRADE; grade++) expect(worthOf(grade + 1), `from ${grade}`).toBe(worthOf(grade) + starWorth(grade));
+    for (const tier of TIERS) expect(starWorth(gradeOf(tier))).toBe(SPARES_PER_STAR * worthOf(gradeOf(tier)));
   });
 
   test('sixteen commons really do make a rare', () => {
-    let loot = owning({ 0: 16 });
-    for (let grade = 0; grade < 5; grade++) loot = upgrade(loot, 'generator', grade, 0);
-    expect(copies(loot, 'generator')).toEqual([gradeOf('rare')]);
+    let loot = having(0, 15);
+    for (let i = 0; i < 5; i++) loot = upgrade(loot, 'generator');
+    expect(loot.modules.generator).toEqual({ grade: gradeOf('rare'), spare: 0 });
     expect(loot.scrap).toBe(1e6 - 5 * STAR_COST.common);
   });
 
-  test('use up the worst copies of the same tier, and never a better one', () => {
-    const loot = owning({ 0: 2, 1: 2, 3: 1, 5: 4 });
-    expect(nextStep(loot, 'generator', 3, 0)!.uses).toEqual([0, 0, 1]);
-    expect(nextStep(loot, 'generator', 1, 0)!.uses).toEqual([0, 0, 1]);
-    expect(nextStep(loot, 'generator', 0, 0)).toMatchObject({ uses: [0], missing: 2 });
-    expect(copies(upgrade(loot, 'generator', 3, 0), 'generator')).toEqual([5, 5, 5, 5, 4, 1]);
+  test('say what is still short, in this tier or the one below', () => {
+    expect(nextStep(having(0, 2), 'generator')).toMatchObject({ to: 1, short: [{ tier: 'common', count: 1 }] });
+    expect(nextStep(having(5, 17), 'generator')).toMatchObject({ progress: 17 / 48, short: [{ tier: 'rare', count: 2 }, { tier: 'common', count: 31 }] });
+    expect(nextStep(having(10, 0), 'generator')!.short).toEqual([{ tier: 'epic', count: 3 }, { tier: 'rare', count: 48 }]);
+    expect(nextStep(having(5, 48), 'generator')).toMatchObject({ progress: 1, short: [] });
   });
 
-  test('need spares, scrap, and enough left for what you wear', () => {
-    const four = owning({ 0: 4 });
-    expect(nextStep(four, 'generator', 0, 1)).toMatchObject({ missing: 0, inUse: 0 });
-    expect(nextStep(four, 'generator', 0, 3)).toMatchObject({ missing: 0, inUse: 2 });
-    for (const [loot, placed] of [[four, 3], [owning({ 0: 3 }), 0], [owning({ 0: 4 }, STAR_COST.common - 1), 0]] as const) {
-      expect(upgrade(loot, 'generator', 0, placed)).toBe(loot);
-    }
-    expect(nextStep(owning({ [BEST_GRADE]: 9 }), 'generator', BEST_GRADE, 0)).toBeNull();
-  });
-
-  test('breaking down takes the worst spare, and never one you wear', () => {
-    const loot = owning({ 0: 1, 5: 1 }, 0);
-    const after = breakDown(loot, 'generator', 1);
-    expect(copies(after, 'generator')).toEqual([5]);
-    expect(after.scrap).toBe(SCRAP_VALUE.common);
-    expect(worstSpare(after, 'generator', 1)).toBeNull();
-    expect(breakDown(after, 'generator', 1)).toBe(after);
+  test('need enough duplicates and scrap', () => {
+    for (const loot of [having(0, 2), having(0, 3, STAR_COST.common - 1), having(BEST_GRADE, 1e6)]) expect(upgrade(loot, 'generator')).toBe(loot);
+    expect(upgrade(having(0, 5), 'generator').modules.generator).toEqual({ grade: 1, spare: 2 });
+    expect(nextStep(having(BEST_GRADE, 9), 'generator')).toBeNull();
+    expect(nextStep(having(0, 9), 'gate')).toBeNull();
   });
 });
 
 describe('wearing upgraded modules', () => {
-  test('puts the best copies on, the gun first, without touching the builds', () => {
+  test('puts every copy at the level you have, without touching the builds', () => {
     const [gun, shield] = [STARTERS[1].build, STARTER_SHIELDS[0].build];
-    const worn = wear(owning({ 0: 3, 7: 1 }), { gun, shield });
-    expect(worn.gun.placements.filter((p) => p.module === 'generator').map((p) => p.grade)).toEqual([7, 0]);
+    const worn = wear(having(7, 0), { gun, shield });
+    expect(worn.gun.placements.filter((p) => p.module === 'generator').map((p) => p.grade)).toEqual([7, 7]);
+    expect(worn.gun.placements.filter((p) => p.module !== 'generator').every((p) => p.grade === 0)).toBe(true);
     expect(gun.placements.every((p) => p.grade === undefined)).toBe(true);
     expect(wear(startingLoot(), { gun, shield }).shield.placements.every((p) => p.grade === 0)).toBe(true);
   });

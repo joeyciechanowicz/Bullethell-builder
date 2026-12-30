@@ -3,7 +3,6 @@ import { Expedition } from '../src/sim/combat/expedition.ts';
 import { BOOSTS } from '../src/sim/content/boosts.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
-import { placedCount } from '../src/sim/collection.ts';
 import { encodeBuild } from '../src/ui/build-code.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { Fingers } from './fingers.ts';
@@ -66,7 +65,7 @@ test('what was brought home is kept, and shown before the next expedition', asyn
   await page.getByRole('button', { name: 'Explore' }).tap();
   const stores = page.getByRole('region', { name: 'Stores' });
   await expect(stores).toContainText('120 scrap, 1 core');
-  await expect(stores.getByRole('listitem')).toHaveText(['Gate × 3, best Rare 1★']);
+  await expect(stores.getByRole('listitem')).toHaveText(['Gate Rare 1★']);
   await expect(page.getByRole('combobox', { name: 'Look for' })).toHaveValue('warhead');
 });
 
@@ -102,7 +101,8 @@ function goodGear() {
   const gun = STARTERS.find((s) => s.name === 'Cooled loop')!.build;
   const shield = STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build;
   const ids = Object.keys(MODULES) as ModuleId[];
-  const modules = Object.fromEntries(ids.map((id) => [id, { common: placedCount(id, [gun, shield]) }]).filter(([, n]) => (n as { common: number }).common > 0));
+  const used = [gun, shield].flatMap((b) => b.placements.map((p) => p.module));
+  const modules = Object.fromEntries(ids.filter((id) => used.includes(id)).map((id) => [id, { grade: 0, spare: 0 }]));
   return {
     gear: { code: encodeBuild(gun), shield: encodeBuild(shield, 'shield'), grid: 1, shieldGrid: 0, suit: SUITS.mid },
     loot: { scrap: 0, cores: 0, modules, wanted: null, started: true },
@@ -192,13 +192,13 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     await expect(boosts).toContainText(boost);
     const found = (await modules.getByRole('listitem').first().textContent())!;
     await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
-    await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare New`));
+    await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare Better`));
     for (const button of await result.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
-    const name = found.replace(/( × \d+)?( (Rare|Epic))?( New)?$/, '');
+    const name = found.replace(/( × \d+)?( (Rare|Epic))?( New| Better)?$/, '');
     await result.getByRole('button', { name: 'Back to builder' }).tap();
-    // Ready to build with, as the gear uses every copy there was before.
+    // Ready to build with.
     await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');
-    await expect((await showInPalette(page, name)).locator('.left')).toContainText(/[1-9]/);
+    await expect((await showInPalette(page, name)).locator('.stars')).toContainText('1★');
   });
 }
 

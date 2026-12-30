@@ -1,9 +1,11 @@
 import type { TargetedPointerEvent } from 'preact';
 import { useState } from 'preact/hooks';
+import { starsOf, tierOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId, worksIn } from '../sim/content/modules.ts';
 import { graded } from '../sim/pipeline/graded.ts';
 import { placeShape } from '../sim/pipeline/grid.ts';
 import type { GridKind } from '../sim/pipeline/types.ts';
+import { gradeName, TIER_NAMES } from './grades.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { usePress } from './Tool.tsx';
 
@@ -30,10 +32,8 @@ interface PaletteProps {
   kind: GridKind;
   /** Modules never owned are left out. */
   owned(module: ModuleId): boolean;
-  /** Copies still to place, or Infinity. */
-  left(module: ModuleId): number;
-  /** How upgraded the next copy is. */
-  nextGrade(module: ModuleId): number;
+  /** How upgraded a module is, or null if it never can be. */
+  gradeOf(module: ModuleId): number | null;
   armed: ModuleId | null;
   /** A placed module is being dragged, so dropping it here removes it. */
   removing: boolean;
@@ -41,7 +41,7 @@ interface PaletteProps {
   onKeyboardAdd(module: ModuleId): void;
 }
 
-export function Palette({ kind, owned, left, nextGrade, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
+export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
   const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind) && owned(id)) })).filter(
     (g) => g.modules.length > 0,
   );
@@ -59,13 +59,13 @@ export function Palette({ kind, owned, left, nextGrade, armed, removing, onPress
         <section key={group.name} class={group.name === open ? 'is-open' : ''}>
           <h2>{group.name}</h2>
           {group.modules.map((id) => {
-            const def = graded(MODULES[id], nextGrade(id));
-            const count = left(id);
+            const grade = gradeOf(id);
+            const def = graded(MODULES[id], grade ?? 0);
             return (
               <button
                 key={id}
                 type="button"
-                class={`palette-item ${count <= 0 ? 'is-spent' : ''}`}
+                class="palette-item"
                 aria-pressed={armed === id}
                 title={def.description}
                 onPointerDown={(e) => onPress(id, e)}
@@ -75,11 +75,10 @@ export function Palette({ kind, owned, left, nextGrade, armed, removing, onPress
                 <ModulePicture module={id} />
                 <span>
                   {def.name}
-                  {count < Infinity && (
-                    <b class={`left ${count > 99 ? 'is-many' : ''}`} title="Left to place">
-                      <span class="unseen">, </span>
-                      {Math.max(0, Math.min(999, count))}
-                      <span class="unseen"> left</span>
+                  {grade !== null && (
+                    <b class={`stars tier-${tierOf(grade)}`} title={gradeName(grade)}>
+                      <span class="unseen">, {TIER_NAMES[tierOf(grade)]} </span>
+                      {starsOf(grade)}★
                     </b>
                   )}
                   <small>

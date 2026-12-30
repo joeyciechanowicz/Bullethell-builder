@@ -39,7 +39,7 @@ export const ZONES: readonly Zone[] = [
   },
   {
     name: 'Foundry',
-    toughness: 1.8,
+    toughness: 2.1,
     enemies: { swarmer: 0.84, shooter: 0.13, brute: 0.03 },
     most: 38,
     rate: 1.9,
@@ -50,10 +50,10 @@ export const ZONES: readonly Zone[] = [
   },
   {
     name: 'The core',
-    toughness: 3.5,
+    toughness: 5,
     enemies: { swarmer: 0.8, shooter: 0.15, brute: 0.05 },
-    most: 60,
-    rate: 3,
+    most: 70,
+    rate: 3.5,
     crates: 5,
     guards: [...several('swarmer', 14), ...several('shooter', 3), 'brute', 'brute'],
     scrap: 2,
@@ -66,6 +66,8 @@ export const ZONES: readonly Zone[] = [
  * and drop more scrap and better modules. Slow at first, but in the end nobody can stay.
  */
 export const dangerAfter = (minutes: number): number => 1 + 0.08 * minutes + 0.012 * minutes ** 2;
+/** Of what danger adds to their health, enemies also get this share as damage. */
+export const FIERCER = 0.5;
 /** However long you stay, this many times the usual crowd is the most you get. */
 export const BIGGEST_CROWD = 2.5;
 

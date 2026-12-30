@@ -1,15 +1,22 @@
 import type { Haul } from './combat/expedition.ts';
-import { gradeOf, SCRAP_VALUE, SPARES_PER_STAR, STAR_COST, STARTING_SET, tierOf, zoneOf } from './content/loot.ts';
+import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf, zoneOf } from './content/loot.ts';
 import type { ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
 import type { Build, GridKind } from './pipeline/types.ts';
 
-/** Everything you own: what you began with and what you brought home. */
+/** How far a module has come. Every copy you place is at this level. */
+export interface Level {
+  grade: number;
+  /** What its duplicates add up to, in new commons, less what upgrades have used. */
+  spare: number;
+}
+
+/** Everything you have: what you began with and what you brought home. */
 export interface Loot {
   scrap: number;
   cores: number;
-  /** How many of each module, by grade, placed or not. */
-  modules: Partial<Record<ModuleId, readonly number[]>>;
+  /** Once found, a module can be placed as often as it fits. */
+  modules: Partial<Record<ModuleId, Level>>;
   /** What the last expedition was looking for. */
   wanted: ModuleId | null;
 }
@@ -18,121 +25,93 @@ export function startingLoot(): Loot {
   return withStartingSet({ scrap: 0, cores: 0, modules: {}, wanted: null });
 }
 
+/** Adds whatever is missing of the modules everyone begins with. */
 export function withStartingSet(loot: Loot): Loot {
-  return addModules(loot, Object.entries(STARTING_SET).flatMap(([module, count]) => Array(count).fill({ module, tier: 'common' })));
-}
-
-export function bank(loot: Loot, haul: Haul): Loot {
-  return { ...addModules(loot, haul.modules), scrap: loot.scrap + haul.scrap, cores: loot.cores + haul.cores };
-}
-
-function addModules(loot: Loot, found: Haul['modules']): Loot {
   const modules = { ...loot.modules };
-  for (const { module, tier } of found) {
-    modules[module] = added(modules[module], gradeOf(tier), 1);
-  }
+  for (const module of STARTING_SET) modules[module] ??= { grade: 0, spare: 0 };
   return { ...loot, modules };
 }
 
-function added(counts: readonly number[] = NONE, grade: number, count: number): number[] {
-  return counts.map((had, i) => (i === grade ? had + count : had));
+/** The level after finding one more. The better of the two counts, and the other goes towards raising it. */
+export function withCopy(level: Level | undefined, grade: number): Level {
+  if (!level) return { grade, spare: 0 };
+  const [worse, better] = [level.grade, grade].sort((a, b) => a - b);
+  return { grade: better, spare: level.spare + worthOf(worse) };
 }
 
-const NONE: readonly number[] = Array(BEST_GRADE + 1).fill(0);
-
-/** The grade of every copy you own, best first. */
-export function copies(loot: Loot, module: ModuleId): number[] {
-  return (loot.modules[module] ?? NONE).flatMap((count, grade) => Array<number>(count).fill(grade)).reverse();
+export function bank(loot: Loot, haul: Haul): Loot {
+  const modules = { ...loot.modules };
+  let scrap = loot.scrap + haul.scrap;
+  for (const { module, tier } of haul.modules) {
+    const had = modules[module];
+    // Nothing left to raise, so it is only good for scrap.
+    if (had && had.spare >= worthOf(BEST_GRADE) - worthOf(had.grade)) scrap += SCRAP_VALUE[tier];
+    else modules[module] = withCopy(had, gradeOf(tier));
+  }
+  return { ...loot, modules, scrap, cores: loot.cores + haul.cores };
 }
 
-/** Copies you own, of any grade. Modules that are never loot, such as conduits, never run out. */
-export function owned(loot: Loot, module: ModuleId): number {
-  if (zoneOf(module) < 0) return Infinity;
-  return (loot.modules[module] ?? NONE).reduce((sum, count) => sum + count, 0);
+/** Whether you can build with it. Modules that are never loot, such as conduits, are there for everyone. */
+export function owned(loot: Loot, module: ModuleId): boolean {
+  return zoneOf(module) < 0 || loot.modules[module] !== undefined;
 }
 
-export function placedCount(module: ModuleId, builds: readonly Build[]): number {
-  return builds.reduce((sum, { placements }) => sum + placements.filter((p) => p.module === module).length, 0);
+export function gradeIn(loot: Loot, module: ModuleId): number {
+  return loot.modules[module]?.grade ?? 0;
 }
 
-export interface Shortage {
-  module: ModuleId;
-  /** How many more you would need. */
-  count: number;
-}
-
-/** What these builds use beyond what you own, when worn together. */
-export function shortages(loot: Loot, builds: readonly Build[]): Shortage[] {
-  const used = new Set(builds.flatMap((b) => b.placements.map((p) => p.module as ModuleId)));
-  return [...used]
-    .map((module) => ({ module, count: placedCount(module, builds) - owned(loot, module) }))
-    .filter((s) => s.count > 0);
+/** Modules in a build that you have yet to find. */
+export function missing(loot: Loot, build: Build): ModuleId[] {
+  return [...new Set(build.placements.map((p) => p.module as ModuleId))].filter((module) => !owned(loot, module));
 }
 
 type Builds = Readonly<Record<GridKind, Build>>;
 
-/** Puts your best copies in these builds, the gun's first. Anything you lack counts as new. */
+/** These builds with every module at the level you have it. */
 export function wear(loot: Loot, { gun, shield }: Builds): Builds {
-  const spares = new Map<string, number[]>();
   const fill = (build: Build): Build => ({
     ...build,
-    placements: build.placements.map((p) => {
-      if (!spares.has(p.module)) spares.set(p.module, copies(loot, p.module as ModuleId));
-      return { ...p, grade: spares.get(p.module)!.shift() ?? 0 };
-    }),
+    placements: build.placements.map((p) => ({ ...p, grade: gradeIn(loot, p.module as ModuleId) })),
   });
   return { gun: fill(gun), shield: fill(shield) };
 }
 
-/** What one upgrade takes. */
+/** What the next upgrade of a module takes. */
 export interface Step {
   /** The grade it reaches. */
   to: number;
-  /** Grades of the copies it uses up, worst first. */
-  uses: number[];
   scrap: number;
-  /** Copies of the same tier still to find. */
-  missing: number;
-  /** Copies to take off the grid first, or your gun and shield would come up short. */
-  inUse: number;
+  /** How much of the duplicates it needs are there, from 0 to 1. */
+  progress: number;
+  /** Any one of these would do. Empty once there are enough duplicates. */
+  short: { tier: (typeof TIERS)[number]; count: number }[];
 }
 
-/**
- * The next upgrade for a copy of this grade, or null if there is none. It never uses up a copy better
- * than the one being upgraded.
- */
-export function nextStep(loot: Loot, module: ModuleId, grade: number, placed: number): Step | null {
-  if (grade >= BEST_GRADE) return null;
-  const tier = tierOf(grade);
-  const same = copies(loot, module).filter((g) => tierOf(g) === tier && g <= grade).reverse();
-  // The last is the one to upgrade.
-  const uses = same.slice(0, -1).slice(0, SPARES_PER_STAR);
-  const free = Math.max(0, owned(loot, module) - placed);
-  return { to: grade + 1, uses, scrap: STAR_COST[tier], missing: SPARES_PER_STAR - uses.length, inUse: Math.max(0, SPARES_PER_STAR - free) };
+/** The next upgrade, or null if there is none. */
+export function nextStep(loot: Loot, module: ModuleId): Step | null {
+  const level = loot.modules[module];
+  if (!level || level.grade >= BEST_GRADE) return null;
+  const tier = tierOf(level.grade);
+  const needs = starWorth(level.grade);
+  const lacking = Math.max(0, needs - level.spare);
+  const tiers = lacking === 0 ? [] : TIERS.slice(Math.max(0, TIERS.indexOf(tier) - 1), TIERS.indexOf(tier) + 1).reverse();
+  return {
+    to: level.grade + 1,
+    scrap: STAR_COST[tier],
+    progress: Math.min(1, level.spare / needs),
+    short: tiers.map((tier) => ({ tier, count: Math.ceil(lacking / WORTH[tier]) })),
+  };
 }
 
 export function canTake(loot: Loot, step: Step): boolean {
-  return step.missing === 0 && step.inUse === 0 && loot.scrap >= step.scrap;
+  return step.short.length === 0 && loot.scrap >= step.scrap;
 }
 
-/** Upgrades one copy of this grade. Changes nothing if you can't afford it. */
-export function upgrade(loot: Loot, module: ModuleId, grade: number, placed: number): Loot {
-  const step = nextStep(loot, module, grade, placed);
-  if (!step || !canTake(loot, step) || !loot.modules[module]?.[grade]) return loot;
-  let counts = added(added(loot.modules[module], grade, -1), step.to, 1);
-  for (const used of step.uses) counts = added(counts, used, -1);
-  return { ...loot, scrap: loot.scrap - step.scrap, modules: { ...loot.modules, [module]: counts } };
-}
-
-/** The grade of your worst copy, if you have one to spare. */
-export function worstSpare(loot: Loot, module: ModuleId, placed: number): number | null {
-  return owned(loot, module) > placed ? (copies(loot, module).at(-1) ?? null) : null;
-}
-
-/** Turns your worst spare copy into scrap. */
-export function breakDown(loot: Loot, module: ModuleId, placed: number): Loot {
-  const grade = worstSpare(loot, module, placed);
-  if (grade === null) return loot;
-  const modules = { ...loot.modules, [module]: added(loot.modules[module], grade, -1) };
-  return { ...loot, scrap: loot.scrap + SCRAP_VALUE[tierOf(grade)], modules };
+/** Raises a module by one star. Changes nothing if you can't afford it. */
+export function upgrade(loot: Loot, module: ModuleId): Loot {
+  const step = nextStep(loot, module);
+  const level = loot.modules[module];
+  if (!step || !level || !canTake(loot, step)) return loot;
+  const raised = { grade: step.to, spare: level.spare - starWorth(level.grade) };
+  return { ...loot, scrap: loot.scrap - step.scrap, modules: { ...loot.modules, [module]: raised } };
 }

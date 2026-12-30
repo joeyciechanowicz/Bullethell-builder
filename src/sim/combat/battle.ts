@@ -83,6 +83,8 @@ export abstract class Battle extends Arena {
   protected tick = 0;
   /** How much of what gets past the shield counts. */
   protected hurtShare = 1;
+  /** Multiplies the damage of everything enemies do. */
+  protected fierceness = 1;
   private readonly grid: SpatialGrid;
 
   constructor(
@@ -274,7 +276,7 @@ export abstract class Battle extends Arena {
       const toY = player.y - enemy.y;
       const distance = Math.hypot(toX, toY);
       if (distance <= enemy.radius + PLAYER_RADIUS + TOUCH_MARGIN) {
-        this.shield.hit(def.touchDamage);
+        this.shield.hit(def.touchDamage * this.fierceness);
         enemy.wait = STRIKE_SECONDS;
       } else if (def.gun && distance <= def.gun.range * 1.1) {
         enemy.wait = def.gun.seconds;
@@ -283,7 +285,7 @@ export abstract class Battle extends Arena {
           y: enemy.y,
           vx: (toX / distance) * def.gun.speed,
           vy: (toY / distance) * def.gun.speed,
-          damage: def.gun.damage,
+          damage: def.gun.damage * this.fierceness,
           secondsLeft: ENEMY_SHOT_SECONDS,
         });
       }
