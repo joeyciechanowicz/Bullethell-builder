@@ -9,7 +9,7 @@ import { buildLoad } from '../src/sim/pipeline/grid.ts';
 const [gun] = STARTERS;
 const [shield] = STARTER_SHIELDS;
 const named = (name: string) => [...STARTERS, ...STARTER_SHIELDS].find((s) => s.name === name)!.build;
-const nothing = { level: 'plain' as const, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
+const nothing = { level: 'plain' as const, threat: 1, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
 
 describe('the starting set', () => {
   test('is enough to wear the first gun and shield together', () => {
@@ -48,7 +48,7 @@ describe('having modules', () => {
         { module: 'feeder', tier: 'common' },
         { module: 'feeder', tier: 'epic' },
       ],
-      level: 'plain',
+      level: 'plain', threat: 1,
       legendary: null,
       boss: null,
     });

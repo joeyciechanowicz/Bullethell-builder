@@ -396,9 +396,24 @@ Twelve levels in four clusters, one after another. The first cluster is built.
 **Until the other clusters are built**, the old map of three zones comes after the Rim as Wreckage. It has every
 module whose own level is yet to come, and the Kiln and the Ram take turns there.
 
-**Threat, the next step.** Once every level of a cluster is beaten, it can be played at Threat 2, then 3, and so on
-**without end**, so no build can farm safely forever. Each step has tougher enemies, more scrap and better odds of
-rares and epics. The Rim at Threat 4 is as hard as the Deep at Threat 1, and pays as well.
+**Threat.** Once every level of a cluster is beaten, all of it opens at Threat 2. Beating all of it there opens
+Threat 3, and so on **without end**. The buttons are beside the level's name on the star map, and any Threat you have
+opened can be played again. Each step, on top of the last:
+
+| | Each step of Threat |
+|---|---|
+| Enemy and boss health | ×1.5 |
+| Damage they do | ×1.15 |
+| Scrap | +40% of what the level pays at first |
+| Chance of a rare, of an epic | +4 and +0.6 points |
+| Cores | One more from the boss every second step, and more often from guards |
+
+- **Health and damage grow faster than any gun can**, so everyone meets a Threat they cannot beat. In simulated runs, a
+  strong ready-made gun and shield with every module finished, but no legendaries, beat Landing at Threat 9 but not at
+  12, and the Hive at 5 but not at 7. Players can build better ones.
+- **Standing still never works for long.** In the same gear it lasts about 11 minutes on Landing at Threat 1, for about
+  120 scrap, 2 minutes at Threat 8 and 15 seconds at Threat 16.
+- **The aim for later clusters**: the Rim at Threat 4 should be about as hard as the Deep at Threat 1, and pay as well.
 
 In 64 simulated runs in the first suit, with a few stars and boosts:
 
@@ -494,7 +509,7 @@ choice, but only beating it opens the next level.
   each second.
 - Fewer of the usual enemies come meanwhile. When it falls, everything around it falls too, **a way out
   opens**, and it leaves 1 or 2 cores, 1 to 3 rares or better, and plenty of scrap. The last boss of each cluster also leaves
-  legendaries.
+  legendaries, as does any boss at Threat 3 or higher.
 - Practice runs in the test lab can start at any boss, with the boosts of a full run.
 
 In 144 simulated runs with boosts and lightly upgraded starter guns, 54 reached the lair fit to
@@ -554,8 +569,8 @@ about 25 runs of farming. It is meant to be a serious effort.
 - **One of a kind.** Each is found once, only one can be placed, and each does something no other
   module can.
 - **The last boss of each cluster has its own**: the siphon from the Hive, the Sunheart from the Kiln and the
-  singularity barrel from the Ram. The other two come from any of them once you have its own. Later the phase link
-  will belong to the last boss, and the echo chamber to any boss at Threat 3 or higher.
+  singularity barrel from the Ram. The echo chamber comes from any boss at
+  Threat 3 or higher. The phase link comes from any of those three once you have its own, until the last boss is built.
 - **Your first is certain**, then about one win in three, never one you already have. That
   makes about 13 wins for all five. You have to pick it up and get home with it, like any other loot.
 - **Upgraded one by one**, five times each, with cores: 2, 4, 7, 12 and then 20,

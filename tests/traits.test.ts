@@ -69,7 +69,7 @@ describe('paying for upgrades', () => {
 
   test('upgrades outlast an expedition, and are worn', () => {
     const loot = addTrait(having(9), 'echo-chamber', 'power');
-    expect(bank(loot, { level: 'old', scrap: 1, cores: 1, modules: [], legendary: 'sunheart', boss: 'hive' }).traits).toEqual({ 'echo-chamber': ['power'] });
+    expect(bank(loot, { level: 'old', threat: 1, scrap: 1, cores: 1, modules: [], legendary: 'sunheart', boss: 'hive' }).traits).toEqual({ 'echo-chamber': ['power'] });
     const worn = wear(loot, { gun: phaseEcho, shield: phaseEcho }).gun.placements;
     expect(worn.find((p) => p.module === 'echo-chamber')!.traits).toEqual(['power']);
     expect(worn.find((p) => p.module === 'phase-link')!.traits).toBeUndefined();

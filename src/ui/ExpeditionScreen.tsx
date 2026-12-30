@@ -1,14 +1,14 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
-import { bank, gradeIn, isOpen, type Loot, nextLevel, owned } from '../sim/collection.ts';
+import { bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, owned, type Place } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
 import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
 import type { BossKind } from '../sim/content/bosses.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
-import { type LevelId, LOOT_MODULES } from '../sim/content/levels.ts';
+import { CLUSTERS, LEVEL_IDS, LOOT_MODULES } from '../sim/content/levels.ts';
 import { gradeOf, type Prize, TIERS } from '../sim/content/loot.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
@@ -17,7 +17,7 @@ import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLim
 import { BoostIcon } from './BoostIcon.tsx';
 import { TierName } from './grades.tsx';
 import { StarMap } from './StarMap.tsx';
-import { loadLevel, saveLevel } from './storage.ts';
+import { loadPlace, savePlace } from './storage.ts';
 import { usePress } from './Tool.tsx';
 
 /** Lets the last moment play out before the result covers it. */
@@ -44,18 +44,18 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
   /** Which expedition this is, or 0 before the first. */
   const [round, setRound] = useState(0);
   const [planning, setPlanning] = useState(true);
-  const [level, setLevel] = useState<LevelId>(() => {
-    const last = loadLevel();
-    return last && (practice || isOpen(loot, last)) ? last : nextLevel(loot);
+  const [place, setPlace] = useState<Place>(() => {
+    const last = loadPlace();
+    return last && (practice || isOpen(loot, last)) ? last : nextPlace(loot);
   });
   /** The boss a practice run starts at, if any. */
   const [rehearse, setRehearse] = useState<BossKind | null>(null);
 
-  const goTo = (next: LevelId) => {
-    setLevel(next);
-    saveLevel(next);
+  const goTo = (next: Place) => {
+    setPlace(next);
+    savePlace(next);
   };
-  const start = (next: LevelId, straightTo: BossKind | null) => {
+  const start = (next: Place, straightTo: BossKind | null) => {
     goTo(next);
     setRehearse(straightTo);
     setPlanning(false);
@@ -65,7 +65,7 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
   return (
     <section class="range" aria-label="Expedition">
       {planning ? (
-        <StarMap loot={loot} practice={practice} blocked={blocked} first={level} onStart={start} onClose={onLeave} />
+        <StarMap loot={loot} practice={practice} blocked={blocked} first={place} onStart={start} onClose={onLeave} />
       ) : (
         <Run
           key={round}
@@ -73,10 +73,10 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
           suit={suit}
           loot={loot}
           practice={practice}
-          level={level}
+          place={place}
           rehearse={rehearse}
           onLoot={onLoot}
-          onOpened={goTo}
+          onBeaten={goTo}
           onAgain={() => setPlanning(true)}
           onLeave={onLeave}
         />
@@ -121,21 +121,21 @@ interface Hud {
 }
 
 interface RunProps extends Omit<ExpeditionScreenProps, 'blocked'> {
-  level: LevelId;
+  place: Place;
   rehearse: BossKind | null;
-  /** A level that has just opened. */
-  onOpened(level: LevelId): void;
+  /** Where to go next, after beating a level for the first time at this Threat. */
+  onBeaten(next: Place): void;
   onAgain(): void;
 }
 
-function Run({ loadout, suit, loot, practice, level, rehearse, onLoot, onOpened, onAgain, onLeave }: RunProps) {
+function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten, onAgain, onLeave }: RunProps) {
   /** As it was on setting out, to tell what is new. */
   const [before] = useState(loot);
   const arena = useRef<HTMLDivElement>(null);
   const gauges = useRef<HTMLDivElement>(null);
   const [run] = useState(
     () => new Expedition(loadout, MODULES, suit, projectileLimit, {
-      level, seed: Math.random() * 2 ** 32, boss: rehearse ?? loot.boss, rehearse: rehearse !== null, legendaries: practice ? [] : loot.legendaries,
+      ...place, seed: Math.random() * 2 ** 32, boss: rehearse ?? loot.boss, rehearse: rehearse !== null, legendaries: practice ? [] : loot.legendaries,
     }),
   );
   const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, boss: null });
@@ -168,7 +168,7 @@ function Run({ loadout, suit, loot, practice, level, rehearse, onLoot, onOpened,
         if (run.outcome === 'home' && !practice) {
           const after = bank(before, run.haul);
           setSaved(onLoot(after));
-          if (after.beaten.length > before.beaten.length) onOpened(nextLevel(after));
+          if (run.haul.boss && !hasBeaten(before, run.haul)) onBeaten(nextPlace(after, run.haul));
         }
         timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
@@ -366,13 +366,23 @@ interface ResultProps {
   onLeave(): void;
 }
 
+/** What a win has opened, in words. */
+function whatOpened(before: Loot, after: Loot): string[] {
+  const levels = LEVEL_IDS.filter((level) => isOpen(after, { level, threat: 1 }) && !isOpen(before, { level, threat: 1 }));
+  const clusters = CLUSTERS.filter(({ id }) => openThreat(after, id) > openThreat(before, id));
+  return [
+    ...levels.map((level) => `${STORY.levels[level].name} is now open.`),
+    ...clusters.map(({ id }) => `${STORY.clusters[id]} can now be played at Threat ${openThreat(after, id)}.`),
+  ];
+}
+
 function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps) {
   const { haul, seconds, kills } = run;
   const home = run.outcome === 'home';
   const { name, parts, after } = STORY.levels[haul.level];
   const won = home && !practice && haul.boss !== null;
-  const first = won && !before.beaten.includes(haul.level);
-  const opened = first ? nextLevel(bank(before, haul)) : null;
+  const first = won && !hasBeaten(before, haul);
+  const opened = first ? whatOpened(before, bank(before, haul)) : [];
   const usual = LOOT_MODULES.flatMap((module) =>
     TIERS.map((tier) => ({ module, tier, count: haul.modules.filter((f) => f.module === module && f.tier === tier).length })),
   );
@@ -388,11 +398,12 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
       {practice ? <p>A practice run, so nothing is kept.</p> : !home && <p>Everything you carried is lost.</p>}
       {haul.boss && (
         <p class="beaten">
-          You beat {STORY.bosses[haul.boss]}.{opened && opened !== haul.level && ` ${STORY.levels[opened].name} is now open.`}
+          You beat {STORY.bosses[haul.boss]}
+          {haul.threat > 1 && ` at Threat ${haul.threat}`}. {opened.join(' ')}
         </p>
       )}
-      {first && <p class="story">{after}</p>}
-      {home && !practice && !haul.boss && !before.beaten.includes(haul.level) && <p>To beat {name}, defeat {STORY.bosses[run.bossKind]} too.</p>}
+      {first && before.beaten[haul.level] === undefined && <p class="story">{after}</p>}
+      {home && !practice && !haul.boss && !hasBeaten(before, haul) && <p>To beat {name}, defeat {STORY.bosses[run.bossKind]} too.</p>}
       {!saved && <p class="bad">This browser won't save your haul, so it lasts until you close the page.</p>}
       <dl aria-label="The expedition">
         <dt>Time</dt>

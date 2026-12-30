@@ -1019,12 +1019,30 @@ dialog:has(.star-map) {
 }
 
 .level-facts {
-  grid-template-rows: 1fr auto;
+  grid-template-rows: auto 1fr auto;
   align-content: stretch;
 }
 
 .level-facts h3 {
   margin: 0;
+}
+
+/* As tall with the buttons as without, so nothing jumps. */
+.level-facts header {
+  min-height: 44px;
+}
+
+.threat {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.threat button {
+  width: 44px;
+  padding: 0;
+  font-size: 20px;
 }
 
 .level-facts p {

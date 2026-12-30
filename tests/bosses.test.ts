@@ -237,7 +237,7 @@ describe('bosses', () => {
 
   test('where bosses take turns, the same one waits until you beat it and get home', () => {
     const loot = startingLoot();
-    const haul = { level: 'old' as LevelId, scrap: 0, cores: 0, modules: [], legendary: null };
+    const haul = { level: 'old' as LevelId, threat: 1, scrap: 0, cores: 0, modules: [], legendary: null };
     expect(LEVELS.old.bosses).toContain(loot.boss);
     expect(bank(loot, { ...haul, boss: null }).boss).toBe(loot.boss);
     const after = bank(loot, { ...haul, boss: loot.boss });

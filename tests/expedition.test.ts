@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'vitest';
-import { bank, isOpen, type Loot, nextLevel, startingLoot } from '../src/sim/collection.ts';
+import { bank, isOpen, type Loot, nextPlace, openThreat, startingLoot } from '../src/sim/collection.ts';
 import type { Loadout } from '../src/sim/combat/arena.ts';
 import { Expedition } from '../src/sim/combat/expedition.ts';
 import type { BoostId } from '../src/sim/content/boosts.ts';
 import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, FIERCER, LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
-import { homeOf, LEVEL_IDS, type LevelId, LEVELS, LOOT_MODULES, modulesIn } from '../src/sim/content/levels.ts';
+import { atThreat, harshness, homeOf, LEVEL_IDS, type LevelId, LEVELS, LOOT_MODULES, modulesIn, THREAT } from '../src/sim/content/levels.ts';
 import { carriedWeight, rollFound, STARTING_SET } from '../src/sim/content/loot.ts';
 import { ENEMIES } from '../src/sim/content/enemies.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../src/sim/content/modules.ts';
@@ -330,18 +330,47 @@ test('a carrier turns into swarmers when it dies, just as tough for their size',
 });
 
 describe('the star map', () => {
-  const beat = (loot: Loot, level: LevelId) => bank(loot, { level, scrap: 0, cores: 0, modules: [], legendary: null, boss: LEVELS[level].bosses[0] });
+  const beat = (loot: Loot, level: LevelId, threat = 1) => bank(loot, { level, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: LEVELS[level].bosses[0] });
 
   test('levels open one after another, and only for beating the boss', () => {
     let loot = startingLoot();
     for (const [i, level] of LEVEL_IDS.entries()) {
-      expect(LEVEL_IDS.filter((id) => isOpen(loot, id))).toEqual(LEVEL_IDS.slice(0, i + 1));
-      expect(nextLevel(loot)).toBe(level);
-      expect(bank(loot, { level, scrap: 5, cores: 0, modules: [], legendary: null, boss: null }).beaten).toEqual(loot.beaten);
+      expect(LEVEL_IDS.filter((id) => isOpen(loot, { level: id, threat: 1 }))).toEqual(LEVEL_IDS.slice(0, i + 1));
+      expect(nextPlace(loot)).toEqual({ level: nextPlace(loot).level, threat: 1 });
+      expect(isOpen(loot, nextPlace(loot))).toBe(true);
+      expect(bank(loot, { level, threat: 1, scrap: 5, cores: 0, modules: [], legendary: null, boss: null }).beaten).toEqual(loot.beaten);
       loot = beat(loot, level);
     }
-    expect(loot.beaten).toEqual(LEVEL_IDS);
-    expect(beat(loot, 'plain').beaten).toEqual(LEVEL_IDS);
+    expect(loot.beaten).toEqual(Object.fromEntries(LEVEL_IDS.map((id) => [id, 1])));
+    expect(beat(loot, 'plain').beaten).toBe(loot.beaten);
+  });
+
+  test('beating a whole cluster opens the next Threat there, and only there, without end', () => {
+    let loot = startingLoot();
+    for (let threat = 1; threat <= 30; threat++) {
+      for (const level of ['plain', 'nests', 'swarm'] as const) {
+        expect(openThreat(loot, 'swarms')).toBe(threat);
+        expect(isOpen(loot, { level: 'swarm', threat: threat + 1 })).toBe(false);
+        // In any order, once it is above 1.
+        if (threat > 1) expect(isOpen(loot, { level: 'swarm', threat })).toBe(true);
+        loot = beat(loot, level, threat);
+      }
+    }
+    expect(openThreat(loot, 'swarms')).toBe(31);
+    expect(openThreat(loot, 'drift')).toBe(1);
+    // Beating it again lower down takes nothing away.
+    expect(beat(loot, 'plain', 2).beaten.plain).toBe(30);
+  });
+
+  test('what comes next is the rest of the cluster, then new levels, then more Threat', () => {
+    let loot = beat(startingLoot(), 'plain');
+    expect(nextPlace(loot, { level: 'plain', threat: 1 })).toEqual({ level: 'nests', threat: 1 });
+    loot = beat(beat(loot, 'nests'), 'swarm');
+    expect(nextPlace(loot, { level: 'swarm', threat: 1 })).toEqual({ level: 'old', threat: 1 });
+    loot = beat(loot, 'old');
+    expect(nextPlace(loot, { level: 'swarm', threat: 1 })).toEqual({ level: 'plain', threat: 2 });
+    loot = beat(loot, 'nests', 2);
+    expect(nextPlace(loot, { level: 'nests', threat: 2 })).toEqual({ level: 'plain', threat: 2 });
   });
 
   test.each(['plain', 'nests', 'swarm'] as const)('%s can be beaten with the first suit', (level) => {
@@ -354,5 +383,69 @@ describe('the star map', () => {
       return run.outcome === 'home' && run.haul.boss !== null;
     });
     expect(won).toBe(true);
+  }, 30_000);
+});
+
+describe('Threat', () => {
+  test('makes everyone tougher and pays more, for as high as it goes', () => {
+    for (const id of LEVEL_IDS) {
+      for (const threat of [2, 3, 8, 40]) {
+        const [lower, higher] = [threat - 1, threat].map((t) => atThreat(LEVELS[id], t));
+        expect(harshness(threat)).toBeGreaterThan(harshness(threat - 1));
+        higher.stretches.forEach((stretch, i) => {
+          const before = lower.stretches[i];
+          expect(stretch.toughness).toBeGreaterThan(before.toughness * 1.4);
+          expect(stretch.scrap).toBeGreaterThan(before.scrap);
+          expect(stretch.core).toBeGreaterThanOrEqual(before.core);
+          expect(stretch.tiers.rare).toBeGreaterThan(before.tiers.rare);
+          expect(stretch.tiers.epic).toBeGreaterThan(before.tiers.epic);
+          // The same place, with the same things to find.
+          expect(stretch).toMatchObject({ modules: before.modules, crates: before.crates, enemies: before.enemies, most: before.most });
+        });
+        expect(higher.bossLoot.cores).toBeGreaterThanOrEqual(lower.bossLoot.cores);
+      }
+      expect(atThreat(LEVELS[id], 1)).toEqual(LEVELS[id]);
+    }
+  });
+
+  test('is felt out there: in health, in damage, and in the map staying the same', () => {
+    const at = (threat: number) => {
+      const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, { level: 'plain', threat });
+      while (run.enemies.length === 0) run.step(STILL);
+      const [enemy] = run.enemies;
+      Object.assign(enemy, { x: run.player.x + 1, y: run.player.y, wait: 0 });
+      const health = enemy.maxHealth;
+      Object.assign(enemy, { health: 1e9 });
+      run.enemies = [enemy];
+      return { health, hurt: run.step(STILL).hurt, crates: run.crates.map(({ x, y }) => [x, y]) };
+    };
+    const [one, four] = [at(1), at(4)];
+    expect(four.health / one.health).toBeCloseTo(THREAT.health ** 3, 1);
+    expect(four.hurt / one.hurt).toBeCloseTo(THREAT.damage ** 3, 1);
+    expect(four.crates).toEqual(one.crates);
+  });
+
+  test('in the end nobody can win, however good their gear', () => {
+    const best = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade: 14 })) });
+    const gun = best(STARTERS.find((s) => s.name === 'Recycler')!.build);
+    const shield = best(STARTER_SHIELDS.find((s) => s.name === 'Shockwave shield')!.build);
+    for (const seed of [1, 2, 3]) {
+      const run = new Expedition({ gun, shield }, MODULES, SUITS.late, 1000, { level: 'plain', threat: 16, seed });
+      // Running away can take a while.
+      explore(run, { zones: 3, boss: true, careful: 0 }, 900);
+      expect(run.outcome).toBe('lost');
+      expect(run.haul.boss).toBeNull();
+    }
+  }, 30_000);
+
+  test('standing still is never safe for long, even in the best gear on the easiest level', () => {
+    const best = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade: 14 })) });
+    const gun = best(STARTERS.find((s) => s.name === 'Recycler')!.build);
+    const shield = best(STARTER_SHIELDS.find((s) => s.name === 'Shockwave shield')!.build);
+    for (const [threat, minutes] of [[1, 15], [8, 5]]) {
+      const run = new Expedition({ gun, shield }, MODULES, SUITS.late, 1000, { level: 'plain', threat });
+      while (run.outcome === 'out there' && run.seconds < minutes * 60) run.step(STILL);
+      expect(run.outcome).toBe('lost');
+    }
   }, 30_000);
 });

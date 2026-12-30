@@ -5,7 +5,7 @@ import {
   BIGGEST_CROWD, BOSS_QUIET, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
   FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH,
 } from '../content/expedition.ts';
-import { type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
+import { atThreat, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
 import type { ModuleId } from '../content/modules.ts';
 import { moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
@@ -42,8 +42,9 @@ const MOST_ENEMIES = 400;
 const SLOWED = 0.5;
 
 export interface Haul {
-  /** Where it is from. */
+  /** Where it is from, and how hard that was. */
   level: LevelId;
+  threat: number;
   scrap: number;
   cores: number;
   modules: Found[];
@@ -83,6 +84,8 @@ export interface ExpeditionStep extends BattleStep {
 
 export interface Trip {
   level: LevelId;
+  /** From 1, without end. */
+  threat?: number;
   seed?: number;
   /** Who waits at the end, where bosses take turns. */
   boss?: BossKind;
@@ -126,13 +129,13 @@ export class Expedition extends Battle {
 
   constructor(
     loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number,
-    { level: id, seed = 1, boss, rehearse = false, legendaries = [] }: Trip,
+    { level: id, threat = 1, seed = 1, boss, rehearse = false, legendaries = [] }: Trip,
   ) {
-    const level = LEVELS[id];
+    const level = atThreat(LEVELS[id], threat);
     const size = { width: level.width, height: level.length * level.stretches.length + LAIR_HEIGHT };
     super(loadout, catalog, suit, projectileLimit, { x: size.width / 2, y: size.height - START }, MOST_ENEMIES, seed, size);
     this.level = level;
-    this.haul = { level: id, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
+    this.haul = { level: id, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
     this.bossKind = boss && level.bosses.includes(boss) ? boss : level.bosses[0];
     this.legendaries = legendaries;
     this.boosts = new Boosts(loadout);
@@ -357,7 +360,7 @@ export class Expedition extends Battle {
     });
     const zone = this.level.stretches[this.zone];
     const { danger } = this;
-    this.fierceness = 1 + (danger - 1) * FIERCER;
+    this.fierceness = (1 + (danger - 1) * FIERCER) * harshness(this.haul.threat);
     const quiet = this.boss?.awake ? BOSS_QUIET : 1;
     this.arriving += zone.rate * danger * quiet * DT;
     const most = zone.most * Math.min(BIGGEST_CROWD, danger) * quiet;
@@ -412,7 +415,7 @@ export class Expedition extends Battle {
     this.haul.boss = this.bossKind;
     this.exits.push({ x, y, zone, progress: 0 });
     const { scrap, cores, modules } = this.level.bossLoot;
-    const legendary = rollLegendary(this.bossKind, this.legendaries, this.luck);
+    const legendary = rollLegendary(this.bossKind, this.legendaries, this.luck, this.haul.threat);
     const count = 1 + cores + modules.length + (legendary ? 1 : 0);
     let placed = 0;
     const place = () => {

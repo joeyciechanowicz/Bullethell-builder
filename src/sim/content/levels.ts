@@ -125,6 +125,44 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
 };
 
+/** What each step of Threat does, on top of the last. There is no highest one, and health and damage always win in the end. */
+export const THREAT = {
+  /** Multiply enemy health and damage. */
+  health: 1.5,
+  damage: 1.15,
+  /** Added to what a level pays, as a share of what it pays at first. */
+  scrap: 0.4,
+  /** Added to the chance of better modules and of cores from guards. */
+  rare: 0.04,
+  epic: 0.006,
+  core: 0.04,
+  /** Added to the cores a boss leaves. */
+  bossCores: 0.5,
+};
+const MOST_GUARD_CORES = 0.5;
+
+/** How much harder enemies hit. */
+export const harshness = (threat: number): number => THREAT.damage ** (threat - 1);
+
+/** A level as it is at this Threat, from 1. */
+export function atThreat(level: LevelDef, threat: number): LevelDef {
+  const steps = threat - 1;
+  if (steps === 0) return level;
+  const raise = (s: Stretch): Stretch => ({
+    ...s,
+    toughness: s.toughness * THREAT.health ** steps,
+    scrap: s.scrap * (1 + THREAT.scrap * steps),
+    core: Math.max(s.core, Math.min(MOST_GUARD_CORES, s.core + THREAT.core * steps)),
+    tiers: { rare: s.tiers.rare + THREAT.rare * steps, epic: s.tiers.epic + THREAT.epic * steps },
+  });
+  const [first, second, third] = level.stretches;
+  return {
+    ...level,
+    stretches: [raise(first), raise(second), raise(third)],
+    bossLoot: { ...level.bossLoot, cores: level.bossLoot.cores + Math.floor(THREAT.bossCores * steps) },
+  };
+}
+
 /** In the order they open: each one once the one before it is beaten. */
 export const LEVEL_IDS = Object.keys(LEVELS) as LevelId[];
 export const CLUSTERS: readonly { id: ClusterId; levels: readonly LevelId[] }[] = [...new Set(LEVEL_IDS.map((id) => LEVELS[id].cluster))].map((id) => ({

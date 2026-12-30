@@ -1,4 +1,4 @@
-import { type Level, type Loot, startingLoot, wear, withCopy, withStartingSet } from '../sim/collection.ts';
+import { type Level, type Loot, type Place, startingLoot, wear, withCopy, withStartingSet } from '../sim/collection.ts';
 import type { BossKind } from '../sim/content/bosses.ts';
 import { isLootModule, LEVEL_IDS, type LevelId, LEVELS } from '../sim/content/levels.ts';
 import { gradeOf, TIERS, worthOf } from '../sim/content/loot.ts';
@@ -193,18 +193,23 @@ function readSuitLevels(data: Record<string, unknown>): SuitLevels {
   return levels;
 }
 
+/** Before there was Threat, this was a list of levels. */
+function readBeaten(data: unknown): Loot['beaten'] {
+  const threats = (id: LevelId) => (Array.isArray(data) ? Number(data.includes(id)) : isRecord(data) ? count(data[id]) : 0);
+  return Object.fromEntries(LEVEL_IDS.map((id) => [id, threats(id)]).filter(([, threat]) => threat));
+}
+
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
-  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: [], boss: 'kiln' };
+  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {}, boss: 'kiln' };
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
   const { legendaries } = data;
   if (Array.isArray(legendaries)) loot.legendaries = LEGENDARIES.filter((id) => legendaries.includes(id));
   loot.traits = readTraits(data.traits, loot.legendaries);
   if (isRecord(data.suit)) loot.suit = readSuitLevels(data.suit);
-  const { beaten } = data;
-  if (Array.isArray(beaten)) loot.beaten = LEVEL_IDS.filter((id) => beaten.includes(id));
+  loot.beaten = readBeaten(data.beaten);
   // One that has moved to a level of its own no longer takes turns.
   if (LEVELS.old.bosses.includes(data.boss as BossKind)) loot.boss = data.boss as BossKind;
   for (const [id, stored] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
@@ -219,11 +224,17 @@ export function saveLoot(loot: Loot): boolean {
   return write(LOOT_KEY, { ...loot, started: true });
 }
 
-/** The level to show first on the star map. */
-export const loadLevel = (): LevelId | null => LEVEL_IDS.find((id) => id === read(LEVEL_KEY)) ?? null;
+/** Where you last went, to show first on the star map. */
+export function loadPlace(): Place | null {
+  const data = read(LEVEL_KEY);
+  // Before there was Threat, this was only the level.
+  const { level, threat } = isRecord(data) ? data : { level: data, threat: 1 };
+  const known = LEVEL_IDS.find((id) => id === level);
+  return known ? { level: known, threat: Math.max(1, count(threat)) } : null;
+}
 
-export function saveLevel(level: LevelId): void {
-  write(LEVEL_KEY, level);
+export function savePlace(place: Place): void {
+  write(LEVEL_KEY, place);
 }
 
 /** What everyone wears the first time. The starting set has all it needs. */

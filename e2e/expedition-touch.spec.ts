@@ -90,6 +90,38 @@ test('the star map remembers what you beat, and where you last went', async ({ p
   await expect(map.getByRole('button', { name: 'The Hive' })).toBeInViewport({ ratio: 1 });
 });
 
+test('a beaten cluster can be made harder, one Threat at a time', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem('gun-builder.loot')) return;
+    // Everything beaten once, from before there was Threat, when only the level was remembered.
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 0, cores: 0, modules: {}, beaten: ['plain', 'nests', 'swarm'], legendaries: ['siphon'], started: true }));
+    localStorage.setItem('gun-builder.level', '"swarm"');
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Explore' }).tap();
+  const map = page.getByRole('dialog', { name: 'Star map' });
+  const threat = map.getByRole('group', { name: 'Threat' });
+  await expect(threat.getByRole('status')).toHaveText('Threat 1');
+  await expect(map.getByRole('button', { name: 'The Hive, beaten' })).toBeVisible();
+  await expect(threat.getByRole('button', { name: 'Less Threat' })).toBeDisabled();
+  await threat.getByRole('button', { name: 'More Threat' }).tap();
+  await expect(threat.getByRole('status')).toHaveText('Threat 2');
+  await expect(threat.getByRole('button', { name: 'More Threat' })).toBeDisabled();
+  await expect(map).toContainText('×1.5 health and hit ×1.2 as hard. ×1.4 scrap');
+  // Nothing is beaten at this Threat yet, and all of it is open.
+  for (const name of ['Landing', 'The Nests', 'The Hive']) await expect(map.getByRole('button', { name, exact: true })).toBeVisible();
+  await map.getByRole('button', { name: 'Next cluster' }).tap();
+  await expect(map.getByRole('heading', { name: 'Wreckage' })).toBeVisible();
+  await expect(threat).toHaveCount(0);
+  await map.getByRole('button', { name: 'Previous cluster' }).tap();
+  await expect(threat.getByRole('status')).toHaveText('Threat 2');
+  await map.getByRole('button', { name: 'Set out' }).tap();
+  await page.locator('[data-testid=arena][data-player]').waitFor();
+  await page.reload();
+  await page.getByRole('button', { name: 'Explore' }).tap();
+  await expect(threat.getByRole('status')).toHaveText('Threat 2');
+});
+
 test('falling loses the haul', async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 375, height: 640 });

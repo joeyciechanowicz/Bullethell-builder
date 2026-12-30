@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { gradeIn, isOpen, type Loot, owned } from '../sim/collection.ts';
+import { gradeIn, hasBeaten, isOpen, type Loot, openThreat, owned, type Place } from '../sim/collection.ts';
 import { BOSSES, type BossKind } from '../sim/content/bosses.ts';
-import { CLUSTERS, LEVEL_IDS, type LevelId, LEVELS, modulesIn } from '../sim/content/levels.ts';
+import { type ClusterId, CLUSTERS, harshness, LEVEL_IDS, type LevelId, LEVELS, modulesIn, THREAT } from '../sim/content/levels.ts';
 import { legendariesFrom, tierOf } from '../sim/content/loot.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import { createRandom } from '../sim/random.ts';
@@ -31,22 +31,30 @@ interface StarMapProps {
   practice: boolean;
   /** Why you can't set out like this, or nothing. */
   blocked: string;
-  /** The level to show first. */
-  first: LevelId;
+  /** What to show first. */
+  first: Place;
   /** `straightTo` is the boss to start at, for practice. */
-  onStart(level: LevelId, straightTo: BossKind | null): void;
+  onStart(place: Place, straightTo: BossKind | null): void;
   onClose(): void;
 }
 
 /** Where you choose a level: one cluster at a time, with what is known about the chosen level below. */
 export function StarMap({ loot, practice, blocked, first, onStart, onClose }: StarMapProps) {
-  const [level, setLevel] = useState(first);
+  const [level, setLevel] = useState(first.level);
+  /** The Threat chosen for each cluster, or else the highest. */
+  const [threats, setThreats] = useState<Partial<Record<ClusterId, number>>>({ [LEVELS[first.level].cluster]: first.threat });
   const [boss, setBoss] = useState<BossKind | null>(null);
   const pages = useRef<HTMLDivElement>(null);
   const settling = useRef(0);
   const shown = clusterOf(level);
-  const open = (id: LevelId) => practice || isOpen(loot, id);
-  const beaten = (id: LevelId) => !practice && loot.beaten.includes(id);
+  const at = (id: LevelId): Place => {
+    const { cluster } = LEVELS[id];
+    return { level: id, threat: threats[cluster] ?? (practice ? 1 : openThreat(loot, cluster)) };
+  };
+  const { threat } = at(level);
+  const highest = practice ? Infinity : openThreat(loot, LEVELS[level].cluster);
+  const open = (id: LevelId) => practice || isOpen(loot, at(id));
+  const beaten = (id: LevelId) => !practice && hasBeaten(loot, at(id));
 
   const choose = (id: LevelId) => {
     setLevel(id);
@@ -69,8 +77,8 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
     settling.current = window.setTimeout(() => {
       if (!pages.current) return;
       const { scrollLeft, clientWidth } = pages.current;
-      const at = Math.round(scrollLeft / clientWidth);
-      if (at !== shown && CLUSTERS[at]) visit(at);
+      const page = Math.round(scrollLeft / clientWidth);
+      if (page !== shown && CLUSTERS[page]) visit(page);
     }, SETTLED);
   };
 
@@ -118,14 +126,28 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
           </div>
         </div>
         <div class="level-facts">
-          {open(level) ? <Facts loot={loot} practice={practice} level={level} boss={boss} onBoss={setBoss} /> : <Locked level={level} />}
+          <header>
+            <h3>{STORY.levels[level].name}</h3>
+            {highest > 1 && (
+              <div class="threat" role="group" aria-label="Threat">
+                <button type="button" aria-label="Less Threat" disabled={threat === 1} onClick={() => setThreats({ ...threats, [LEVELS[level].cluster]: threat - 1 })}>
+                  −
+                </button>
+                <output>Threat {threat}</output>
+                <button type="button" aria-label="More Threat" disabled={threat >= highest} onClick={() => setThreats({ ...threats, [LEVELS[level].cluster]: threat + 1 })}>
+                  +
+                </button>
+              </div>
+            )}
+          </header>
+          {open(level) ? <Facts loot={loot} practice={practice} place={at(level)} boss={boss} onBoss={setBoss} /> : <Locked level={level} />}
           <div class="dialog-action">
             {blocked && (
               <p class="bad" role="alert">
                 {blocked}
               </p>
             )}
-            <button type="button" class="primary" disabled={blocked !== '' || !open(level)} onClick={() => onStart(level, boss)}>
+            <button type="button" class="primary" disabled={blocked !== '' || !open(level)} onClick={() => onStart(at(level), boss)}>
               Set out
             </button>
           </div>
@@ -135,11 +157,13 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
   );
 }
 
+/** Short, however high it goes. */
+const times = (value: number) => value.toLocaleString('en', { maximumSignificantDigits: value < 100 ? 2 : 3, notation: value < 10_000 ? 'standard' : 'compact' });
+
 function Locked({ level }: { level: LevelId }) {
   const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
   return (
     <section aria-label="The level">
-      <h3>{STORY.levels[level].name}</h3>
       <p class="quiet">Beat {STORY.levels[before].name} and get home to open this level.</p>
     </section>
   );
@@ -148,20 +172,19 @@ function Locked({ level }: { level: LevelId }) {
 interface FactsProps {
   loot: Loot;
   practice: boolean;
-  level: LevelId;
+  place: Place;
   boss: BossKind | null;
   onBoss(boss: BossKind | null): void;
 }
 
-function Facts({ loot, practice, level, boss, onBoss }: FactsProps) {
-  const { name, before } = STORY.levels[level];
+function Facts({ loot, practice, place: { level, threat }, boss, onBoss }: FactsProps) {
+  const { before } = STORY.levels[level];
   const { hint, bosses } = LEVELS[level];
   const waiting = boss ?? (bosses.includes(loot.boss) ? loot.boss : bosses[0]);
-  const prize = !practice && legendariesFrom(waiting, loot.legendaries).length > 0;
+  const prize = !practice && legendariesFrom(waiting, loot.legendaries, threat).length > 0;
   return (
     <section aria-label="The level">
-      <h3>{name}</h3>
-      <p class="story">{!practice && loot.beaten.length === 0 && level === LEVEL_IDS[0] ? `${STORY.opening} ${before}` : before}</p>
+      <p class="story">{!practice && Object.keys(loot.beaten).length === 0 && level === LEVEL_IDS[0] ? `${STORY.opening} ${before}` : before}</p>
       <ul class="found-list" aria-label="Found here">
         {modulesIn(level).map((id) => {
           const grade = gradeIn(loot, id);
@@ -174,6 +197,12 @@ function Facts({ loot, practice, level, boss, onBoss }: FactsProps) {
         })}
       </ul>
       <p>{hint}.</p>
+      {threat > 1 && (
+        <p>
+          <b>Threat {threat}:</b> enemies have ×{times(THREAT.health ** (threat - 1))} health and hit ×{times(harshness(threat))} as hard. ×
+          {times(1 + THREAT.scrap * (threat - 1))} scrap, and better modules.
+        </p>
+      )}
       <p class="waiting">
         <b>{STORY.bosses[waiting]}</b> waits at the end. {BOSSES[waiting].hint}.
         {prize && (loot.legendaries.length === 0 ? ' Your first win leaves a legendary module.' : ' It may leave a legendary module.')}

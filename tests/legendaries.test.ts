@@ -59,8 +59,8 @@ describe('finding them', () => {
       const have: ModuleId[] = [];
       while (have.length < LEGENDARIES.length) {
         // Whoever still has something to give.
-        const boss = bosses.find((b) => legendariesFrom(b, have).length > 0)!;
-        const found = rollLegendary(boss, have, random);
+        const boss = bosses.find((b) => legendariesFrom(b, have, 3).length > 0)!;
+        const found = rollLegendary(boss, have, random, 3);
         wins++;
         if (have.length === 0) expect(found).not.toBeNull();
         if (!found) continue;
@@ -77,11 +77,16 @@ describe('finding them', () => {
     const random = createRandom(4);
     for (const [boss, own] of Object.entries(OWN_LEGENDARY) as ['hive', ModuleId][]) {
       expect(rollLegendary(boss, [], random)).toBe(own);
-      expect(legendariesFrom(boss, [own])).toEqual(['echo-chamber', 'phase-link']);
+      expect(legendariesFrom(boss, [own])).toEqual(['phase-link']);
+      expect(legendariesFrom(boss, [own], 3)).toEqual(['echo-chamber', 'phase-link']);
     }
-    for (const boss of ['sentry', 'brood'] as const) expect(rollLegendary(boss, [], random)).toBeNull();
+    // The echo chamber comes from anyone, but only once they are a real threat.
+    for (const boss of ['sentry', 'brood'] as const) {
+      expect(rollLegendary(boss, [], random, 2)).toBeNull();
+      expect(rollLegendary(boss, [], random, 3)).toBe('echo-chamber');
+    }
     // Every one of them can be found somewhere.
-    const all = LEVEL_IDS.flatMap((id) => LEVELS[id].bosses).flatMap((boss) => [...legendariesFrom(boss, []), ...legendariesFrom(boss, Object.values(OWN_LEGENDARY))]);
+    const all = LEVEL_IDS.flatMap((id) => LEVELS[id].bosses).flatMap((boss) => [...legendariesFrom(boss, []), ...legendariesFrom(boss, Object.values(OWN_LEGENDARY), 3)]);
     expect(new Set(all)).toEqual(new Set(LEGENDARIES));
   });
 
@@ -104,7 +109,7 @@ describe('finding them', () => {
     const { legendary } = win([]);
     expect(LEGENDARIES).toContain(legendary);
     const before = startingLoot();
-    const after = bank(before, { level: 'swarm', scrap: 0, cores: 0, modules: [], legendary, boss: 'hive' });
+    const after = bank(before, { level: 'swarm', threat: 1, scrap: 0, cores: 0, modules: [], legendary, boss: 'hive' });
     expect(after.legendaries).toEqual([legendary]);
     expect(owned(after, legendary!)).toBe(true);
     expect(before.legendaries).toEqual([]);
