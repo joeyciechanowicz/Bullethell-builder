@@ -254,12 +254,12 @@ describe('bosses', () => {
       return explore(run, { zones: 3, boss: true, careful: 0 }, 150).haul.boss === kind;
     });
     expect(wins.length).toBeGreaterThan(0);
-  }, 20_000);
+  });
 
   test.each(['hive', 'kiln', 'ram'] as const)('basic gear without boosts cannot beat %s', (kind) => {
     const basic = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 1000, rehearse(kind));
     for (const { boost } of basic.boosts.list) basic.boosts.take({ boost, level: 0 });
     for (const crate of basic.crates) crate.open = true;
     expect(explore(basic, { zones: 3, boss: true, careful: 0, plain: true }, 60).haul.boss).toBeNull();
-  }, 20_000);
+  });
 });

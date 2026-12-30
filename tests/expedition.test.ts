@@ -383,7 +383,7 @@ describe('the star map', () => {
       return run.outcome === 'home' && run.haul.boss !== null;
     });
     expect(won).toBe(true);
-  }, 30_000);
+  });
 });
 
 describe('Threat', () => {
@@ -436,7 +436,7 @@ describe('Threat', () => {
       expect(run.outcome).toBe('lost');
       expect(run.haul.boss).toBeNull();
     }
-  }, 30_000);
+  });
 
   test('standing still is never safe for long, even in the best gear on the easiest level', () => {
     const best = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade: 14 })) });
@@ -447,5 +447,5 @@ describe('Threat', () => {
       while (run.outcome === 'out there' && run.seconds < minutes * 60) run.step(STILL);
       expect(run.outcome).toBe('lost');
     }
-  }, 30_000);
+  });
 });
