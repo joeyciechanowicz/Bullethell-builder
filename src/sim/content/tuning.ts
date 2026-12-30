@@ -67,7 +67,7 @@ const SPEED_LOST_PER_WEIGHT = 0.7;
 
 /** Heavier loadouts move more slowly. */
 export function moveSpeed(weight: number): number {
-  return Math.max(SLOWEST_SPEED, UNLOADED_SPEED - weight * SPEED_LOST_PER_WEIGHT);
+  return Math.max(SLOWEST_SPEED, UNLOADED_SPEED - Math.max(0, weight) * SPEED_LOST_PER_WEIGHT);
 }
 
 /** Travel per second, and in total, for a shot at velocity 1 from a barrel with range 1. */

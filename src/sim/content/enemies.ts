@@ -12,9 +12,15 @@ export interface EnemyDef {
   touchDamage: number;
   /** Only for enemies that shoot. */
   gun?: { damage: number; speed: number; range: number; seconds: number };
+  /** Enemies that come out of it every so often, unless this many are around it already. */
+  spawns?: { kind: EnemyKind; seconds: number; most: number };
+  /** Enemies it turns into when it dies. */
+  bursts?: { kind: EnemyKind; count: number };
 }
 
-export type EnemyKind = 'swarmer' | 'shooter' | 'brute';
+/** Those you can put in a horde of your own. The others only turn up on expeditions. */
+export type HordeKind = 'swarmer' | 'shooter' | 'brute';
+export type EnemyKind = HordeKind | 'carrier' | 'nest';
 
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   swarmer: {
@@ -45,9 +51,34 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     armour: 4,
     touchDamage: 25,
   },
+  carrier: {
+    name: 'Carriers',
+    hint: 'Burst into swarmers when they die',
+    radius: 19,
+    speed: 80,
+    health: 80,
+    armour: 0,
+    touchDamage: 8,
+    bursts: { kind: 'swarmer', count: 5 },
+  },
+  nest: {
+    name: 'Nests',
+    hint: 'Stay put, and spawn swarmers until destroyed',
+    radius: 34,
+    speed: 0,
+    health: 260,
+    armour: 0,
+    touchDamage: 6,
+    spawns: { kind: 'swarmer', seconds: 1.6, most: 9 },
+  },
 };
 
 export const ENEMY_KINDS = Object.keys(ENEMIES) as EnemyKind[];
+export const HORDE_KINDS: readonly HordeKind[] = ['swarmer', 'shooter', 'brute'];
+/** Nests only spawn while you are this near. */
+export const NEST_SIGHT = 700;
+/** What counts as around a nest. */
+export const NEST_REACH = 320;
 
 /** Armour never stops more than this share of a hit, so every gun can win eventually. */
 export const ARMOUR_LIMIT = 0.7;
@@ -59,13 +90,13 @@ export const PLAYER_HEALTH = 100;
 export const ARRIVAL_RATE = 2;
 export const LONGEST_ARRIVAL_SECONDS = 18;
 
-export interface HordeSetup extends Record<EnemyKind, number> {
+export interface HordeSetup extends Record<HordeKind, number> {
   /** Multiplies enemy health. */
   toughness: number;
 }
 
 /** Together these stay within the 500 enemies phones have been tested with. */
-export const HORDE_LIMITS: Readonly<Record<EnemyKind, number>> = { swarmer: 400, shooter: 60, brute: 40 };
+export const HORDE_LIMITS: Readonly<Record<HordeKind, number>> = { swarmer: 400, shooter: 60, brute: 40 };
 export const TOUGHNESS = { min: 0.5, max: 5, step: 0.25 };
 
 export const HORDES: readonly { name: string; setup: HordeSetup }[] = [

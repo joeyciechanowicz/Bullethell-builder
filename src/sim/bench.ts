@@ -86,6 +86,8 @@ export interface ShieldBenchResult {
   sentBackPerSecond: number;
   pulsesPerMinute: number;
   energyPerSecond: number;
+  /** What blocked hits gave back. */
+  energyMadePerSecond: number;
   overheats: number;
   hottest: { placementId: string; temperature: number } | null;
 }
@@ -107,6 +109,7 @@ export function shieldTest(shield: Build, gun: Build, catalog: ModuleCatalog, su
     sentBackPerSecond: average((r) => r.sentBack) / BENCH_SECONDS,
     pulsesPerMinute: (average((r) => r.pulses) * 60) / BENCH_SECONDS,
     energyPerSecond: average((r) => r.energy) / BENCH_SECONDS,
+    energyMadePerSecond: average((r) => r.energyMade) / BENCH_SECONDS,
     overheats: both((r) => r.overheats),
     hottest: hottest && { placementId: hottest[0], temperature: hottest[1] },
   };
@@ -142,6 +145,7 @@ function attack(hit: (typeof ATTACKS)['swarm'], build: Build, gunBuild: Build, c
     sentBack: totals.damageFired,
     pulses,
     energy: totals.energyUsed,
+    energyMade: totals.energyMade,
     overheats,
     peaks,
   };

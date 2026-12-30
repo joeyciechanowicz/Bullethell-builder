@@ -23,6 +23,7 @@ export const CHILLED = 0x7fc4ff;
 const BLAST = 0xffa24d;
 const BLAST_SECONDS = 0.28;
 const MOST_BLASTS = 40;
+const PULL = 0xb58cff;
 
 const RING_RADIUS = 30;
 const RING_COLOR = 0xffe45c;
@@ -64,7 +65,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly release = new Graphics();
   protected readonly ground = new Graphics();
   private readonly blastLayer = new Graphics();
-  private blasts: (Blast & { age: number; color?: number })[] = [];
+  private blasts: (Blast & { age: number; color?: number; inwards?: boolean })[] = [];
   private ringShown = false;
   private readonly shots: Particle[];
   private readonly shotLayer: ParticleContainer;
@@ -115,6 +116,9 @@ export abstract class ArenaView<A extends Arena = Arena> {
     }
     for (const blast of this.arena.projectiles.blasts) {
       if (this.blasts.length < MOST_BLASTS) this.blasts.push({ ...blast, age: 0 });
+    }
+    for (const pull of this.arena.projectiles.pulls) {
+      if (this.blasts.length < MOST_BLASTS) this.blasts.push({ ...pull, burn: 0, chill: 0, age: 0, color: PULL, inwards: true });
     }
     for (const event of damage) this.addNumber(event.target, event.damage, event.burn);
   }
@@ -198,11 +202,11 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private drawBlasts(elapsed: number): void {
     this.blastLayer.clear();
     this.blasts = this.blasts.filter((b) => (b.age += elapsed) < BLAST_SECONDS);
-    for (const { x, y, radius, burn, chill, age, color: own } of this.blasts) {
+    for (const { x, y, radius, burn, chill, age, color: own, inwards } of this.blasts) {
       const share = age / BLAST_SECONDS;
       const color = own ?? (burn === 0 && chill > 0 ? CHILLED_SHOT : BLAST);
       this.blastLayer
-        .circle(x, y, radius * (0.4 + 0.6 * Math.sqrt(share)))
+        .circle(x, y, radius * (inwards ? 1 - 0.85 * share : 0.4 + 0.6 * Math.sqrt(share)))
         .fill({ color, alpha: 0.16 * (1 - share) })
         .stroke({ width: 3 * (1 - share) + 0.5, color, alpha: 0.9 * (1 - share) });
     }

@@ -1,17 +1,19 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
-import { gradeIn, type Loot, missing, owned, wear } from '../sim/collection.ts';
-import { zoneOf } from '../sim/content/loot.ts';
-import { MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
-import { SUITS } from '../sim/content/tuning.ts';
+import { addTrait, gradeIn, type Loot, missing, owned, resetTraits, wear } from '../sim/collection.ts';
+import { isLootModule } from '../sim/content/levels.ts';
+import { isLegendary, LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { STARTERS } from '../sim/content/starters.ts';
+import { traitName } from '../sim/content/traits.ts';
+import { GRID_SIZES, SUITS } from '../sim/content/tuning.ts';
+import { gridAt, suitAt } from '../sim/content/suit-parts.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { hundredths } from '../sim/pipeline/graded.ts';
 import { buildLoad, checkPlacement, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
-import { BuildsDialog, type SuitId, UpgradesDialog } from './Dialogs.tsx';
+import { BuildsDialog, sameSize, sizeText, type SuitId, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { ExpeditionScreen } from './ExpeditionScreen.tsx';
@@ -20,7 +22,9 @@ import { CELL, ModuleShape } from './module-art.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
-import { type Builds, loadLabGrade, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLoot, saveWork } from './storage.ts';
+import { Shaper } from './Shaper.tsx';
+import { SuitShop } from './SuitShop.tsx';
+import { type Builds, loadLabGrade, loadLabTraits, loadGear, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLabTraits, saveLoot, saveWork } from './storage.ts';
 import { Tool, usePress } from './Tool.tsx';
 import { Workshop } from './Workshop.tsx';
 
@@ -98,14 +102,19 @@ interface BuilderProps {
   onMode(mode: Mode): void;
 }
 
-/** What you wear the first time. The starting set has everything it needs. */
-function firstBuilds(mode: Mode): Builds {
-  return { gun: STARTERS[0].build, shield: mode === 'gear' ? STARTER_SHIELDS[0].build : NO_SHIELD };
+/** Anyone from before there was gear to own, or suits to pay for, will wonder where their work went. */
+function welcome(replaced: readonly GridKind[]): string {
+  if (replaced.length > 0) return `Suits now start small. Your old ${replaced.join(' and ')} ${replaced.length > 1 ? 'are' : 'is'} under Builds`;
+  return !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : '';
 }
 
 export function Builder({ mode, onMode }: BuilderProps) {
-  const [work] = useState(() => loadWork(mode) ?? { builds: firstBuilds(mode), suit: { ...SUITS.early } });
   const [loot, setLoot] = useState(loadLoot);
+  const [work] = useState(() => {
+    if (mode === 'lab') return { suit: SUITS.early, notice: '', ...(loadWork('lab') ?? { builds: { gun: STARTERS[0].build, shield: NO_SHIELD } }) };
+    const { builds, replaced } = loadGear(loot);
+    return { suit: SUITS.early, builds, notice: welcome(replaced) };
+  });
   /** Which grid is open. Everything on screen but the suit's limits belongs to it. */
   const [kind, setKind] = useState<GridKind>('gun');
   const [gun, changeGun] = useReducer(edit, work.builds.gun, createEditor);
@@ -115,25 +124,31 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const dispatch = change[kind];
   const builds = useMemo<Builds>(() => ({ gun: gun.build, shield: shield.build }), [gun.build, shield.build]);
   const [labGrade, setLabGrade] = useState(loadLabGrade);
+  const [labTraits, setLabTraits] = useState(loadLabTraits);
+  /** How upgraded a module is. Null for conduits, which never are, and legendaries, which have traits. */
+  const gradeOf = (module: ModuleId): number | null => (!isLootModule(module) ? null : mode === 'lab' ? labGrade : gradeIn(loot, module));
+  const traitsOf = (module: ModuleId) => (mode === 'lab' ? labTraits : loot.traits)[module];
+  const nameOf = (module: ModuleId): string => traitName(MODULES[module], traitsOf(module) ?? []);
+  const asWorn = (p: Placement): Placement => ({ ...p, grade: gradeOf(p.module as ModuleId) ?? 0, traits: traitsOf(p.module as ModuleId) });
   /** These builds as you would wear them, upgrades and all. */
   const dress = (next: Builds): Builds => {
     if (mode === 'gear') return wear(loot, next);
     const level = (b: Build): Build => ({
       ...b,
-      placements: b.placements.map((p) => (zoneOf(p.module as ModuleId) < 0 ? p : { ...p, grade: labGrade })),
+      placements: b.placements.map(asWorn),
     });
     return { gun: level(next.gun), shield: level(next.shield) };
   };
-  const worn = useMemo(() => dress(builds), [builds, loot, labGrade]);
-  const [suit, setSuit] = useState<Suit>(work.suit);
+  const worn = useMemo(() => dress(builds), [builds, loot, labGrade, labTraits]);
+  const [labSuit, setLabSuit] = useState<Suit>(work.suit);
+  const suit = useMemo(() => (mode === 'lab' ? labSuit : suitAt(loot.suit)), [labSuit, loot.suit]);
   const [drag, showDrag] = useState<Drag | null>(null);
   const [armed, setArmed] = useState<{ module: ModuleId; rotation: Rotation } | null>(null);
   const [hover, setHover] = useState<Point | null>(null);
   const [zoom, setZoom] = useState<Zoom>(NO_ZOOM);
   const [bench, setBench] = useState<BenchResult | null>(null);
   const [shieldBench, setShieldBench] = useState<ShieldBenchResult | null>(null);
-  // Anyone who was here before there was gear to own will wonder where their work went.
-  const [notice, setNotice] = useState(() => (mode === 'gear' && !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : ''));
+  const [notice, setNotice] = useState(work.notice);
   const [screen, setScreen] = useState<'range' | 'horde' | 'expedition' | 'debug' | null>(null);
   /** What phones show beside or below the grid. Larger screens show everything. */
   const [openTab, setTab] = useState<Tab>('modules');
@@ -152,16 +167,27 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const otherKind = kind === 'gun' ? 'shield' : 'gun';
   /** Weight and power are shared, so the other grid's modules count too. */
   const otherLoad = useMemo(() => buildLoad(worn[otherKind], MODULES), [worn, kind]);
-  /** How upgraded a module is. Null for conduits, which never are. */
-  const gradeOf = (module: ModuleId): number | null => (zoneOf(module) < 0 ? null : mode === 'lab' ? labGrade : gradeIn(loot, module));
-  /** What you have yet to find before you can use this, or nothing if you have it all. */
-  const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(missing(loot, next)));
+  /** Whether there is no more of a legendary to place. */
+  const usedUp = (module: ModuleId): boolean => build.placements.filter((p) => p.module === module).length >= (MODULES[module].most ?? Infinity);
+  /** What you still need before you can use this, or nothing if you have it all. */
+  const lacking = (next: Build): string => {
+    if (mode === 'lab') return '';
+    const mine = gridAt(loot.suit, kind);
+    const enough = GRID_SIZES[kind].slice(loot.suit[kind]).find((size) => resizeGrid(next, size, MODULES)) ?? mine;
+    const { weight, idlePower } = buildLoad({ ...next, placements: next.placements.map(asWorn) }, MODULES);
+    const needs = [
+      !sameSize(enough, mine) && `the ${sizeText(enough)} grid`,
+      weight > suit.weightCap && `a weight limit of ${Math.ceil(weight / 10) * 10}`,
+      idlePower > suit.idlePowerCap && `a power limit of ${Math.ceil(idlePower / 10) * 10}`,
+    ].filter(Boolean);
+    return [describe(missing(loot, next)), needs.length > 0 && `Needs ${needs.join(' and ')}`].filter(Boolean).join('. ');
+  };
   const load = addLoads(buildLoad(worn[kind], MODULES), otherLoad);
   const warnings = useMemo(() => {
-    const list = layoutWarnings(build, MODULES, kind);
+    const list = layoutWarnings(worn[kind], MODULES, kind);
     if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy for this suit' });
     if (load.idlePower > suit.idlePowerCap) list.unshift({ placementId: null, message: 'Needs more power than this suit has' });
-    const short = lacking(build);
+    const short = mode === 'gear' && describe(missing(loot, build));
     if (short) list.unshift({ placementId: null, message: short });
     return list;
   }, [worn, kind, suit]);
@@ -199,9 +225,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
   }, []);
 
   const check = (placement: Placement): { ok: true } | { ok: false; message: string } => {
-    const module = placement.module as ModuleId;
     const isNew = !build.placements.some((p) => p.id === placement.id);
-    return checkPlacement(worn[kind], isNew ? { ...placement, grade: gradeOf(module) ?? 0 } : placement, MODULES, suit, otherLoad);
+    return checkPlacement(worn[kind], isNew ? asWorn(placement) : placement, MODULES, suit, otherLoad);
   };
 
   /** Where a held module would land, or null when it is away from the grid. */
@@ -226,8 +251,12 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   const place = (placement: Placement) => {
     const result = check(placement);
-    if (result.ok) dispatch({ type: 'put', placement });
-    else setNotice(result.message);
+    if (result.ok) {
+      dispatch({ type: 'put', placement });
+      // That was the last one, so there is nothing left to tap with.
+      const rest = build.placements.filter((p) => p.module === placement.module && p.id !== placement.id);
+      if (rest.length + 1 >= (MODULES[placement.module as ModuleId].most ?? Infinity)) setArmed(null);
+    } else setNotice(result.message);
     return result.ok;
   };
 
@@ -237,6 +266,13 @@ export function Builder({ mode, onMode }: BuilderProps) {
     x: 0,
     y: 0,
   });
+
+  /** Points out where the only one there is has gone. */
+  const showPlaced = (module: ModuleId) => {
+    setArmed(null);
+    dispatch({ type: 'select', id: build.placements.find((p) => p.module === module)!.id });
+    setNotice(`${nameOf(module)} is placed already`);
+  };
 
   // A quick click can end before the next render, so the ref is the truth and state follows it.
   const dragRef = useRef<Drag | null>(null);
@@ -250,6 +286,10 @@ export function Builder({ mode, onMode }: BuilderProps) {
     if (!d.moved) {
       if (d.isNew) {
         const module = d.placement.module as ModuleId;
+        if (usedUp(module)) {
+          showPlaced(module);
+          return;
+        }
         dispatch({ type: 'select', id: null });
         setArmed((a) => (a?.module === module ? null : { module, rotation: 0 }));
       } else {
@@ -320,22 +360,23 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const addFromKeyboard = (module: ModuleId) => {
+    if (usedUp(module)) return showPlaced(module);
     const base = { id: freshId(build), module, rotation: 0 as Rotation };
-    const next = { ...base, grade: gradeOf(module) ?? 0 };
+    const next = asWorn({ ...base, x: 0, y: 0 });
     const spot = firstFreeSpot({ build: worn[kind], catalog: MODULES, suit, otherLoad }, next);
     if (spot) {
       dispatch({ type: 'put', placement: { ...base, x: spot.x, y: spot.y } });
       return;
     }
     // Room is not the only limit, so ask why the corner was refused.
-    const result = checkPlacement({ ...build, placements: [] }, { ...next, x: 0, y: 0 }, MODULES, suit, load);
-    setNotice(result.ok ? `There is no room for ${MODULES[module].name}` : result.message);
+    const result = checkPlacement({ ...build, placements: [] }, next, MODULES, suit, load);
+    setNotice(result.ok ? `There is no room for ${nameOf(module)}` : result.message);
   };
 
   const turn = (placement: Placement): Placement | null => {
     const next = rotateInPlace({ build, catalog: MODULES, suit, otherLoad }, placement);
     if (next) dispatch({ type: 'put', placement: next });
-    else setNotice(`There is no room to turn ${MODULES[placement.module as ModuleId].name}`);
+    else setNotice(`There is no room to turn ${nameOf(placement.module as ModuleId)}`);
     return next;
   };
 
@@ -480,15 +521,23 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const result = check(ghost.placement);
     if (!result.ok) hint = result.message;
   }
-  if (!hint && armed) hint = `Tap the grid to place ${MODULES[armed.module].name}`;
+  if (!hint && armed) hint = `Tap the grid to place ${nameOf(armed.module)}`;
 
   const keep = (next: Loot): boolean => {
     setLoot(next);
     return saveLoot(next);
   };
 
+  const over = [load.weight > suit.weightCap && 'weight', load.idlePower > suit.idlePowerCap && 'power'].filter(Boolean).join(' and ');
+  const blocked = mode === 'gear' && over ? `Over your suit's ${over} limit. Remove something, or upgrade the suit.` : '';
+
+  const shapeInLab = (next: Loot['traits']) => {
+    setLabTraits(next);
+    saveLabTraits(next);
+  };
+
   const panel = {
-    build,
+    build: worn[kind],
     suit,
     warnings,
     onFight: () => setScreen('horde'),
@@ -511,8 +560,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
           <p class="hint" role="status">
             {hint}
           </p>
-          <Meter label="Weight" value={load.weight} cap={suit.weightCap} />
-          <Meter label="Power" value={load.idlePower} cap={suit.idlePowerCap} />
+          <Meter label="Weight" value={Math.max(0, load.weight)} cap={suit.weightCap} />
+          <Meter label="Power" value={Math.max(0, load.idlePower)} cap={suit.idlePowerCap} />
           <button
             type="button"
             onClick={() => {
@@ -536,7 +585,9 @@ export function Builder({ mode, onMode }: BuilderProps) {
         <Palette
           kind={kind}
           gradeOf={gradeOf}
+          traitsOf={traitsOf}
           owned={(module) => mode === 'lab' || owned(loot, module)}
+          usedUp={usedUp}
           armed={armed?.module ?? null}
           removing={held !== null && !held.isNew}
           onPress={pressPalette}
@@ -593,7 +644,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
               placement={worn[kind].placements.find((p) => p.id === chosen.id) ?? chosen}
               onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })}
               onUpgrade={
-                mode === 'gear' && zoneOf(chosen.module as ModuleId) >= 0
+                isLegendary(chosen.module as ModuleId) || (mode === 'gear' && isLootModule(chosen.module as ModuleId))
                   ? () => {
                       setImproving(chosen.module as ModuleId);
                       setDialog('upgrades');
@@ -613,10 +664,33 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
         {dialog === 'upgrades' && (
           <UpgradesDialog
-            mode={mode}
             workshop={
               mode === 'gear' && <Workshop loot={loot} first={improving} onLoot={keep} />
             }
+            shaper={
+              <Shaper
+                have={mode === 'lab' ? LEGENDARIES : loot.legendaries}
+                traits={mode === 'lab' ? labTraits : loot.traits}
+                purse={mode === 'lab' ? null : loot}
+                first={improving}
+                onAdd={(module, trait) =>
+                  mode === 'lab' ? shapeInLab({ ...labTraits, [module]: [...(labTraits[module] ?? []), trait] }) : keep(addTrait(loot, module, trait))
+                }
+                onReset={(module) => (mode === 'lab' ? shapeInLab({ ...labTraits, [module]: [] }) : keep(resetTraits(loot, module)))}
+              />
+            }
+            suitShop={
+              mode === 'gear' && (
+                <SuitShop
+                  loot={loot}
+                  onBuy={(part, next) => {
+                    keep(next);
+                    if (part === 'gun' || part === 'shield') change[part]({ type: 'grow', size: gridAt(next.suit, part) });
+                  }}
+                />
+              )
+            }
+            first={improving && isLegendary(improving) ? 'legendary' : null}
             labGrade={labGrade}
             onLabGrade={(grade) => {
               setLabGrade(grade);
@@ -624,7 +698,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
             }}
             suit={suit}
             builds={builds}
-            onChange={setSuit}
+            onChange={setLabSuit}
             onResize={(which, next) => change[which]({ type: 'load', build: next })}
             onClose={() => setDialog(null)}
           />
@@ -641,11 +715,11 @@ export function Builder({ mode, onMode }: BuilderProps) {
               const dressed = dress({ ...builds, [kind]: next });
               const both = addLoads(buildLoad(dressed.gun, MODULES), buildLoad(dressed.shield, MODULES));
               const carries = (s: Suit) => both.weight <= s.weightCap && both.idlePower <= s.idlePowerCap;
-              const weak = !carries(suit);
+              const weak = mode === 'lab' && !carries(suit);
               if (suitId && weak) {
                 const stages = Object.keys(SUITS) as SuitId[];
                 const enough = stages.slice(stages.indexOf(suitId)).find((id) => carries(SUITS[id])) ?? 'late';
-                setSuit({ ...SUITS[enough] });
+                setLabSuit({ ...SUITS[enough] });
               }
               // Keep the grid you have if it fits, or take the one it came with.
               const fitted = resizeGrid(next, build, MODULES);
@@ -668,6 +742,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           suit={suit}
           loot={loot}
           practice={mode === 'lab'}
+          blocked={blocked}
           onLoot={keep}
           onLeave={() => setScreen(null)}
         />

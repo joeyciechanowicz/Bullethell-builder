@@ -1,12 +1,16 @@
 import { describe, expect, test } from 'vitest';
+import { bank, isOpen, type Loot, nextLevel, startingLoot } from '../src/sim/collection.ts';
 import type { Loadout } from '../src/sim/combat/arena.ts';
-import { Expedition, zoneAt } from '../src/sim/combat/expedition.ts';
+import { Expedition } from '../src/sim/combat/expedition.ts';
 import type { BoostId } from '../src/sim/content/boosts.ts';
-import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, FIERCER, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
-import { carriedWeight, FOUND_FROM, rollFound, zoneOf } from '../src/sim/content/loot.ts';
-import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
+import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, FIERCER, LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
+import { homeOf, LEVEL_IDS, type LevelId, LEVELS, LOOT_MODULES, modulesIn } from '../src/sim/content/levels.ts';
+import { carriedWeight, rollFound, STARTING_SET } from '../src/sim/content/loot.ts';
+import { ENEMIES } from '../src/sim/content/enemies.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
+import type { Build } from '../src/sim/pipeline/types.ts';
 import { createRandom } from '../src/sim/random.ts';
 import { explore } from './explorer.ts';
 
@@ -15,7 +19,8 @@ const LOADOUT: Loadout = {
   gun: STARTERS.find((s) => s.name === 'Cooled loop')!.build,
   shield: STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build,
 };
-const setOut = (seed = 1, wanted: ModuleId | null = null) => new Expedition(LOADOUT, MODULES, SUITS.mid, 1000, wanted, seed);
+const ZONES = LEVELS.old.stretches;
+const setOut = (seed = 1, level: LevelId = 'old') => new Expedition(LOADOUT, MODULES, SUITS.mid, 1000, { level, seed });
 
 /** Puts the player somewhere with nobody around, for as long as it takes. */
 function stayAt(run: Expedition, spot: { x: number; y: number }, seconds: number): void {
@@ -32,18 +37,18 @@ function stayAt(run: Expedition, spot: { x: number; y: number }, seconds: number
 const setMinutes = (run: Expedition, minutes: number) => ((run as unknown as { tick: number }).tick = minutes * 60 * TICKS_PER_SECOND);
 
 describe('loot', () => {
-  test('covers every module but the conduits, once each', () => {
-    const all = FOUND_FROM.flat();
+  test('covers every module but conduits and legendaries, once each', () => {
+    const all = LOOT_MODULES;
     expect(new Set(all).size).toBe(all.length);
     const missing = Object.keys(MODULES).filter((id) => !all.includes(id as ModuleId));
-    expect(missing.sort()).toEqual(['conduit', 'conduit-left', 'conduit-right']);
+    expect(missing.sort()).toEqual(['conduit', 'conduit-left', 'conduit-right', ...LEGENDARIES].sort());
   });
 
   test('gets better in deeper zones', () => {
     const random = createRandom(1);
-    const rolls = ZONES.map((_, zone) => Array.from({ length: 4000 }, () => rollFound(zone, null, random)));
+    const rolls = ZONES.map((zone) => Array.from({ length: 4000 }, () => rollFound(zone, random)));
     rolls.forEach((found, zone) => {
-      expect(Math.max(...found.map((f) => zoneOf(f.module)))).toBe(zone);
+      expect(new Set(found.map((f) => f.module))).toEqual(new Set(ZONES[zone].modules));
     });
     const share = (zone: number, tier: string) => rolls[zone].filter((f) => f.tier === tier).length / 4000;
     expect(share(0, 'common')).toBe(1);
@@ -52,28 +57,27 @@ describe('loot', () => {
     expect(share(2, 'epic')).toBeGreaterThan(0.025);
   });
 
-  test('has more of what you look for, but only where it can be found', () => {
-    const count = (zone: number, wanted: ModuleId | null) => {
-      const random = createRandom(2);
-      return Array.from({ length: 2000 }, () => rollFound(zone, wanted, random)).filter((f) => f.module === 'igniter').length;
-    };
-    expect(count(1, 'igniter')).toBeGreaterThan(count(1, null) * 4);
-    expect(count(0, 'igniter')).toBe(0);
+  test('has a home level for every module, and only a few in each', () => {
+    for (const id of LOOT_MODULES) expect(homeOf(id)).toBeDefined();
+    for (const level of ['plain', 'nests', 'swarm'] as const) {
+      expect(modulesIn(level).length).toBeLessThanOrEqual(4);
+      expect(modulesIn(level).some((id) => !STARTING_SET.includes(id))).toBe(true);
+    }
   });
 });
 
 describe('expedition', () => {
   test('has crates and an exit in every zone, all within reach', () => {
-    for (let seed = 1; seed <= 50; seed++) {
-      const run = setOut(seed);
-      ZONES.forEach((zone, z) => {
-        expect(run.crates.filter((c) => zoneAt(c.y) === z)).toHaveLength(zone.crates);
-        expect(run.exits.filter((e) => zoneAt(e.y) === z)).toHaveLength(1);
+    for (let seed = 1; seed <= 80; seed++) {
+      const run = setOut(seed, LEVEL_IDS[seed % LEVEL_IDS.length]);
+      run.level.stretches.forEach((zone, z) => {
+        expect(run.crates.filter((c) => run.zoneAt(c.y) === z)).toHaveLength(zone.crates);
+        expect(run.exits.filter((e) => run.zoneAt(e.y) === z)).toHaveLength(1);
       });
       const spots = [...run.crates, ...run.exits];
       for (const a of spots) {
         expect(a.x).toBeGreaterThan(100);
-        expect(a.x).toBeLessThan(MAP_SIZE.width - 100);
+        expect(a.x).toBeLessThan(run.size.width - 100);
         for (const b of spots) if (a !== b) expect(Math.hypot(a.x - b.x, a.y - b.y)).toBeGreaterThan(150);
       }
     }
@@ -147,7 +151,7 @@ describe('expedition', () => {
     expect(minutes[5]).toBeGreaterThan(4);
     const better = (danger: number) => {
       const random = createRandom(3);
-      return Array.from({ length: 4000 }, () => rollFound(2, null, random, danger)).filter((f) => f.tier !== 'common').length;
+      return Array.from({ length: 4000 }, () => rollFound(ZONES[2], random, danger)).filter((f) => f.tier !== 'common').length;
     };
     expect(better(1.6)).toBeGreaterThan(better(1) * 1.3);
   });
@@ -155,7 +159,7 @@ describe('expedition', () => {
   test('enemies hit harder as it gets more dangerous, but by less than they toughen', () => {
     /** What one touch does this long into a run, without a shield. */
     const touchAfter = (minutes: number) => {
-      const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, null, 1);
+      const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, { level: 'old' });
       while (run.enemies.length === 0) run.step(STILL);
       setMinutes(run, minutes);
       const [enemy] = run.enemies;
@@ -255,4 +259,100 @@ describe('expedition', () => {
     for (let i = 0; i < 1200 * TICKS_PER_SECOND && run.outcome === 'out there'; i++) run.step(STILL);
     expect(run.outcome).toBe('lost');
   });
+});
+
+describe('nests', () => {
+  const nestRun = (seed = 1) => setOut(seed, 'nests');
+
+  test('there is one in every stretch, clear of crates and exits', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const run = nestRun(seed);
+      expect(run.nestsLeft.map((n) => run.zoneAt(n.y))).toEqual([0, 1, 2]);
+      for (const n of run.nestsLeft) {
+        for (const s of [...run.crates, ...run.exits]) expect(Math.hypot(n.x - s.x, n.y - s.y)).toBeGreaterThan(150);
+      }
+    }
+    expect(setOut(1, 'plain').nestsLeft).toEqual([]);
+  });
+
+  test('they spawn swarmers while you are near, up to a point, and never move', () => {
+    const run = nestRun();
+    const [nest] = run.nestsLeft;
+    const { x, y } = nest;
+    let most = 0;
+    for (let i = 0; i < 40 * TICKS_PER_SECOND; i++) {
+      Object.assign(run.player, { x: x > run.size.width / 2 ? x - 400 : x + 400, y });
+      Object.assign(run, { health: 100 });
+      run.enemies = run.enemies.filter((e) => e.kind === 'nest' || e.kind === 'swarmer');
+      nest.health = nest.maxHealth;
+      run.step(STILL);
+      most = Math.max(most, run.enemies.filter((e) => e.age < 0.1 && Math.hypot(e.x - x, e.y - y) < 60).length);
+    }
+    expect(most).toBeGreaterThan(0);
+    expect([nest.x, nest.y]).toEqual([x, y]);
+  });
+
+  test('the lair stays shut until all of them are gone, however far away you are', () => {
+    const run = nestRun();
+    const intoLair = () => {
+      for (let i = 0; i < 30; i++) {
+        Object.assign(run, { health: 100 });
+        run.player.y = Math.min(run.player.y, LAIR_HEIGHT + 60);
+        run.step({ moveX: 0, moveY: -1 });
+      }
+      return run.player.y < LAIR_HEIGHT;
+    };
+    expect(intoLair()).toBe(false);
+    expect(run.boss).toBeNull();
+    expect(run.nestsLeft).toHaveLength(3);
+    for (const nest of run.nestsLeft) Object.assign(nest, { health: 1, burning: 1000 });
+    run.step(STILL);
+    expect(run.nestsLeft).toEqual([]);
+    expect(intoLair()).toBe(true);
+    expect(run.boss?.kind).toBe('brood');
+  });
+});
+
+test('a carrier turns into swarmers when it dies, just as tough for their size', () => {
+  const run = setOut(1, 'swarm');
+  while (!run.enemies.some((e) => e.kind === 'carrier')) {
+    Object.assign(run, { health: 100 });
+    run.step(STILL);
+  }
+  const carrier = run.enemies.find((e) => e.kind === 'carrier')!;
+  run.enemies = [carrier];
+  const toughness = carrier.maxHealth / ENEMIES.carrier.health;
+  Object.assign(carrier, { health: 0.01, burning: 100 });
+  run.step(STILL);
+  const young = run.enemies.filter((e) => e.age < 0.1 && Math.hypot(e.x - carrier.x, e.y - carrier.y) < 40);
+  expect(young).toHaveLength(ENEMIES.carrier.bursts!.count);
+  for (const e of young) expect(e.maxHealth / ENEMIES.swarmer.health).toBeCloseTo(toughness);
+});
+
+describe('the star map', () => {
+  const beat = (loot: Loot, level: LevelId) => bank(loot, { level, scrap: 0, cores: 0, modules: [], legendary: null, boss: LEVELS[level].bosses[0] });
+
+  test('levels open one after another, and only for beating the boss', () => {
+    let loot = startingLoot();
+    for (const [i, level] of LEVEL_IDS.entries()) {
+      expect(LEVEL_IDS.filter((id) => isOpen(loot, id))).toEqual(LEVEL_IDS.slice(0, i + 1));
+      expect(nextLevel(loot)).toBe(level);
+      expect(bank(loot, { level, scrap: 5, cores: 0, modules: [], legendary: null, boss: null }).beaten).toEqual(loot.beaten);
+      loot = beat(loot, level);
+    }
+    expect(loot.beaten).toEqual(LEVEL_IDS);
+    expect(beat(loot, 'plain').beaten).toEqual(LEVEL_IDS);
+  });
+
+  test.each(['plain', 'nests', 'swarm'] as const)('%s can be beaten with the first suit', (level) => {
+    const raised = (build: Build, grade: number) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
+    const [name, grade] = { plain: ['Simple repeater', 0], nests: ['Twin charge', 1], swarm: ['Burner', 3] }[level] as [string, number];
+    const gun = raised(STARTERS.find((s) => s.name === name)!.build, grade);
+    const won = [1, 2, 3].some((seed) => {
+      const run = new Expedition({ gun, shield: raised(STARTER_SHIELDS[0].build, grade) }, MODULES, SUITS.early, 1000, { level, seed });
+      explore(run, { zones: 3, boss: true }, 700);
+      return run.outcome === 'home' && run.haul.boss !== null;
+    });
+    expect(won).toBe(true);
+  }, 30_000);
 });

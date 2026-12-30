@@ -1,11 +1,11 @@
-import { type BossKind, type FoeKind, FOES } from '../content/bosses.ts';
-import { ARMOUR_LIMIT, type EnemyDef, ENEMIES, PLAYER_HEALTH, STRIKE_SECONDS } from '../content/enemies.ts';
+import { type BossKind, type FoeDef, type FoeKind, FOES } from '../content/bosses.ts';
+import { ARMOUR_LIMIT, ENEMIES, NEST_REACH, NEST_SIGHT, PLAYER_HEALTH, STRIKE_SECONDS } from '../content/enemies.ts';
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
 import { Boss, type BossActs, type Mark } from './boss.ts';
-import type { Hit, Target } from './projectiles.ts';
+import type { Hit, Pull, Target } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -16,6 +16,8 @@ const TOUCH_MARGIN = 2;
 /** How far a pulse throws a swarmer, and roughly how long that takes. */
 const THROW_DISTANCE = 150;
 const THROW_SECONDS = 0.15;
+/** The furthest a shot drags a swarmer, as a share of how far it reaches. */
+const DRAG_SHARE = 0.7;
 /** Shooters show they are about to fire for this long. */
 export const AIM_SECONDS = 0.45;
 export const ENEMY_SHOT_RADIUS = 5;
@@ -76,6 +78,9 @@ export interface BattleStep extends StepResult {
 /** A step in which nothing happens. */
 export const quietStep = (): BattleStep => ({ fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [], landed: [] });
 
+/** Whether it never moves, whatever pushes it. */
+const isFixed = ({ kind }: Enemy): boolean => FOES[kind].speed === 0;
+
 /** A player against enemies. What sends them, and when it ends, is up to each kind of battle. */
 export abstract class Battle extends Arena {
   health = PLAYER_HEALTH;
@@ -109,8 +114,8 @@ export abstract class Battle extends Arena {
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: damage * this.fierceness, secondsLeft: BOSS_SHOT_SECONDS,
       }),
     mark: ({ x, y }, radius, fuse, damage) => this.marks.push({ x, y, radius, damage: damage * this.fierceness, fuse, left: fuse }),
-    call: (kind, at) => {
-      if (this.enemies.length < this.mostEnemies) this.add(kind, { ...at }, this.bossToughness);
+    call: (kind, at, most = Infinity) => {
+      if (this.enemies.length < this.mostEnemies && this.enemies.filter((e) => e.kind === kind).length < most) this.add(kind, { ...at }, this.bossToughness);
     },
     random: () => this.random(),
   };
@@ -140,31 +145,60 @@ export abstract class Battle extends Arena {
   /** The player's half of a step: moving, and shooting whatever is there. */
   protected attack(commands: Commands, arrive: () => void): BattleStep {
     const result = quietStep();
-    this.movePlayer(commands);
+    // Whoever stays put is in the way.
+    this.movePlayer(commands, this.enemies.filter(isFixed));
     arrive();
     this.moveEnemies();
     result.fired = this.runGun(this.enemies);
     this.projectiles.step(this.enemies, (hit) => this.strike(hit, result));
+    for (const pull of this.projectiles.pulls) this.drag(pull);
     for (const enemy of this.enemies) {
       if (enemy.burning === 0 || enemy.gone) continue;
       this.wound(enemy, burnOff(enemy), true, result);
     }
     this.discharge(result);
     // Everything around falls along with a boss.
-    if (this.boss?.body.gone) {
+    const over = this.boss?.body.gone ?? false;
+    if (over) {
       this.boss = null;
       this.enemyShots = [];
       this.marks = [];
       for (const enemy of this.enemies) if (!enemy.gone) this.finish(enemy, result);
     }
     if (result.killed.length > 0) this.enemies = this.enemies.filter((e) => !e.gone);
+    if (!over) for (const enemy of result.killed) this.burst(enemy);
     return result;
+  }
+
+  /** Some turn into others when they die. */
+  private burst({ x, y, kind, maxHealth }: Enemy): void {
+    const { bursts, health, radius } = FOES[kind];
+    if (!bursts) return;
+    for (let i = 0; i < bursts.count && this.enemies.length < this.mostEnemies; i++) {
+      const angle = (i / bursts.count) * Math.PI * 2;
+      this.add(bursts.kind, { x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius }, maxHealth / health);
+    }
+  }
+
+  /** Nests send out more, as long as you are near and not too many are around them. */
+  private hatch(): void {
+    const { enemies, player } = this;
+    const count = enemies.length;
+    for (let i = 0; i < count && enemies.length < this.mostEnemies; i++) {
+      const { x, y, kind, age, radius, maxHealth } = enemies[i];
+      const { spawns, health } = FOES[kind];
+      if (!spawns || age % spawns.seconds >= DT || Math.hypot(player.x - x, player.y - y) > NEST_SIGHT) continue;
+      if (enemies.filter((e) => e.kind === spawns.kind && Math.hypot(e.x - x, e.y - y) < NEST_REACH).length >= spawns.most) continue;
+      const angle = this.random() * Math.PI * 2;
+      this.add(spawns.kind, { x: x + Math.cos(angle) * radius, y: y + Math.sin(angle) * radius }, maxHealth / health);
+    }
   }
 
   /** The enemies' half. */
   protected defend(result: BattleStep): void {
     this.boss?.step(this.player, this.bossActs);
     this.touch();
+    this.hatch();
     this.moveEnemyShots();
     this.setOff(result);
     const { hurt, shots, pulses } = this.shield.step();
@@ -201,6 +235,7 @@ export abstract class Battle extends Arena {
     this.biggest = enemies.reduce((most, e) => Math.max(most, e.radius), 0);
     for (const enemy of enemies) {
       const def = FOES[enemy.kind];
+      if (isFixed(enemy)) continue;
       if (enemy === this.boss?.body) {
         // Nobody shoulders a boss aside.
         const { vx, vy, steady } = this.boss.heading(player);
@@ -237,7 +272,7 @@ export abstract class Battle extends Arena {
     for (const enemy of enemies) {
       enemy.x += enemy.vx * DT;
       enemy.y += enemy.vy * DT;
-      keepApart(enemy, player, enemy.radius + PLAYER_RADIUS);
+      if (!isFixed(enemy)) keepApart(enemy, player, enemy.radius + PLAYER_RADIUS);
       keepInside(enemy, enemy.radius, this.size);
       enemy.age += DT;
       enemy.wait = Math.max(0, enemy.wait - DT * pace(enemy));
@@ -246,7 +281,7 @@ export abstract class Battle extends Arena {
   }
 
   /** How much of its speed an enemy puts towards the player, and into circling. */
-  private heading({ gun }: EnemyDef, { turn, wait }: Enemy, distance: number): [ahead: number, aside: number] {
+  private heading({ gun }: FoeDef, { turn, wait }: Enemy, distance: number): [ahead: number, aside: number] {
     if (!gun) return [1, 0];
     if (distance > gun.range) return [1, 0];
     if (wait < AIM_SECONDS) return [0, 0];
@@ -318,6 +353,19 @@ export abstract class Battle extends Arena {
       const distance = Math.hypot(dx, dy) || 1;
       if (distance - enemy.radius > radius) continue;
       const speed = (THROW_DISTANCE * ENEMIES.swarmer.radius) / enemy.radius / THROW_SECONDS;
+      enemy.thrownX = (dx / distance) * speed;
+      enemy.thrownY = (dy / distance) * speed;
+    }
+  }
+
+  /** Pulls everything near towards one spot, and never past it. Big ones barely move. */
+  private drag({ x, y, radius }: Pull): void {
+    for (const enemy of this.enemies) {
+      const dx = x - enemy.x;
+      const dy = y - enemy.y;
+      const distance = Math.hypot(dx, dy);
+      if (enemy.gone || distance === 0 || distance > radius) continue;
+      const speed = Math.min(distance, (DRAG_SHARE * radius * ENEMIES.swarmer.radius) / enemy.radius) / THROW_SECONDS;
       enemy.thrownX = (dx / distance) * speed;
       enemy.thrownY = (dy / distance) * speed;
     }

@@ -1,4 +1,4 @@
-import type { ModuleId } from '../sim/content/modules.ts';
+import { isLegendary, type ModuleId } from '../sim/content/modules.ts';
 import type { Cell, Dir, Port, Rotation } from '../sim/pipeline/types.ts';
 import type { PlacedShape } from '../sim/pipeline/grid.ts';
 
@@ -55,6 +55,11 @@ const ART: Record<ModuleId, Art> = {
   deflector: { color: COLORS.shield, icon: 'M4 9h16M4 13h16M8 20l4-4 4 4', turns: true },
   'pulse-emitter': { color: COLORS.shield, icon: 'M12 10a2 2 0 1 0 .01 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2' },
   absorber: { color: COLORS.shield, icon: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12h6' },
+  siphon: { color: COLORS.shield, icon: 'M12 21v-6M8 9V4M16 9V4M5 9h14v2a7 4 0 0 1-14 0zM12 21h7' },
+  'echo-chamber': { color: COLORS.charge, icon: 'M7 12a2 2 0 1 0 .01 0M11 8a7 7 0 0 1 0 12M15 5a11 11 0 0 1 0 18M5 8V2' },
+  sunheart: { color: COLORS.charge, icon: 'M12 7.5a4.5 4.5 0 1 0 .01 0M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8M12 10.5v3M10.5 12h3' },
+  'singularity-barrel': { color: COLORS.fire, icon: 'M12 10.5a1.5 1.5 0 1 0 .01 0M12 5a7 7 0 0 1 7 7M12 19a7 7 0 0 1-7-7M12 1.5A10.5 10.5 0 0 1 22.5 12M12 22.5A10.5 10.5 0 0 1 1.5 12' },
+  'phase-link': { color: COLORS.route, icon: 'M5 20c0-4 14-4 14 0M5 20c0 2 14 2 14 0M12 17V4M8 8l4-4 4 4', turns: true },
   'delay-coil': { color: COLORS.route, icon: 'M12 3a9 9 0 1 1-9 9M12 7v5l4 2M3 5v7h7' },
   reflector: { color: COLORS.shield, icon: 'M4 5h16M7 20l5-14 5 14M14.5 17.5L17 20l1.5-3' },
   conduit: { color: COLORS.route, icon: 'M12 19V6M8 10l4-4 4 4', turns: true },
@@ -85,7 +90,7 @@ export function ModuleShape({ module, shape, rotation, connected, openExits = fa
   const center = iconCenter(shape.cells);
   const outline = outlinePath(shape.cells);
   return (
-    <g class={`module module-${tone}`} style={plain ? undefined : { color }}>
+    <g class={`module module-${tone} ${isLegendary(module as ModuleId) ? 'is-legendary' : ''}`} style={plain ? undefined : { color }}>
       <path class="module-body" d={outline} />
       <path
         class="module-icon"

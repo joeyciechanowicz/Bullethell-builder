@@ -14,7 +14,7 @@ const EMPTY: Build = { width: 6, height: 6, placements: [] };
 const FINE: Condition = { health: 100, mostHealth: 100, heat: 0.5 };
 
 function runWith(build: Build, boosts: Partial<Record<BoostId, number>>, shield?: Build): Expedition {
-  const run = new Expedition({ gun: build, shield }, MODULES, SUITS.late, 1000, null, 1);
+  const run = new Expedition({ gun: build, shield }, MODULES, SUITS.late, 1000, { level: 'old' });
   for (const [boost, level] of Object.entries(boosts)) {
     run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
     run.choose(0);

@@ -1,16 +1,15 @@
 import type { ComponentChildren } from 'preact';
 import { BENCH_SECONDS, type BenchResult, type ShieldBenchResult } from '../sim/bench.ts';
-import { DEFAULT_GATE_THRESHOLD, MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
+import { DEFAULT_GATE_THRESHOLD, isLegendary, MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { moduleDef, placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
-import { graded } from '../sim/pipeline/graded.ts';
-import { gainText, Grade } from './grades.tsx';
+import { countTraits, gainText, Grade, TierName, traitText } from './grades.tsx';
 
 const SIDES = ['up', 'right', 'down', 'left'];
 
 export function nameOf(build: Build, id: string): string {
   const placement = build.placements.find((p) => p.id === id);
-  return placement ? MODULES[placement.module as ModuleId].name : '';
+  return placement ? moduleDef(MODULES, placement).name : '';
 }
 
 interface BenchPanelProps {
@@ -186,6 +185,12 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
             </dd>
           </>
         )}
+        {bench.energyMadePerSecond > 0 && (
+          <>
+            <dt>Power made</dt>
+            <dd>{bench.energyMadePerSecond.toFixed(0)}/s</dd>
+          </>
+        )}
         {bench.overheats > 0 && (
           <>
             <dt>Overheated</dt>
@@ -211,8 +216,10 @@ interface InspectorProps {
 }
 
 export function Inspector({ placement, onConfigure, onUpgrade }: InspectorProps) {
-  const { module, grade = 0 } = placement;
-  const def = graded(MODULES[module as ModuleId], grade);
+  const { module, grade = 0, traits = [] } = placement;
+  const def = moduleDef(MODULES, placement);
+  // The rest show in the numbers below.
+  const changed = (['power', 'speed'] as const).filter((trait) => traits.includes(trait));
   return (
     <section class="inspector" aria-label="Selected module">
       <h2>{def.name}</h2>
@@ -221,7 +228,15 @@ export function Inspector({ placement, onConfigure, onUpgrade }: InspectorProps)
           <Grade grade={grade} /> {gainText(module as ModuleId, grade)}
         </p>
       )}
+      {isLegendary(module as ModuleId) && (
+        <p>
+          <TierName tier="legendary" /> {traits.length > 0 ? `${MODULES[module as ModuleId].name}, upgraded ${traits.length} times`.replace(' 1 times', ' once') : 'One of a kind'}
+        </p>
+      )}
       <p>{def.description}</p>
+      {changed.map((trait) => (
+        <p key={trait}>{traitText(module as ModuleId, trait, countTraits(traits, trait))}</p>
+      ))}
       <p class="quiet">Press it twice to turn it</p>
       {def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
       <p class="quiet">

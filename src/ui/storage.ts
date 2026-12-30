@@ -1,11 +1,16 @@
-import { type Level, type Loot, startingLoot, withCopy, withStartingSet } from '../sim/collection.ts';
-import { BOSS_KINDS, type BossKind } from '../sim/content/bosses.ts';
-import { gradeOf, TIERS, worthOf, zoneOf } from '../sim/content/loot.ts';
-import { MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
+import { type Level, type Loot, startingLoot, wear, withCopy, withStartingSet } from '../sim/collection.ts';
+import type { BossKind } from '../sim/content/bosses.ts';
+import { isLootModule, LEVEL_IDS, type LevelId, LEVELS } from '../sim/content/levels.ts';
+import { gradeOf, TIERS, worthOf } from '../sim/content/loot.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { HORDE_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
+import { FIRST_SUIT, gridAt, SUIT_PARTS, SUIT_PRICES, suitAt, type SuitLevels } from '../sim/content/suit-parts.ts';
+import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
+import { TRAIT_COSTS, TRAIT_IDS } from '../sim/content/traits.ts';
 import { BEST_GRADE, GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
-import type { Build, GridKind, Suit } from '../sim/pipeline/types.ts';
+import { buildLoad } from '../sim/pipeline/grid.ts';
+import type { Build, GridKind, Suit, Trait } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
 
 /** Where you build: with what you own, or in the test lab, where everything is unlocked. */
@@ -15,9 +20,11 @@ const MODE_KEY = 'gun-builder.mode';
 /** The lab came first, so its key is the plain one. */
 const WORK_KEYS: Readonly<Record<Mode, string>> = { gear: 'gun-builder.gear', lab: 'gun-builder.work' };
 const LAB_GRADE_KEY = 'gun-builder.lab-grade';
+const LAB_TRAITS_KEY = 'gun-builder.lab-traits';
 const SAVED_KEY = 'gun-builder.saved';
 const HORDE_KEY = 'gun-builder.horde';
 const LOOT_KEY = 'gun-builder.loot';
+const LEVEL_KEY = 'gun-builder.level';
 
 export interface SavedBuild {
   name: string;
@@ -54,6 +61,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 export type Builds = Readonly<Record<GridKind, Build>>;
+const KINDS: readonly GridKind[] = ['gun', 'shield'];
 
 export const NO_SHIELD: Build = { ...SHIELD_GRIDS[0], placements: [] };
 
@@ -67,6 +75,13 @@ export function saveMode(mode: Mode): void {
 export function loadLabGrade(): number {
   const grade = count(read(LAB_GRADE_KEY));
   return grade <= BEST_GRADE ? grade : 0;
+}
+
+/** The upgrades of each legendary in the lab. */
+export const loadLabTraits = (): Loot['traits'] => readTraits(read(LAB_TRAITS_KEY), LEGENDARIES);
+
+export function saveLabTraits(traits: Loot['traits']): void {
+  write(LAB_TRAITS_KEY, traits);
 }
 
 export function saveLabGrade(grade: number): void {
@@ -133,9 +148,9 @@ export function loadHorde(): HordeSetup {
     const value = data[key];
     if (typeof value === 'number' && value >= min && value <= max) setup[key] = value;
   };
-  for (const kind of ENEMY_KINDS) take(kind, 0, HORDE_LIMITS[kind]);
+  for (const kind of HORDE_KINDS) take(kind, 0, HORDE_LIMITS[kind]);
   take('toughness', TOUGHNESS.min, TOUGHNESS.max);
-  for (const kind of ENEMY_KINDS) setup[kind] = Math.round(setup[kind]);
+  for (const kind of HORDE_KINDS) setup[kind] = Math.round(setup[kind]);
   return setup;
 }
 
@@ -143,7 +158,7 @@ export function saveHorde(setup: HordeSetup): void {
   write(HORDE_KEY, setup);
 }
 
-const isLoot = (id: unknown): id is ModuleId => typeof id === 'string' && Object.hasOwn(MODULES, id) && zoneOf(id as ModuleId) >= 0;
+const isLoot = (id: unknown): id is ModuleId => typeof id === 'string' && Object.hasOwn(MODULES, id) && isLootModule(id as ModuleId);
 const count = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0);
 
 function readLevel(stored: Record<string, unknown>): Level | undefined {
@@ -161,14 +176,37 @@ function readLevel(stored: Record<string, unknown>): Level | undefined {
   return level;
 }
 
+/** Only legendaries you have can be upgraded, and only so often. */
+function readTraits(data: unknown, legendaries: readonly ModuleId[]): Loot['traits'] {
+  const traits: Loot['traits'] = {};
+  if (!isRecord(data)) return traits;
+  for (const id of legendaries) {
+    const chosen = data[id];
+    if (Array.isArray(chosen)) traits[id] = chosen.filter((t): t is Trait => TRAIT_IDS.includes(t)).slice(0, TRAIT_COSTS.length);
+  }
+  return traits;
+}
+
+function readSuitLevels(data: Record<string, unknown>): SuitLevels {
+  const levels = { ...FIRST_SUIT };
+  for (const part of SUIT_PARTS) levels[part] = Math.min(SUIT_PRICES[part].length, count(data[part]));
+  return levels;
+}
+
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
-  const loot: Loot = { scrap: 0, cores: 0, modules: {}, wanted: null, boss: 'hive' };
+  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: [], boss: 'kiln' };
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
-  if (isLoot(data.wanted)) loot.wanted = data.wanted;
-  if (BOSS_KINDS.includes(data.boss as BossKind)) loot.boss = data.boss as BossKind;
+  const { legendaries } = data;
+  if (Array.isArray(legendaries)) loot.legendaries = LEGENDARIES.filter((id) => legendaries.includes(id));
+  loot.traits = readTraits(data.traits, loot.legendaries);
+  if (isRecord(data.suit)) loot.suit = readSuitLevels(data.suit);
+  const { beaten } = data;
+  if (Array.isArray(beaten)) loot.beaten = LEVEL_IDS.filter((id) => beaten.includes(id));
+  // One that has moved to a level of its own no longer takes turns.
+  if (LEVELS.old.bosses.includes(data.boss as BossKind)) loot.boss = data.boss as BossKind;
   for (const [id, stored] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
     const level = isLoot(id) && isRecord(stored) ? readLevel(stored) : undefined;
     if (level) loot.modules[id as ModuleId] = level;
@@ -179,4 +217,46 @@ export function loadLoot(): Loot {
 
 export function saveLoot(loot: Loot): boolean {
   return write(LOOT_KEY, { ...loot, started: true });
+}
+
+/** The level to show first on the star map. */
+export const loadLevel = (): LevelId | null => LEVEL_IDS.find((id) => id === read(LEVEL_KEY)) ?? null;
+
+export function saveLevel(level: LevelId): void {
+  write(LEVEL_KEY, level);
+}
+
+/** What everyone wears the first time. The starting set has all it needs. */
+const FIRST_BUILDS: Builds = { gun: STARTERS[0].build, shield: STARTER_SHIELDS[0].build };
+
+/**
+ * What you were wearing, in the grids you own. Suits and grids used to be free, so what no longer
+ * fits makes way for the first gun or shield, and is kept with the saved builds.
+ */
+export function loadGear(loot: Loot): { builds: Builds; replaced: GridKind[] } {
+  const last = loadWork('gear')?.builds ?? FIRST_BUILDS;
+  const data = read(LOOT_KEY);
+  const paid = isRecord(data) && isRecord(data.suit);
+  const suit = suitAt(loot.suit);
+  // From now on it counts as paid for, so nothing is ever moved twice.
+  if (!paid) saveLoot(loot);
+  for (const replaced of [[], ['gun'], ['shield'], KINDS] as GridKind[][]) {
+    const fitted = (kind: GridKind) => resizeGrid((replaced.includes(kind) ? FIRST_BUILDS : last)[kind], gridAt(loot.suit, kind), MODULES);
+    const [gun, shield] = [fitted('gun'), fitted('shield')];
+    if (!gun || !shield) continue;
+    const worn = wear(loot, { gun, shield });
+    const total = (key: 'weight' | 'idlePower') => buildLoad(worn.gun, MODULES)[key] + buildLoad(worn.shield, MODULES)[key];
+    // Once suits are paid for, anything too heavy is your own doing, and yours to sort out.
+    if (!paid && replaced.length < KINDS.length && (total('weight') > suit.weightCap || total('idlePower') > suit.idlePowerCap)) continue;
+    for (const kind of replaced) keepOld(kind, last[kind]);
+    return { builds: { gun, shield }, replaced };
+  }
+  return { builds: FIRST_BUILDS, replaced: [] };
+}
+
+function keepOld(kind: GridKind, build: Build): void {
+  const saved = loadSaved();
+  let name = `Old ${kind}`;
+  for (let i = 2; saved.some((s) => s.name === name); i++) name = `Old ${kind} ${i}`;
+  storeSaved([{ name, code: encodeBuild(build, kind) }, ...saved]);
 }

@@ -240,4 +240,69 @@ export const STARTER_SHIELDS: readonly Starter[] = [
   },
 ];
 
+/** What legendaries can do, to try in the test lab. */
+export const SHOWCASES: Readonly<Record<GridKind, readonly Starter[]>> = {
+  gun: [
+    {
+      name: 'Black hole',
+      hint: 'The singularity barrel drags a crowd together, and the next blast hits all of it',
+      ...on(
+        'gun',
+        'mid',
+        ['feeder', 0, 5, 1],
+        ['conduit-left', 2, 5, 1],
+        ['generator', 2, 3],
+        ['warhead', 2, 2],
+        ['singularity-barrel', 2, 0],
+        ['radiator', 1, 3],
+        ['radiator', 4, 3],
+      ),
+    },
+    {
+      name: 'Sun engine',
+      hint: 'Heat engines all around the Sunheart turn what it throws off back into power',
+      ...on(
+        'gun',
+        'mid',
+        ['feeder', 0, 5, 1],
+        ['conduit-left', 2, 5, 1],
+        ['sunheart', 2, 3],
+        ['accelerator', 2, 1],
+        ['scatter-muzzle', 2, 0],
+        ['heat-engine', 1, 3],
+        ['heat-engine', 4, 3],
+        ['heat-engine', 3, 5, 1],
+      ),
+    },
+    {
+      name: 'Phase echo',
+      hint: 'A loop closed by the phase link instead of conduits, with an echo on the way out',
+      ...on(
+        'gun',
+        'mid',
+        ['feeder', 0, 5, 1],
+        ['conduit-left', 2, 5, 1],
+        ['merger', 2, 3],
+        ['generator', 3, 1],
+        ['conduit-right', 3, 0],
+        ['accelerator', 4, 0, 1],
+        ['gate', 6, 0, 1, { threshold: 60 }],
+        ['phase-link', 6, 1, 2],
+        ['phase-link', 4, 5],
+        ['conduit-right', 7, 0, 1],
+        ['echo-chamber', 7, 1, 2],
+        ['scatter-muzzle', 7, 3, 2],
+        ['coolant-pump', 5, 1],
+      ),
+    },
+  ],
+  shield: [
+    {
+      name: 'Siphon shield',
+      hint: 'Every hit it stops helps to pay for your next shots',
+      ...on('shield', 'early', ['collector', 1, 4], ['deflector', 1, 3], ['absorber', 1, 1], ['siphon', 2, 1], ['radiator', 0, 1]),
+    },
+  ],
+};
+
 export const ALL_STARTERS: Readonly<Record<GridKind, readonly Starter[]>> = { gun: STARTERS, shield: STARTER_SHIELDS };

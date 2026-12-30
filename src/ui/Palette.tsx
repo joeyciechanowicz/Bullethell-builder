@@ -1,16 +1,15 @@
 import type { TargetedPointerEvent } from 'preact';
 import { useState } from 'preact/hooks';
 import { starsOf, tierOf } from '../sim/content/loot.ts';
-import { MODULES, type ModuleId, worksIn } from '../sim/content/modules.ts';
-import { graded } from '../sim/pipeline/graded.ts';
-import { placeShape } from '../sim/pipeline/grid.ts';
-import type { GridKind } from '../sim/pipeline/types.ts';
+import { isLegendary, LEGENDARIES, MODULES, type ModuleId, worksIn } from '../sim/content/modules.ts';
+import { moduleDef, placeShape } from '../sim/pipeline/grid.ts';
+import type { GridKind, Trait } from '../sim/pipeline/types.ts';
 import { gradeName, TIER_NAMES } from './grades.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { usePress } from './Tool.tsx';
 
 /** On a phone held upright one group shows at a time, with room for 10 modules. */
-const GROUPS: { name: string; modules: ModuleId[] }[] = [
+const GROUPS: { name: string; short?: string; modules: readonly ModuleId[] }[] = [
   { name: 'Hits', modules: ['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter'] },
   { name: 'Charge', modules: ['feeder', 'heavy-feeder', 'heat-feeder', 'generator', 'accelerator', 'furnace-accelerator', 'resonator'] },
   { name: 'Effects', modules: ['igniter', 'warhead', 'chiller'] },
@@ -23,6 +22,7 @@ const GROUPS: { name: string; modules: ModuleId[] }[] = [
       'gate', 'crossover', 'overflow-valve', 'compressor', 'delay-coil',
     ],
   },
+  { name: 'Legendary', short: '★', modules: LEGENDARIES },
 ];
 
 /** Upgraded modules weigh odd amounts, and there is little room here. */
@@ -34,6 +34,10 @@ interface PaletteProps {
   owned(module: ModuleId): boolean;
   /** How upgraded a module is, or null if it never can be. */
   gradeOf(module: ModuleId): number | null;
+  /** The upgrades chosen for a legendary. */
+  traitsOf(module: ModuleId): readonly Trait[] | undefined;
+  /** Whether every one there is has been placed already. */
+  usedUp(module: ModuleId): boolean;
   armed: ModuleId | null;
   /** A placed module is being dragged, so dropping it here removes it. */
   removing: boolean;
@@ -41,8 +45,8 @@ interface PaletteProps {
   onKeyboardAdd(module: ModuleId): void;
 }
 
-export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
-  const groups = GROUPS.map(({ name, modules }) => ({ name, modules: modules.filter((id) => worksIn(id, kind) && owned(id)) })).filter(
+export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removing, onPress, onKeyboardAdd }: PaletteProps) {
+  const groups = GROUPS.map(({ modules, ...group }) => ({ ...group, modules: modules.filter((id) => worksIn(id, kind) && owned(id)) })).filter(
     (g) => g.modules.length > 0,
   );
   /** Remembered for each grid, as they have different groups. */
@@ -51,8 +55,8 @@ export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyb
   return (
     <nav class="palette" aria-label="Modules">
       <div class="groups" role="group" aria-label="Kind of module">
-        {groups.map(({ name }) => (
-          <GroupButton key={name} name={name} open={name === open} onOpen={() => setPicked({ ...picked, [kind]: name })} />
+        {groups.map(({ name, short }) => (
+          <GroupButton key={name} name={name} short={short} open={name === open} onOpen={() => setPicked({ ...picked, [kind]: name })} />
         ))}
       </div>
       {groups.map((group) => (
@@ -60,12 +64,12 @@ export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyb
           <h2>{group.name}</h2>
           {group.modules.map((id) => {
             const grade = gradeOf(id);
-            const def = graded(MODULES[id], grade ?? 0);
+            const def = moduleDef(MODULES, { module: id, grade: grade ?? 0, traits: traitsOf(id) });
             return (
               <button
                 key={id}
                 type="button"
-                class="palette-item"
+                class={`palette-item ${usedUp(id) ? 'is-used' : ''}`}
                 aria-pressed={armed === id}
                 title={def.description}
                 onPointerDown={(e) => onPress(id, e)}
@@ -74,7 +78,8 @@ export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyb
               >
                 <ModulePicture module={id} />
                 <span>
-                  {def.name}
+                  <span class={isLegendary(id) ? 'tier-legendary' : ''}>{def.name}</span>
+                  {usedUp(id) && <span class="unseen">, already placed</span>}
                   {grade !== null && (
                     <b class={`stars tier-${tierOf(grade)}`} title={gradeName(grade)}>
                       <span class="unseen">, {TIER_NAMES[tierOf(grade)]} </span>
@@ -83,7 +88,7 @@ export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyb
                   )}
                   <small>
                     <span>Weight {tenths(def.weight)}</span>
-                    {def.idlePower > 0 && <span>Power {tenths(def.idlePower)}</span>}
+                    {def.idlePower !== 0 && <span>Power {tenths(def.idlePower)}</span>}
                   </small>
                 </span>
               </button>
@@ -96,10 +101,10 @@ export function Palette({ kind, owned, gradeOf, armed, removing, onPress, onKeyb
   );
 }
 
-function GroupButton({ name, open, onOpen }: { name: string; open: boolean; onOpen(): void }) {
+function GroupButton({ name, short, open, onOpen }: { name: string; short?: string; open: boolean; onOpen(): void }) {
   return (
-    <button type="button" aria-pressed={open} {...usePress(onOpen)}>
-      {name}
+    <button type="button" class={short && 'tier-legendary'} aria-label={name} aria-pressed={open} {...usePress(onOpen)}>
+      {short ?? name}
     </button>
   );
 }

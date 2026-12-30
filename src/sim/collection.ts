@@ -1,9 +1,12 @@
 import type { Haul } from './combat/expedition.ts';
-import { type BossKind, nextBoss } from './content/bosses.ts';
-import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf, zoneOf } from './content/loot.ts';
-import type { ModuleId } from './content/modules.ts';
+import type { BossKind } from './content/bosses.ts';
+import { isLootModule, LEVEL_IDS, type LevelId, LEVELS } from './content/levels.ts';
+import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
+import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
-import type { Build, GridKind } from './pipeline/types.ts';
+import { FIRST_SUIT, type Price, SUIT_PRICES, type SuitLevels, type SuitPart } from './content/suit-parts.ts';
+import { RESET_REFUND, RESET_SCRAP, TRAIT_COSTS } from './content/traits.ts';
+import type { Build, GridKind, Placement, Trait } from './pipeline/types.ts';
 
 /** How far a module has come. Every copy you place is at this level. */
 export interface Level {
@@ -18,14 +21,20 @@ export interface Loot {
   cores: number;
   /** Once found, a module can be placed as often as it fits. */
   modules: Partial<Record<ModuleId, Level>>;
-  /** What the last expedition was looking for. */
-  wanted: ModuleId | null;
-  /** Who waits at the end of the next expedition. Stays until you beat it and get home. */
+  /** Those you have found. */
+  legendaries: readonly ModuleId[];
+  /** The upgrades chosen for each legendary, in order. */
+  traits: Partial<Record<ModuleId, readonly Trait[]>>;
+  /** How far each part of the suit has come. */
+  suit: SuitLevels;
+  /** Levels whose boss you beat and then got home from. */
+  beaten: readonly LevelId[];
+  /** Where bosses take turns, who waits next. Stays until you beat it and get home. */
   boss: BossKind;
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, wanted: null, boss: 'hive' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: [], boss: 'kiln' });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -51,16 +60,39 @@ export function bank(loot: Loot, haul: Haul): Loot {
     if (had && had.spare >= worthOf(BEST_GRADE) - worthOf(had.grade)) scrap += SCRAP_VALUE[tier];
     else modules[module] = withCopy(had, gradeOf(tier));
   }
-  return { ...loot, modules, scrap, cores: loot.cores + haul.cores, boss: haul.boss ? nextBoss(haul.boss) : loot.boss };
+  const legendaries = haul.legendary && !loot.legendaries.includes(haul.legendary) ? [...loot.legendaries, haul.legendary] : loot.legendaries;
+  const beaten = haul.boss && !loot.beaten.includes(haul.level) ? [...loot.beaten, haul.level] : loot.beaten;
+  return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, beaten, boss: nextBoss(loot.boss, haul) };
 }
+
+/** Bosses only take turns where there are several. */
+function nextBoss(waiting: BossKind, { level, boss }: Haul): BossKind {
+  const { bosses } = LEVELS[level];
+  return boss && bosses.length > 1 ? bosses[(bosses.indexOf(boss) + 1) % bosses.length] : waiting;
+}
+
+/** Each level opens once the one before it is beaten. */
+export function isOpen(loot: Loot, level: LevelId): boolean {
+  const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
+  return !before || loot.beaten.includes(before) || loot.beaten.includes(level);
+}
+
+/** The first level you have yet to beat, or the last of all. */
+export const nextLevel = (loot: Loot): LevelId => LEVEL_IDS.find((level) => !loot.beaten.includes(level)) ?? LEVEL_IDS[LEVEL_IDS.length - 1];
 
 /** Whether you can build with it. Modules that are never loot, such as conduits, are there for everyone. */
 export function owned(loot: Loot, module: ModuleId): boolean {
-  return zoneOf(module) < 0 || loot.modules[module] !== undefined;
+  if (isLegendary(module)) return loot.legendaries.includes(module);
+  return !isLootModule(module) || loot.modules[module] !== undefined;
 }
 
 export function gradeIn(loot: Loot, module: ModuleId): number {
   return loot.modules[module]?.grade ?? 0;
+}
+
+/** Everything done to a module so far. */
+export function upgradesOf(loot: Loot, module: ModuleId): Pick<Placement, 'grade' | 'traits'> {
+  return { grade: gradeIn(loot, module), traits: loot.traits[module] };
 }
 
 /** Modules in a build that you have yet to find. */
@@ -74,7 +106,7 @@ type Builds = Readonly<Record<GridKind, Build>>;
 export function wear(loot: Loot, { gun, shield }: Builds): Builds {
   const fill = (build: Build): Build => ({
     ...build,
-    placements: build.placements.map((p) => ({ ...p, grade: gradeIn(loot, p.module as ModuleId) })),
+    placements: build.placements.map((p) => ({ ...p, ...upgradesOf(loot, p.module as ModuleId) })),
   });
   return { gun: fill(gun), shield: fill(shield) };
 }
@@ -117,4 +149,44 @@ export function upgrade(loot: Loot, module: ModuleId): Loot {
   if (!step || !level || !canTake(loot, step)) return loot;
   const raised = { grade: step.to, spare: level.spare - starWorth(level.grade) };
   return { ...loot, scrap: loot.scrap - step.scrap, modules: { ...loot.modules, [module]: raised } };
+}
+
+/** Cores for the next upgrade of a legendary, or null if it has had them all. */
+export const traitCost = (traits: readonly Trait[]): number | null => TRAIT_COSTS[traits.length] ?? null;
+
+/** Upgrades a legendary for good. Changes nothing if you can't afford it. */
+export function addTrait(loot: Loot, module: ModuleId, trait: Trait): Loot {
+  const traits = loot.traits[module] ?? [];
+  const cost = traitCost(traits);
+  if (!loot.legendaries.includes(module) || cost === null || loot.cores < cost) return loot;
+  return { ...loot, cores: loot.cores - cost, traits: { ...loot.traits, [module]: [...traits, trait] } };
+}
+
+/** What starting a legendary over takes, and gives back. */
+export function resetTerms(traits: readonly Trait[]): { scrap: number; cores: number; spent: number } {
+  const spent = TRAIT_COSTS.slice(0, traits.length).reduce((sum, cost) => sum + cost, 0);
+  return { scrap: RESET_SCRAP, cores: Math.floor(spent * RESET_REFUND), spent };
+}
+
+/** Takes every upgrade off a legendary again. */
+export function resetTraits(loot: Loot, module: ModuleId): Loot {
+  const { [module]: traits = [], ...rest } = loot.traits;
+  const { scrap, cores } = resetTerms(traits);
+  if (traits.length === 0 || loot.scrap < scrap) return loot;
+  return { ...loot, scrap: loot.scrap - scrap, cores: loot.cores + cores, traits: rest };
+}
+
+/** What the next upgrade of a part of the suit costs, or null if there is none. */
+export const suitPrice = (loot: Loot, part: SuitPart): Price | null => SUIT_PRICES[part][loot.suit[part]] ?? null;
+
+export function canImprove(loot: Loot, part: SuitPart): boolean {
+  const price = suitPrice(loot, part);
+  return price !== null && loot.scrap >= price.scrap && loot.cores >= price.cores;
+}
+
+/** Upgrades one part of the suit. Changes nothing if you can't afford it. */
+export function improveSuit(loot: Loot, part: SuitPart): Loot {
+  const price = suitPrice(loot, part);
+  if (!price || !canImprove(loot, part)) return loot;
+  return { ...loot, scrap: loot.scrap - price.scrap, cores: loot.cores - price.cores, suit: { ...loot.suit, [part]: loot.suit[part] + 1 } };
 }

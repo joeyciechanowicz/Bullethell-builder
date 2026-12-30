@@ -26,6 +26,8 @@ export interface Packet {
   blast: number;
   /** Slows whatever it hits. */
   chill: number;
+  /** Set once an echo chamber has copied it, as that only works once. */
+  echoed?: boolean;
 }
 
 export interface ModuleConfig {
@@ -54,6 +56,8 @@ export interface Shot {
   mine: boolean;
   /** Hits everything this near to the player at once, instead of flying. 0 for other shots. */
   pulse: number;
+  /** Drags together everything this near to where it hits. 0 for other shots. */
+  pull: number;
 }
 
 /** What a module decided to do with a packet, fixed at the moment the packet arrives. */
@@ -84,7 +88,7 @@ export interface WorkContext {
   /** The port the packet came in by. */
   input: number;
   config: ModuleConfig;
-  /** What stars and tiers multiply its effect by. 1 for a new module. */
+  /** What upgrades multiply its effect by. 1 for a new module. */
   bonus: number;
   /** Packets a module is holding on to between arrivals. */
   held: Packet[];
@@ -123,6 +127,20 @@ export interface ModuleDef {
   coolant?: { heatPerSecond: number; energyPerSecond: number };
   /** Turns heat from neighbours at or above a temperature into battery power. */
   heatEngine?: { heatPerSecond: number; energyPerHeat: number; above: number };
+  /** A legendary: only this many can be placed. */
+  most?: number;
+  /** A legendary: how much each power upgrade adds to its bonus, and what that does. */
+  empowers?: { by: number; does(times: number): string };
+  /** How much faster it and its neighbours work, as a share. */
+  haste?: number;
+  /** Shield: charges the battery with the damage its neighbours absorb. */
+  siphon?: { energyPerDamage: number };
+  /** Sends out a copy of every so many packets. */
+  echo?: { every: number };
+  /** Never overheats, and works no worse when it is hot. */
+  fireproof?: boolean;
+  /** Whatever goes into one of these comes out of the other. */
+  linked?: boolean;
   /** How many times faster than usual heat passes between this and its neighbours. */
   conducts?: number;
   /** Tries its other output each time a packet has waited this many steps. */
@@ -135,6 +153,9 @@ export interface ModuleDef {
   process?(packet: Packet, ctx: WorkContext): Work;
 }
 
+/** What an upgrade of a legendary improves. */
+export type Trait = 'power' | 'cooling' | 'lightness' | 'speed' | 'thrift';
+
 export interface Placement extends Cell {
   /** Unique within a build. */
   id: string;
@@ -143,6 +164,8 @@ export interface Placement extends Cell {
   config?: ModuleConfig;
   /** How many times this module has been upgraded. Set when a build is put on, and never saved with it. */
   grade?: number;
+  /** The upgrades chosen for a legendary, in order. Set when a build is put on, like the grade. */
+  traits?: readonly Trait[];
 }
 
 /** The suit carries one grid of each kind. */

@@ -1,6 +1,6 @@
 import type { Commands } from '../../src/sim/combat/arena.ts';
 import { HordeFight } from '../../src/sim/combat/horde-fight.ts';
-import { ENEMIES, ENEMY_KINDS, type HordeSetup } from '../../src/sim/content/enemies.ts';
+import { ENEMIES, HORDE_KINDS, type HordeSetup } from '../../src/sim/content/enemies.ts';
 import { MODULES, type ModuleId } from '../../src/sim/content/modules.ts';
 import { STARTERS, STARTER_SHIELDS } from '../../src/sim/content/starters.ts';
 import { PROJECTILE_LIMIT, STAGE_GRIDS, SUITS, TICKS_PER_SECOND } from '../../src/sim/content/tuning.ts';
@@ -75,7 +75,7 @@ export function score(trial: Trial, build: Build, catalog: ModuleCatalog = MODUL
   }
 
   if (trial.kind === 'shield') return 100 / (1 + hurt / 100);
-  const health = ENEMY_KINDS.reduce((sum, kind) => sum + setup[kind] * ENEMIES[kind].health * setup.toughness, 0);
+  const health = HORDE_KINDS.reduce((sum, kind) => sum + setup[kind] * ENEMIES[kind].health * setup.toughness, 0);
   const cleared = fight.damageDealt / health;
   const early = fight.outcome === 'won' ? 1 - fight.seconds / FIGHT_SECONDS : 0;
   return (100 * (cleared + early)) / (1 + hurt / 1000);
@@ -91,7 +91,7 @@ export function quickOutput(trial: Trial, build: Build): number {
 
 /** Routing and barrels have no harmless version, so they are judged by taking them out. */
 const TAKEN_OUT: ReadonlySet<string> = new Set<ModuleId>([
-  'feeder', 'heavy-feeder', 'heat-feeder', 'splitter', 'merger', 'gate', 'crossover', 'overflow-valve', 'delay-coil', 'collector',
+  'feeder', 'heavy-feeder', 'heat-feeder', 'splitter', 'merger', 'gate', 'crossover', 'overflow-valve', 'delay-coil', 'collector', 'phase-link',
   'conduit', 'conduit-left', 'conduit-right',
 ]);
 
@@ -101,7 +101,7 @@ export function without(build: Build, module: ModuleId): { build: Build; catalog
   if (TAKEN_OUT.has(module) || def.inputs.length === 0 || def.outputs.length === 0) {
     return { build: { ...build, placements: build.placements.filter((p) => p.module !== module) }, catalog: MODULES };
   }
-  const { process: _, ...rest } = def;
+  const { process: _, echo: __, ...rest } = def;
   const dud: ModuleDef = { ...rest, idlePower: 0, process: (p) => ({ ticks: 4, outputs: [p] }) };
   return { build, catalog: { ...MODULES, [module]: dud } };
 }

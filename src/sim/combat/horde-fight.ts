@@ -1,4 +1,4 @@
-import { ARRIVAL_RATE, ENEMY_KINDS, type EnemyKind, type HordeSetup, LONGEST_ARRIVAL_SECONDS } from '../content/enemies.ts';
+import { ARRIVAL_RATE, HORDE_KINDS, type HordeKind, type HordeSetup, LONGEST_ARRIVAL_SECONDS } from '../content/enemies.ts';
 import { TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { ARENA_SIZE, type Commands, type Loadout } from './arena.ts';
@@ -15,13 +15,13 @@ export class HordeFight extends Battle {
   readonly total: number;
 
   private readonly toughness: number;
-  private readonly arrivals: EnemyKind[];
+  private readonly arrivals: HordeKind[];
 
   constructor(loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, setup: HordeSetup, seed = 1) {
-    const total = ENEMY_KINDS.reduce((sum, kind) => sum + setup[kind], 0);
+    const total = HORDE_KINDS.reduce((sum, kind) => sum + setup[kind], 0);
     super(loadout, catalog, suit, projectileLimit, START, total, seed);
     this.toughness = setup.toughness;
-    this.arrivals = shuffled(ENEMY_KINDS.flatMap((kind) => Array<EnemyKind>(setup[kind]).fill(kind)), this.random);
+    this.arrivals = shuffled(HORDE_KINDS.flatMap((kind) => Array<HordeKind>(setup[kind]).fill(kind)), this.random);
     this.total = total;
     if (total === 0) this.outcome = 'won';
   }

@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { MODULES, type ModuleId, worksIn } from '../src/sim/content/modules.ts';
+import { LEGENDARIES, MODULES, type ModuleId, worksIn } from '../src/sim/content/modules.ts';
 import {
   BURN_PER_HEAT,
   COOL_EFFICIENCY,
@@ -9,6 +9,7 @@ import {
   SUITS,
   TICKS_PER_SECOND,
 } from '../src/sim/content/tuning.ts';
+import { TRAIT_IDS } from '../src/sim/content/traits.ts';
 import { checkPlacement, compileGrid, placeShape } from '../src/sim/pipeline/grid.ts';
 import { Pipeline } from '../src/sim/pipeline/pipeline.ts';
 import type { Build, Placement, Rotation } from '../src/sim/pipeline/types.ts';
@@ -80,6 +81,10 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
 
   for (let seed = 0; seed < GUNS; seed++) {
     const build = randomGun(createRandom(seed));
+    // Legendaries come with upgrades, chosen apart so the guns themselves stay as they were.
+    const chance = createRandom(seed + 1e6);
+    const traits = LEGENDARIES.map((id) => [id, Array.from({ length: 5 }, () => TRAIT_IDS[Math.floor(chance() * TRAIT_IDS.length)])] as const);
+    for (const p of build.placements) p.traits = traits.find(([id]) => id === p.module)?.[1];
     const suit = suits[seed % suits.length];
     const sim = new Pipeline(build, MODULES, suit);
     const label = `seed ${seed}`;
@@ -103,9 +108,11 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
     }
 
     const t = sim.totals;
-    const ceiling = t.slugDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY;
+    // A stronger sunheart does more with the same power, just as a better generator does.
+    const best = Math.max(1, ...compileGrid(build, MODULES).filter((n) => n.def.id === 'sunheart').map((n) => n.def.bonus ?? 1));
+    const ceiling = t.slugDamage + t.echoedDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY * best;
     expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling + 1e-6);
-    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade * BURN_PER_HEAT + 1e-6);
+    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade * BURN_PER_HEAT + t.echoedBurn + 1e-6);
     expect(t.energyUsed, `${label}: free energy`).toBeLessThanOrEqual(
       suit.batteryCapacity + suit.recharge * SECONDS + t.energyMade + 1e-6,
     );

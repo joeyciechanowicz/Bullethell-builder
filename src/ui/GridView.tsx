@@ -1,6 +1,6 @@
 import type { RefObject, TargetedPointerEvent } from 'preact';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { compileGrid, placeShape } from '../sim/pipeline/grid.ts';
+import { compileGrid, connections, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement } from '../sim/pipeline/types.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
 
@@ -72,7 +72,7 @@ export function GridView(props: GridViewProps) {
                 module={placement.module}
                 shape={shape}
                 rotation={placement.rotation}
-                connected={{ inputs: node.fedInputs, outputs: node.links.map((l) => l !== null) }}
+                connected={connections(node)}
                 openExits={kind === 'shield'}
               />
             </g>
