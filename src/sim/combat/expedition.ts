@@ -1,7 +1,7 @@
 import { BOOST } from '../content/boosts.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
-  BIGGEST_CROWD, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS, GUARD_DISTANCE, MAP_SIZE, MODULE_REACH,
+  BIGGEST_CROWD, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS, FIERCER, GUARD_DISTANCE, MAP_SIZE, MODULE_REACH,
   SCRAP_INSTEAD, SCRAP_REACH, ZONE_HEIGHT, ZONES,
 } from '../content/expedition.ts';
 import { carriedWeight, type Found, rollFound } from '../content/loot.ts';
@@ -255,6 +255,7 @@ export class Expedition extends Battle {
     });
     const zone = ZONES[this.zone];
     const { danger } = this;
+    this.fierceness = 1 + (danger - 1) * FIERCER;
     this.arriving += zone.rate * danger * DT;
     const most = zone.most * Math.min(BIGGEST_CROWD, danger);
     while (this.arriving >= 1) {

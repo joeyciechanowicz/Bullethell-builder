@@ -357,7 +357,7 @@ deeper. Back at base, upgrade and rebuild.
   but less often.
 - **You choose a module to look for** before setting out. It turns up more often, in the zones that
   have it, so you can farm for it.
-- **Danger rises slowly from the start.** Enemies get tougher and more numerous, and drop more scrap
+- **Danger rises slowly from the start.** Enemies get tougher and more numerous, hit harder, and drop more scrap
   and better modules. It is 9% up after a minute, 51% after four and doubled after about six and a half. Long runs pay,
   but in the end nobody can stay.
 - The first builder stays, as a **test lab** where everything is unlocked. It keeps its own work,
@@ -379,7 +379,7 @@ it again raises it. Each zone has 5 crates, the first near the start.
 | Wildfire | Burning enemies that die set 3 others on fire |
 | Cold rounds | Shots slow enemies |
 | Brittle | Slowed enemies take 25% more damage |
-| Volatile | Enemies explode when they die, for 30% of their health |
+| Volatile | Enemies explode when they die, for 15% of their health |
 | Arc | 25% of each hit jumps to 2 enemies nearby, and armour doesn't stop it |
 | Static | Being near enemies builds up a shock that takes 10% of the health of all of them |
 | Coolant | The gun sheds heat 40% faster |
@@ -407,7 +407,18 @@ take it. A pair has one level, and does something new:
 A crate says when a boost can pair with one you have, so you can plan for it. Boosts also feed each
 other: arcs jump from explosions as well as from shots.
 
-Still to come is balance, with simulated runs.
+**Balance**, from 48 simulated runs of each kind with four starter guns, upgraded a little:
+
+| Getting home from | With boosts | Without |
+|---|---|---|
+| The Foundry | 45 of 48 | 31 of 48 |
+| The core | 33 to 35 of 48 | 13 of 48 |
+
+- At level 3, alone, each boost to damage gives 1.3 to 2.5 times the damage. Volatile is the
+  strongest, just ahead of Static and Arc. Pairs, and boosts that feed each other, go further.
+- Volatile, Wildfire and Static grow with the health of enemies, so tougher enemies alone would never
+  outgrow them. That is why danger also makes enemies hit harder, by half as much as it toughens them.
+  With all the boosts a map can give, staying ends within about 10 minutes.
 
 ### Where modules come from
 
@@ -448,7 +459,7 @@ tiers, **common, rare and epic**, with **5 stars** in each.
 | Epic | 600 | 200 |
 
 In simulated runs, a trip to the first zone brings home about 80 scrap, one through two zones about
-500 and one to the deepest about 1,700. A 5-star epic takes about 9,000 along the way, if most of it
+500 and one to the deepest about 2,000. A 5-star epic takes about 9,000 along the way, if most of it
 comes from the deepest zone.
 
 | Goal | Finds, if all of them are common |

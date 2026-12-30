@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Loadout } from '../src/sim/combat/arena.ts';
 import { Expedition, zoneAt } from '../src/sim/combat/expedition.ts';
-import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
+import type { BoostId } from '../src/sim/content/boosts.ts';
+import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, FIERCER, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
 import { carriedWeight, FOUND_FROM, rollFound, zoneOf } from '../src/sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
@@ -146,6 +147,39 @@ describe('expedition', () => {
       return Array.from({ length: 4000 }, () => rollFound(2, null, random, danger)).filter((f) => f.tier !== 'common').length;
     };
     expect(better(1.6)).toBeGreaterThan(better(1) * 1.3);
+  });
+
+  test('enemies hit harder as it gets more dangerous, but by less than they toughen', () => {
+    /** What one touch does this long into a run, without a shield. */
+    const touchAfter = (minutes: number) => {
+      const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, null, 1);
+      while (run.enemies.length === 0) run.step(STILL);
+      (run as unknown as { tick: number }).tick = minutes * 60 * TICKS_PER_SECOND;
+      const [enemy] = run.enemies;
+      Object.assign(enemy, { x: run.player.x + 1, y: run.player.y, health: 1e9, wait: 0 });
+      run.enemies = [enemy];
+      return { hurt: run.step(STILL).hurt, danger: run.danger };
+    };
+    const [early, late] = [touchAfter(0), touchAfter(8)];
+    expect(late.hurt / early.hurt).toBeCloseTo(1 + (late.danger - 1) * FIERCER, 1);
+    expect(FIERCER).toBeLessThan(1);
+  });
+
+  test.each([1, 2, 3])('nobody can stay forever, however good their boosts (%i)', (seed) => {
+    const run = setOut(seed);
+    // About as many levels as every crate on the map gives, spent as well as they can be.
+    const boosts = { volatile: 3, arc: 3, static: 3, plating: 3, 'heavy-rounds': 3, 'cold-rounds': 1, shatter: 1 };
+    for (const [boost, level] of Object.entries(boosts)) {
+      run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
+      run.choose(0);
+    }
+    const step = run.step.bind(run);
+    run.step = (commands) => {
+      for (const exit of run.exits) exit.progress = 0;
+      return step(commands);
+    };
+    explore(run, { zones: ZONES.length, careful: 0, plain: true }, 15 * 60);
+    expect(run.outcome).toBe('lost');
   });
 
   test('found modules slow you down', () => {
