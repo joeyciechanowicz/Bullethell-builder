@@ -164,11 +164,17 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     await choice.tap();
     await expect(crate).toHaveCount(0);
 
-    // Its guards had a module, which is somewhere on the ground by now.
-    const loot = async () => (await page.getByTestId('arena').getAttribute('data-module')) || null;
-    await expect.poll(loot, { timeout: 60_000 }).not.toBeNull();
-    const [x, y] = (await loot())!.split(',').map(Number);
-    await walkTo(page, { x, y }, async () => /[1-9]\d* modules?/.test((await page.getByTestId('haul').textContent())!), 15);
+    // Its guards had a module. It may fall right where you stand, so it can be picked up before it is seen.
+    const hasModule = async () => /[1-9]\d* modules?/.test((await page.getByTestId('haul').textContent())!);
+    const onGround = () => page.getByTestId('arena').getAttribute('data-module');
+    await expect(async () => {
+      const spot = await onGround();
+      if (spot) {
+        const [x, y] = spot.split(',').map(Number);
+        await walkTo(page, { x, y }, async () => (await hasModule()) || (await onGround()) !== spot, 15);
+      }
+      expect(await hasModule()).toBe(true);
+    }).toPass({ timeout: 120_000 });
 
     const result = page.getByRole('region', { name: 'Result' });
     await walkTo(page, map.exits[0], () => result.isVisible());
