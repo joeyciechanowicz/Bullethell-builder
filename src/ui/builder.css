@@ -1025,8 +1025,20 @@ select {
   --family: #ff6f91;
 }
 
+.family-shock {
+  --family: #a8b8ff;
+}
+
 .family-body {
   --family: var(--good);
+}
+
+.family-pair {
+  --family: #ffffff;
+}
+
+.choice.family-pair {
+  border-color: var(--family);
 }
 
 .where {

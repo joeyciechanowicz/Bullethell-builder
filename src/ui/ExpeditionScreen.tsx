@@ -3,9 +3,9 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
 import { bank, copies, type Loot, owned } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
-import type { BoostChoice } from '../sim/combat/boosts.ts';
+import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Offer } from '../sim/combat/expedition.ts';
-import { BOOST_LEVELS, type BoostDef, BOOSTS } from '../sim/content/boosts.ts';
+import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
 import { type Found, FOUND_FROM, tierOf, TIERS } from '../sim/content/loot.ts';
@@ -270,7 +270,7 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
         </p>
       </div>
       {message && !over && <p class="range-help">{message}</p>}
-      {offer && <CrateChoice offer={offer} boosts={run.boosts.list} onChoose={choose} />}
+      {offer && <CrateChoice offer={offer} boosts={run.boosts} onChoose={choose} />}
       {quitting && (
         <Panel label="Give up?">
           <h2>Give up?</h2>
@@ -305,7 +305,7 @@ function Panel({ label, children }: { label: string; children: ComponentChildren
 interface CrateChoiceProps {
   offer: Offer;
   /** Those you have already. */
-  boosts: readonly BoostChoice[];
+  boosts: Boosts;
   onChoose(index: number | null): void;
 }
 
@@ -317,33 +317,41 @@ function CrateChoice({ offer, boosts, onChoose }: CrateChoiceProps) {
       <h2>Choose a boost</h2>
       <div class="choices">
         {offer.choices.map((choice, i) => (
-          <Choice key={choice.boost} choice={choice} had={boosts.find((b) => b.boost === choice.boost)?.level ?? 0} onPick={() => pick(i)} />
+          <Choice key={choice.boost} choice={choice} boosts={boosts} onPick={() => pick(i)} />
         ))}
       </div>
       <button type="button" {...usePress(() => pick(null))}>
         Take {offer.scrap} scrap instead
       </button>
-      <BoostList boosts={boosts} />
+      <BoostList boosts={boosts.list} />
     </Panel>
   );
 }
 
-function Choice({ choice: { boost, level }, had, onPick }: { choice: BoostChoice; had: number; onPick(): void }) {
+const both = (ids: readonly BoostId[]) => ids.map((id) => BOOSTS[id].name).join(' and ');
+
+function Choice({ choice: { boost, level }, boosts, onPick }: { choice: BoostChoice; boosts: Boosts; onPick(): void }) {
   const { name, text, family, once }: BoostDef = BOOSTS[boost];
+  const pair = halves(boost);
+  const had = boosts.level(boost);
+  const partners = boosts.partners(boost);
+  const levels = !once && !pair;
   return (
-    <button type="button" class={`choice family-${family}`} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
+    <button type="button" class={`choice family-${family}`} aria-label={!levels ? name : `${name}, level ${level}`} {...usePress(onPick)}>
       <BoostIcon boost={boost} />
       <span>
         {name}
-        {!once && (
+        {levels && (
           <b class="level">
             {' '}
             {'◆'.repeat(level)}
-            {'◇'.repeat(BOOST_LEVELS - level)}
+            {'◇'.repeat(mostLevels(boost) - level)}
           </b>
         )}
         <small>{text(level)}</small>
+        {pair && <small>From {both(pair)}</small>}
         {had > 0 && <small>You have level {had}</small>}
+        {had === 0 && partners.length > 0 && <small>Can pair with {both(partners)}</small>}
       </span>
     </button>
   );
@@ -355,7 +363,7 @@ function BoostList({ boosts }: { boosts: readonly BoostChoice[] }) {
     <ul class="found-list boost-list" aria-label="Your boosts">
       {boosts.map(({ boost, level }) => (
         <li key={boost}>
-          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {level}
+          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {!halves(boost) && level}
         </li>
       ))}
     </ul>

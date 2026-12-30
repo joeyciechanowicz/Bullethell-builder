@@ -31,7 +31,7 @@ export class HordeFight extends Battle {
   }
 
   step(commands: Commands): BattleStep {
-    if (this.outcome === 'lost') return { fired: false, damage: [], hurt: 0, killed: [], pulses: [] };
+    if (this.outcome === 'lost') return { fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [] };
     const result = this.attack(commands, () => this.arrive());
     if (this.outcome === 'won') return result;
     this.defend(result);

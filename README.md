@@ -10,7 +10,7 @@ from looted modules. See the [game plan](docs/PLAN.md).
 test them, shoot at dummies in the firing range, and replay the gun in the debugger to see
 why it jams or overheats. You can take both into a fight against a horde you choose, or on an
 expedition to bring home loot, with crates that boost you for that run. You build with what you own, and spare copies raise its
-stars and tiers. The test lab has everything unlocked. More boosts come next, then legendary modules. The stress test is at `/stress.html`.
+stars and tiers. The test lab has everything unlocked. Balancing the boosts comes next, then legendary modules. The stress test is at `/stress.html`.
 
 ## Commands
 

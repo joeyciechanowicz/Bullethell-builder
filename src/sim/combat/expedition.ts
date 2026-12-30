@@ -85,6 +85,11 @@ export class Expedition extends Battle {
   private arriving = 0;
   /** With the fractions that danger adds, which would otherwise be lost. */
   private scrapFound = 0;
+  /** Built up by Static, from 0 to `staticFull`. */
+  private charge = 0;
+  private shots = 0;
+  /** Damage of each strike of a storm that is due. */
+  private storms: number[] = [];
   /** The crate each living guard belongs to. The last of them carries its loot. */
   private readonly posts = new Map<Enemy, Crate>();
 
@@ -128,7 +133,7 @@ export class Expedition extends Battle {
 
   step(commands: Commands): ExpeditionStep {
     if (this.outcome !== 'out there' || this.offer) {
-      return { fired: false, damage: [], hurt: 0, killed: [], pulses: [], found: [] };
+      return { fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [], found: [] };
     }
     const result: ExpeditionStep = { ...this.attack(commands, () => this.arrive()), found: [] };
     for (const enemy of result.killed) {
@@ -184,16 +189,49 @@ export class Expedition extends Battle {
     const twin = this.boosts.twin(boosted);
     // To either side in turn, by which way the shot count goes.
     if (twin) this.shoot(twin, this.gun.totals.shots % 2 ? BOOST.twinAngle : -BOOST.twinAngle);
+    this.shots++;
+    if (this.boosts.level('storm') > 0 && this.shots % BOOST.stormEvery === 0) this.storms.push(boosted.damage * BOOST.storm);
   }
 
   protected override weakness(enemy: Enemy): number {
     return enemy.chilled > SLOWED ? 1 + BOOST.brittle * this.boosts.level('brittle') : 1;
   }
 
+  protected override follow(enemy: Enemy, damage: number, result: BattleStep): void {
+    const arc = damage * BOOST.arc * this.boosts.level('arc');
+    if (arc === 0) return;
+    for (const other of this.neighbours(enemy, BOOST.arcReach, BOOST.arcTargets)) this.zap(enemy, other, arc, this.fire(arc), result);
+  }
+
+  protected override discharge(result: BattleStep): void {
+    const { boosts, storms } = this;
+    this.storms = [];
+    for (const damage of storms) for (const enemy of this.around(BOOST.stormReach)) this.zap(this.player, enemy, damage, this.fire(damage), result);
+
+    const share = BOOST.static * boosts.level('static');
+    if (share === 0) return;
+    const near = this.around(BOOST.staticReach);
+    this.charge += Math.min(near.length, BOOST.staticMost) * DT;
+    if (this.charge < BOOST.staticFull) return;
+    this.charge = 0;
+    for (const enemy of near) this.zap(this.player, enemy, enemy.maxHealth * share, 0, result);
+  }
+
+  /** Burn that comes with an arc. */
+  private fire(damage: number): number {
+    return damage * BOOST.plasma * this.boosts.level('plasma');
+  }
+
+  private around(reach: number): Enemy[] {
+    const { x, y } = this.player;
+    return this.enemies.filter((e) => !e.gone && Math.hypot(e.x - x, e.y - y) - e.radius <= reach);
+  }
+
   /** What boosts do when an enemy dies. */
-  private fall({ x, y, maxHealth, burning }: Enemy): void {
+  private fall({ x, y, maxHealth, burning, chilled }: Enemy): void {
     const { boosts } = this;
-    const blast = maxHealth * BOOST.volatile * boosts.level('volatile');
+    const shatter = chilled > SLOWED && boosts.level('shatter') > 0 ? BOOST.shatter : 1;
+    const blast = maxHealth * BOOST.volatile * boosts.level('volatile') * shatter;
     if (blast > 0) this.projectiles.burst({ damage: blast, burn: 0, chill: 0 }, x, y, BOOST.volatileReach);
     const fire = burning > 0 ? maxHealth * BOOST.wildfire * boosts.level('wildfire') : 0;
     if (fire === 0) return;
