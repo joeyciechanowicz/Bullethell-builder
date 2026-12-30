@@ -49,12 +49,22 @@ export interface EnemyShot {
   secondsLeft: number;
 }
 
+/** Electricity, jumping from one place to another. */
+export interface Arc {
+  fromX: number;
+  fromY: number;
+  toX: number;
+  toY: number;
+  burns: boolean;
+}
+
 export interface BattleStep extends StepResult {
   /** Damage that got past the shield. */
   hurt: number;
   killed: Enemy[];
   /** How far each pulse from the shield reached. */
   pulses: number[];
+  arcs: Arc[];
 }
 
 /** A player against enemies. What sends them, and when it ends, is up to each kind of battle. */
@@ -97,7 +107,7 @@ export abstract class Battle extends Arena {
 
   /** The player's half of a step: moving, and shooting whatever is there. */
   protected attack(commands: Commands, arrive: () => void): BattleStep {
-    const result: BattleStep = { fired: false, damage: [], hurt: 0, killed: [], pulses: [] };
+    const result: BattleStep = { fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [] };
     this.movePlayer(commands);
     arrive();
     this.moveEnemies();
@@ -107,6 +117,7 @@ export abstract class Battle extends Arena {
       if (enemy.burning === 0 || enemy.gone) continue;
       this.wound(enemy, burnOff(enemy), true, result);
     }
+    this.discharge(result);
     if (result.killed.length > 0) this.enemies = this.enemies.filter((e) => !e.gone);
     return result;
   }
@@ -192,6 +203,30 @@ export abstract class Battle extends Arena {
     return 1;
   }
 
+  /** What follows from a hit on an enemy, with its damage before armour. */
+  protected follow(_enemy: Enemy, _damage: number, _result: BattleStep): void {}
+
+  /** Anything else that hurts enemies in this step. */
+  protected discharge(_result: BattleStep): void {}
+
+  /** The nearest enemies to one of them. Only while the gun and its shots have their turn. */
+  protected neighbours(of: Enemy, reach: number, count: number): Enemy[] {
+    const near: { enemy: Enemy; gap: number }[] = [];
+    this.grid.near(of.x, of.y, reach + BIGGEST_RADIUS, (i) => {
+      const enemy = this.enemies[i];
+      const gap = Math.hypot(enemy.x - of.x, enemy.y - of.y) - enemy.radius;
+      if (enemy !== of && !enemy.gone && gap <= reach) near.push({ enemy, gap });
+    });
+    return near.sort((a, b) => a.gap - b.gap).slice(0, count).map(({ enemy }) => enemy);
+  }
+
+  /** Strikes an enemy with electricity, which armour doesn't stop. */
+  protected zap(from: { x: number; y: number }, enemy: Enemy, damage: number, burn: number, result: BattleStep): void {
+    result.arcs.push({ fromX: from.x, fromY: from.y, toX: enemy.x, toY: enemy.y, burns: burn > 0 });
+    enemy.burning += burn;
+    this.wound(enemy, damage, false, result);
+  }
+
   private strike({ target: enemy, damage: sent, burn, chill }: Hit<Enemy>, result: BattleStep): void {
     const damage = sent * this.weakness(enemy);
     const stopped = Math.min(ENEMIES[enemy.kind].armour, damage * ARMOUR_LIMIT);
@@ -199,6 +234,7 @@ export abstract class Battle extends Arena {
     enemy.burning += burn;
     enemy.chilled += chill;
     this.wound(enemy, damage - stopped, false, result);
+    this.follow(enemy, damage, result);
   }
 
   private wound(enemy: Enemy, damage: number, burn: boolean, result: BattleStep): void {

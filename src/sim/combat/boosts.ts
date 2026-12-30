@@ -1,4 +1,6 @@
-import { BOOST, BOOST_IDS, BOOST_LEVELS, type BoostId, BOOSTS, DOUBLE_CHANCE, FLYING, HEAT_LOVERS } from '../content/boosts.ts';
+import {
+  BOOST, BOOST_IDS, type BoostId, BOOSTS, DOUBLE_CHANCE, FLYING, halves, HEAT_LOVERS, mostLevels, PAIRS_FROM,
+} from '../content/boosts.ts';
 import type { ModuleId } from '../content/modules.ts';
 import type { Shot } from '../pipeline/types.ts';
 import type { Loadout } from './arena.ts';
@@ -40,23 +42,37 @@ export class Boosts {
     if (!(BOOSTS[boost] as { once?: boolean }).once) this.levels.set(boost, level);
   }
 
-  /** Never offers anything that would do nothing, and always something that suits the gun if it can. */
+  /** What this would make a pair with, out of what you have. */
+  partners(id: BoostId): BoostId[] {
+    return BOOST_IDS.flatMap((pair) => {
+      const both = halves(pair);
+      return both?.includes(id) ? both.filter((half) => half !== id && this.level(half) > 0) : [];
+    });
+  }
+
+  /**
+   * Never offers anything that would do nothing, and always something that suits the gun if it can.
+   * A pair that is ready always gets a place.
+   */
   offer(count: number, zone: number, now: Condition, random: () => number): BoostChoice[] {
-    const useful = BOOST_IDS.filter((id) => this.level(id) < BOOST_LEVELS && this.helps(id, now));
+    const useful = BOOST_IDS.filter((id) => this.level(id) < mostLevels(id) && this.helps(id, zone, now));
     const picked: BoostId[] = [];
     const draw = (from: readonly BoostId[]) => {
       const free = from.filter((id) => !picked.includes(id));
       if (free.length > 0) picked.push(free[Math.floor(random() * free.length)]);
     };
-    draw(useful.filter((id) => this.suits(id, now)));
+    draw(useful.filter(halves));
+    draw(useful.filter((id) => !halves(id) && this.suits(id, now)));
     while (picked.length < Math.min(count, useful.length)) draw(useful);
     return picked.map((boost) => {
       const gain = random() < DOUBLE_CHANCE[zone] ? 2 : 1;
-      return { boost, level: Math.min(BOOST_LEVELS, this.level(boost) + gain) };
+      return { boost, level: Math.min(mostLevels(boost), this.level(boost) + gain) };
     });
   }
 
-  private helps(id: BoostId, { health, mostHealth, heat }: Condition): boolean {
+  private helps(id: BoostId, zone: number, { health, mostHealth, heat }: Condition): boolean {
+    const both = halves(id);
+    if (both) return zone >= PAIRS_FROM && both.every((half) => this.level(half) > 0);
     switch (id) {
       case 'drill':
         return this.has(...FLYING);
@@ -74,7 +90,7 @@ export class Boosts {
   }
 
   private suits(id: BoostId, { health, mostHealth, heat }: Condition): boolean {
-    if (this.level(id) > 0) return true;
+    if (this.level(id) > 0 || this.partners(id).length > 0) return true;
     switch (id) {
       case 'embers':
         return this.has('igniter');
@@ -88,6 +104,8 @@ export class Boosts {
         return this.has('warhead', 'mine-layer', 'nova-ring');
       case 'drill':
         return this.has('scatter-muzzle', 'rail-barrel');
+      case 'static':
+        return this.has('nova-ring', 'scatter-muzzle');
       case 'coolant':
         return heat >= 0.6;
       case 'plating':

@@ -380,6 +380,8 @@ it again raises it. Each zone has 5 crates, the first near the start.
 | Cold rounds | Shots slow enemies |
 | Brittle | Slowed enemies take 25% more damage |
 | Volatile | Enemies explode when they die, for 30% of their health |
+| Arc | 25% of each hit jumps to 2 enemies nearby, and armour doesn't stop it |
+| Static | Being near enemies builds up a shock that takes 10% of the health of all of them |
 | Coolant | The gun sheds heat 40% faster |
 | Plating | Hits hurt 20% less |
 | Light feet | You move 12% faster |
@@ -393,9 +395,19 @@ it again raises it. Each zone has 5 crates, the first near the start.
 - **Deeper crates are better**: some boosts there go up two levels at once.
 - Effects are a share of the damage, never a chance for each hit, so fast and slow guns gain alike.
 
-Still to come are electricity (Arc: hits jump to others nearby, Static: standing close builds up a
-shock) and pairs that do something new together: Plasma (Arc and Embers), Shatter (Cold rounds and
-Volatile) and Storm (Arc and Overclock).
+Some boosts make a **pair**. Once you have both, every crate from the Foundry on offers it until you
+take it. A pair has one level, and does something new:
+
+| Pair | From | What it does |
+|---|---|---|
+| Plasma | Arc and Embers | Arcs set enemies on fire, for as much as they hit |
+| Shatter | Cold rounds and Volatile | Slowed enemies explode twice as hard |
+| Storm | Arc and Overclock | Every tenth shot also strikes everything near you, with half its damage |
+
+A crate says when a boost can pair with one you have, so you can plan for it. Boosts also feed each
+other: arcs jump from explosions as well as from shots.
+
+Still to come is balance, with simulated runs.
 
 ### Where modules come from
 
