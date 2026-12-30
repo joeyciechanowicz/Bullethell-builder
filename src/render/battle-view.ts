@@ -1,15 +1,27 @@
 import { type Application, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
 import { AIM_SECONDS, type Arc, type Battle, type BattleStep, type Enemy, ENEMY_SHOT_RADIUS } from '../sim/combat/battle.ts';
-import { ENEMIES, ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../sim/content/enemies.ts';
+import { BOSS_KINDS, type FoeKind, FOES, isBoss } from '../sim/content/bosses.ts';
+import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ArenaView, CHILLED, OFFSCREEN, polygon } from './arena-view.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
 
+const star = (tips: number, inner: number): [number, number][] =>
+  polygon(tips * 2).map(([x, y], i) => (i % 2 ? [x * inner, y * inner] : [x * 1.12, y * 1.12]));
+
 /** Each kind has its own shape as well as its own color. */
-const LOOKS: Record<EnemyKind, { color: string; points: [number, number][] }> = {
+const LOOKS: Readonly<Record<FoeKind, { color: string; points: [number, number][] }>> = {
   swarmer: { color: '#ff4f7b', points: [[1.2, 0], [-0.9, 0.9], [-0.4, 0], [-0.9, -0.9]] },
   shooter: { color: '#b58cff', points: [[1.2, 0], [0, 0.9], [-1, 0], [0, -0.9]] },
   brute: { color: '#ff8a3c', points: polygon(6) },
+  hive: { color: '#ff4f7b', points: star(8, 0.72) },
+  kiln: { color: '#ff7a3c', points: star(5, 0.62) },
+  ram: { color: '#c9b8ff', points: [[1.15, 0], [0.45, 0.6], [-0.2, 1], [-0.95, 0.7], [-0.6, 0], [-0.95, -0.7], [-0.2, -1], [0.45, -0.6]] },
 };
+const FOE_KINDS = [...ENEMY_KINDS, ...BOSS_KINDS];
+/** What bosses are about to do to the ground. */
+const DANGER = 0xff4a4a;
+/** Bosses glow this much while furious. */
+const FURIOUS = 0xffa0a0;
 const ENEMY_SHOT = '#ff8fd0';
 const MAX_ENEMY_SHOTS = 300;
 const BURNING = 0xffb066;
@@ -50,7 +62,7 @@ export interface Covered {
 export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B> {
   /** Pixels along each edge that gauges or the phone itself cover, so markers stay clear of them. */
   covered: Covered = { top: 0, right: 0, bottom: 0, left: 0 };
-  private readonly pools = new Map<EnemyKind, Particle[]>();
+  private readonly pools = new Map<FoeKind, Particle[]>();
   private readonly enemyShots: Particle[];
   private readonly struck = new Map<Enemy, number>();
   private readonly popLayer = new Graphics();
@@ -68,10 +80,10 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
 
   protected constructor(app: Application, fight: B, numbers: Readonly<Record<EnemyKind, number>>) {
     super(app, fight);
-    for (const kind of ENEMY_KINDS) {
+    for (const kind of FOE_KINDS) {
       const { color, points } = LOOKS[kind];
-      const texture = this.keep(glowShape(color, ENEMIES[kind].radius, points));
-      this.pools.set(kind, this.pool(texture, numbers[kind]));
+      const texture = this.keep(glowShape(color, FOES[kind].radius, points));
+      this.pools.set(kind, this.pool(texture, isBoss(kind) ? 1 : numbers[kind]));
     }
     this.enemyShots = this.pool(this.keep(glowDot(ENEMY_SHOT, ENEMY_SHOT_RADIUS * 2)), MAX_ENEMY_SHOTS);
     this.targets.addChild(this.popLayer);
@@ -92,6 +104,7 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       if (this.arcs.length >= MOST_ARCS) break;
       this.arcs.push({ ...arc, age: 0, bends: [0, 1, 2].map(() => (Math.random() * 2 - 1) * ARC_STRAY) });
     }
+    for (const mark of result.landed) this.addWave(mark.radius, DANGER, mark);
     for (const radius of result.pulses) this.addWave(radius, BUBBLE_COLOR);
     if (this.arena.shield.caught) this.caught = 1;
     this.pain = Math.min(1, this.pain + result.hurt / 25);
@@ -101,19 +114,19 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
   protected abstract drawMarkers(): void;
 
   protected drawTargets(ahead: number, elapsed: number): void {
-    const { enemies, enemyShots, player } = this.arena;
-    const used: Record<EnemyKind, number> = { swarmer: 0, shooter: 0, brute: 0 };
+    const { enemies, enemyShots, player, boss } = this.arena;
+    const used: Record<FoeKind, number> = { swarmer: 0, shooter: 0, brute: 0, hive: 0, kiln: 0, ram: 0 };
     for (const e of enemies) {
       const p = this.pools.get(e.kind)![used[e.kind]++];
       const struck = Math.max(0, (this.struck.get(e) ?? 0) - elapsed * 7);
       if (struck > 0) this.struck.set(e, struck);
       else this.struck.delete(e);
-      const aiming = ENEMIES[e.kind].gun !== undefined && e.wait < AIM_SECONDS;
+      const aiming = FOES[e.kind].gun !== undefined && e.wait < AIM_SECONDS;
       p.x = e.x + e.vx * ahead;
       p.y = e.y + e.vy * ahead;
       p.rotation = Math.atan2(player.y - e.y, player.x - e.x);
-      p.scaleX = p.scaleY = (1 + struck * 0.15 + (aiming ? 0.3 : 0)) / TEXTURE_SCALE;
-      p.tint = e.burning > 0.5 ? BURNING : e.chilled > 0.5 ? CHILLED : 0xffffff;
+      p.scaleX = p.scaleY = (1 + struck * (isBoss(e.kind) ? 0.03 : 0.15) + (aiming ? 0.3 : 0)) / TEXTURE_SCALE;
+      p.tint = e.burning > 0.5 ? BURNING : e.chilled > 0.5 ? CHILLED : boss?.body === e && boss.furious ? FURIOUS : 0xffffff;
       p.alpha = Math.min(1, e.age / FADE_IN);
     }
     for (const [kind, pool] of this.pools) for (let i = used[kind]; i < pool.length; i++) pool[i].x = OFFSCREEN;
@@ -136,6 +149,30 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     this.hurtTint.alpha += (target - this.hurtTint.alpha) * Math.min(1, elapsed * 8);
     this.hurtTint.setSize(this.app.screen.width, this.app.screen.height);
     this.player.alpha = this.arena.health === 0 ? 0.25 : 1;
+  }
+
+  /** Everything a boss is about to do, on the floor so that it hides nothing. */
+  protected override drawGround(): void {
+    const { marks, boss } = this.arena;
+    const g = this.ground;
+    for (const { x, y, radius, fuse, left } of marks) {
+      // Fills up until it goes off.
+      g.circle(x, y, radius).fill({ color: DANGER, alpha: 0.1 }).stroke({ width: 2.5, color: DANGER, alpha: 0.8 });
+      g.circle(x, y, radius * (1 - left / fuse)).fill({ color: DANGER, alpha: 0.22 });
+    }
+    if (!boss) return;
+    const { x, y, radius } = boss.body;
+    if (boss.rush && boss.rush.aim > 0) {
+      const { angle, charge } = boss.rush;
+      const far = charge.speed * charge.seconds + radius;
+      const [toX, toY] = [Math.cos(angle), Math.sin(angle)];
+      const corner = (ahead: number, aside: number) => [x + toX * ahead - toY * aside, y + toY * ahead + toX * aside];
+      g.poly([...corner(0, radius), ...corner(far, radius), ...corner(far, -radius), ...corner(0, -radius)])
+        .fill({ color: DANGER, alpha: 0.12 })
+        .stroke({ width: 2.5, color: DANGER, alpha: 0.8 });
+    }
+    // Closes in until the attack starts.
+    if (boss.winding > 0) g.circle(x, y, radius * (2.1 - boss.winding)).stroke({ width: 4, color: LOOKS[boss.kind].color, alpha: 0.25 + boss.winding * 0.6 });
   }
 
   private pool(texture: Texture, size: number): Particle[] {
@@ -220,7 +257,7 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     this.markers.poly([...corner(0, 10), ...corner(2.4, 9), ...corner(-2.4, 9)]).fill({ color });
   }
 
-  protected pointAtEnemy(enemy: Enemy): void {
-    this.pointAt(enemy, LOOKS[enemy.kind].color);
+  protected pointAtEnemy(enemy: Enemy, size = 1): void {
+    this.pointAt(enemy, LOOKS[enemy.kind].color, size);
   }
 }

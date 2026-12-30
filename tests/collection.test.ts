@@ -9,7 +9,7 @@ import { buildLoad } from '../src/sim/pipeline/grid.ts';
 const [gun] = STARTERS;
 const [shield] = STARTER_SHIELDS;
 const named = (name: string) => [...STARTERS, ...STARTER_SHIELDS].find((s) => s.name === name)!.build;
-const nothing = { scrap: 0, cores: 0, modules: [] };
+const nothing = { scrap: 0, cores: 0, modules: [], boss: null };
 
 describe('the starting set', () => {
   test('is enough to wear the first gun and shield together', () => {
@@ -48,8 +48,9 @@ describe('having modules', () => {
         { module: 'feeder', tier: 'common' },
         { module: 'feeder', tier: 'epic' },
       ],
+      boss: null,
     });
-    expect(after).toMatchObject({ scrap: 30, cores: 1 });
+    expect(after).toMatchObject({ scrap: 30, cores: 1, boss: before.boss });
     expect(after.modules.generator).toEqual({ grade: 0, spare: 1 });
     expect(after.modules.igniter).toEqual({ grade: gradeOf('rare'), spare: 1 });
     // The better one takes over, and what came before goes towards raising it.

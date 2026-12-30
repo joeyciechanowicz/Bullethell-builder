@@ -235,10 +235,20 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await dialog.getByRole('button', { name: 'Close' }).tap();
 
     await page.getByRole('button', { name: 'Practice' }).tap();
+    const start = page.getByRole('combobox', { name: 'Start' });
+    // The one with the most to say.
+    await start.selectOption('ram');
+    await expect(page.locator('.waiting')).toContainText('The Ram waits');
     expect(await cutOff(page, 'dialog h2, .wanted span, .wanted small, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
     expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
+
+    await page.keyboard.down('KeyW');
+    await expect(page.getByTestId('zone')).toHaveText('The Ram', { timeout: 30_000 });
+    await page.keyboard.up('KeyW');
+    await expect(page.getByRole('meter', { name: 'The Ram' })).toBeVisible();
+    expect(await cutOff(page, '.range-top button, .range-top strong, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
   });
 }
 

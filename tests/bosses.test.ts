@@ -1,0 +1,251 @@
+import { describe, expect, test } from 'vitest';
+import { bank, startingLoot } from '../src/sim/collection.ts';
+import { Expedition } from '../src/sim/combat/expedition.ts';
+import { BOSS_KINDS, type BossKind, BOSSES, FURY, isBoss, nextBoss } from '../src/sim/content/bosses.ts';
+import { BOSS_LOOT, LAIR_HEIGHT, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
+import { MODULES } from '../src/sim/content/modules.ts';
+import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
+import { PLAYER_RADIUS, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
+import { explore } from './explorer.ts';
+
+const STILL = { moveX: 0, moveY: 0 };
+const NO_GUN = { width: 1, height: 1, placements: [] };
+const GOOD = {
+  gun: STARTERS.find((s) => s.name === 'Cooled loop')!.build,
+  shield: STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build,
+};
+
+/** Unarmed in the lair, with the boss awake. */
+function face(kind: BossKind, seed = 1): Expedition {
+  const run = new Expedition({ gun: NO_GUN }, MODULES, SUITS.mid, 1000, null, seed, kind, true);
+  Object.assign(run.player, { x: MAP_SIZE.width / 2, y: LAIR_HEIGHT - 100 });
+  run.step(STILL);
+  return run;
+}
+
+/** Watches for a while without ever dying. */
+function watch(run: Expedition, seconds: number, see: (run: Expedition, step: ReturnType<Expedition['step']>) => void): void {
+  for (let i = 0; i < seconds * TICKS_PER_SECOND; i++) {
+    run.health = 100;
+    see(run, run.step(STILL));
+  }
+}
+
+/** What it did in this long: the most shots and marks at once, everyone it called, and whether it charged. */
+function habits(run: Expedition, seconds: number) {
+  const seen = { shots: 0, marks: 0, charges: 0, called: new Set<object>() };
+  let rushing = false;
+  watch(run, seconds, ({ enemyShots, marks, boss, enemies }) => {
+    seen.shots = Math.max(seen.shots, enemyShots.length);
+    seen.marks = Math.max(seen.marks, marks.length);
+    if (boss!.rush && !rushing) seen.charges++;
+    rushing = boss!.rush !== null;
+    for (const e of enemies) if (!isBoss(e.kind) && Math.hypot(e.x - boss!.body.x, e.y - boss!.body.y) < 200 && e.age < 0.1) seen.called.add(e);
+  });
+  return seen;
+}
+
+/** Leaves it with this share of its health. */
+const wound = (run: Expedition, share: number) => (run.boss!.body.health = run.boss!.body.maxHealth * share);
+
+/** Beats it at the next step. */
+function beat(run: Expedition) {
+  const { body } = run.boss!;
+  body.health = 1;
+  body.burning = 1000;
+  for (let i = 0; i < 60; i++) {
+    const step = run.step(STILL);
+    if (step.killed.includes(body)) return step;
+  }
+  throw new Error('It would not fall');
+}
+
+describe('bosses', () => {
+  test('one waits in the lair, asleep until you come in', () => {
+    const run = new Expedition({ gun: NO_GUN }, MODULES, SUITS.mid, 1000, null, 1, 'kiln', true);
+    run.step(STILL);
+    expect(run.boss).toMatchObject({ kind: 'kiln', awake: false });
+    expect(run.enemies).toContain(run.boss!.body);
+    const { x, y } = run.boss!.body;
+    run.player.y = LAIR_HEIGHT - 1;
+    run.step(STILL);
+    expect(run.boss!.awake).toBe(true);
+    expect(run.boss!.body.y).toBeLessThan(LAIR_HEIGHT);
+    expect(Math.hypot(run.boss!.body.x - x, run.boss!.body.y - y)).toBeLessThan(5);
+  });
+
+  test('nobody is there while you are still far away', () => {
+    const run = new Expedition(GOOD, MODULES, SUITS.mid, 1000, null, 1);
+    for (let i = 0; i < 60; i++) run.step(STILL);
+    expect(run.boss).toBeNull();
+  });
+
+  test('crates and exits stay out of the lair', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { crates, exits } = new Expedition(GOOD, MODULES, SUITS.mid, 10, null, seed);
+      for (const { y } of [...crates, ...exits]) expect(y).toBeGreaterThan(LAIR_HEIGHT + 50);
+    }
+  });
+
+  test('it has far more health than anyone else', () => {
+    const run = face('hive');
+    const { toughness } = ZONES[2];
+    expect(run.boss!.body.maxHealth).toBeGreaterThan(BOSSES.hive.health * toughness);
+    expect(BOSSES.hive.health).toBeGreaterThan(5 * 360);
+  });
+
+  test('each has its own way to fight', () => {
+    const [hive, kiln, ram] = BOSS_KINDS.map((kind) => habits(face(kind), 14));
+    expect(hive.called.size).toBeGreaterThanOrEqual(7);
+    expect(hive.marks).toBe(0);
+    expect(kiln.marks).toBeGreaterThanOrEqual(3);
+    expect(kiln.charges).toBe(0);
+    expect(ram.charges).toBeGreaterThanOrEqual(2);
+    for (const { shots } of [hive, kiln, ram]) expect(shots).toBeGreaterThan(8);
+  });
+
+  test.each(BOSS_KINDS)('%s gets worse below half health', (kind) => {
+    const attacks = BOSSES[kind].attacks.filter((a) => a.furious);
+    expect(attacks.length).toBeGreaterThan(0);
+    const run = face(kind);
+    expect(run.boss!.furious).toBe(false);
+    wound(run, FURY - 0.01);
+    expect(run.boss!.furious).toBe(true);
+  });
+
+  test('marked ground only hurts whoever is still on it', () => {
+    const hurtAt = (away: number) => {
+      const run = face('kiln');
+      let hurt = 0;
+      let landed = false;
+      while (!landed) {
+        run.health = 100;
+        run.enemyShots = [];
+        run.enemies = run.enemies.filter((e) => e === run.boss!.body);
+        const mark = run.marks[0];
+        if (mark) Object.assign(run.player, { x: mark.x + mark.radius + away, y: mark.y });
+        const step = run.step(STILL);
+        if (step.landed.length === 0) continue;
+        landed = true;
+        hurt = step.hurt;
+      }
+      return hurt;
+    };
+    expect(hurtAt(-20)).toBeGreaterThan(5);
+    expect(hurtAt(10)).toBe(0);
+  });
+
+  test('you have time to walk off a mark, even with a heavy build', () => {
+    const slowest = 95;
+    for (const { attacks } of Object.values(BOSSES)) {
+      for (const { strike } of attacks) {
+        if (strike.kind === 'marks') expect(slowest * strike.fuse).toBeGreaterThan(strike.radius);
+      }
+    }
+  });
+
+  test('a charge goes where it showed it would', () => {
+    const run = face('ram');
+    while (!run.boss!.rush) run.step(STILL);
+    run.health = 100;
+    const { angle } = run.boss!.rush;
+    // Steps out of the way.
+    Object.assign(run.player, { x: 40, y: LAIR_HEIGHT - 20 });
+    const from = { ...run.boss!.body };
+    while (run.boss!.rush) {
+      run.health = 100;
+      run.step(STILL);
+    }
+    const { x, y } = run.boss!.body;
+    expect(Math.hypot(x - from.x, y - from.y)).toBeGreaterThan(150);
+    expect(Math.cos(Math.atan2(y - from.y, x - from.x) - angle)).toBeGreaterThan(0.95);
+  });
+
+  test('leaving the lair lets it recover, and it does not follow', () => {
+    const run = face('hive');
+    wound(run, 0.5);
+    run.player.y = LAIR_HEIGHT + 200;
+    watch(run, 3, () => (run.player.y = LAIR_HEIGHT + 200));
+    const { body } = run.boss!;
+    expect(body.health / body.maxHealth).toBeCloseTo(0.65, 1);
+    expect(body.y).toBeLessThan(LAIR_HEIGHT);
+  });
+
+  test('fewer of the usual enemies come during the fight', () => {
+    const arrivals = (inside: boolean) => {
+      const run = face('kiln');
+      const seen = new Set<object>();
+      watch(run, 15, ({ enemies }) => {
+        run.player.y = inside ? LAIR_HEIGHT - 100 : LAIR_HEIGHT + 200;
+        for (const e of enemies) seen.add(e);
+      });
+      return seen.size;
+    };
+    expect(arrivals(true)).toBeLessThan(arrivals(false) * 0.6);
+  });
+
+  test('when it falls, so does everything around it, and it leaves loot and a way out', () => {
+    const run = face('hive');
+    watch(run, 8, () => {});
+    expect(run.enemies.length).toBeGreaterThan(3);
+    const before = run.exits.length;
+    const pickups = run.pickups.length;
+    beat(run);
+    expect(run.boss).toBeNull();
+    expect(run.enemies).toHaveLength(0);
+    expect(run.enemyShots).toHaveLength(0);
+    expect(run.haul.boss).toBe('hive');
+    expect(run.exits).toHaveLength(before + 1);
+    expect(run.exits[before].y).toBeLessThan(LAIR_HEIGHT);
+    const left = run.pickups.slice(pickups);
+    expect(left.filter((p) => p.kind === 'core').length).toBeGreaterThanOrEqual(BOSS_LOOT.cores);
+    expect(left.filter((p) => p.kind === 'module' && p.found.tier !== 'common').length).toBeGreaterThanOrEqual(BOSS_LOOT.modules.length);
+    // Within reach of someone who can't leave the map.
+    for (const { x, y } of left) {
+      expect(Math.min(x, MAP_SIZE.width - x, y)).toBeGreaterThan(PLAYER_RADIUS);
+    }
+    // It stays down.
+    run.step(STILL);
+    expect(run.boss).toBeNull();
+  });
+
+  test('bosses shrug off effects that take a share of health', () => {
+    const run = face('hive');
+    run.offer = { choices: [{ boost: 'static', level: 3 }], scrap: 0 };
+    run.choose(0);
+    const { body } = run.boss!;
+    let worst = 0;
+    let shocks = 0;
+    watch(run, 20, (_, { arcs, damage }) => {
+      Object.assign(run.player, { x: body.x, y: body.y + body.radius + 20 });
+      if (arcs.length === 0) return;
+      shocks++;
+      for (const d of damage) if (d.target === body) worst = Math.max(worst, d.damage);
+    });
+    expect(shocks).toBeGreaterThan(0);
+    expect(worst).toBeGreaterThan(0);
+    expect(worst).toBeLessThan(body.maxHealth * 0.06);
+  });
+
+  test('the same boss waits until you beat it and get home', () => {
+    const loot = startingLoot();
+    const haul = { scrap: 0, cores: 0, modules: [] };
+    expect(bank(loot, { ...haul, boss: null }).boss).toBe(loot.boss);
+    expect(bank(loot, { ...haul, boss: loot.boss }).boss).toBe(nextBoss(loot.boss));
+    // All of them come round.
+    expect(new Set([loot.boss, nextBoss(loot.boss), nextBoss(nextBoss(loot.boss))])).toEqual(new Set(BOSS_KINDS));
+  });
+
+  test.each(BOSS_KINDS)('good gear with boosts can beat %s, and basic gear without cannot', (kind) => {
+    const wins = [1, 2, 3].filter((seed) => {
+      const run = new Expedition(GOOD, MODULES, SUITS.mid, 1000, null, seed, kind, true);
+      for (const crate of run.crates) crate.open = true;
+      return explore(run, { zones: 3, boss: true, careful: 0 }, 150).haul.boss === kind;
+    });
+    expect(wins.length).toBeGreaterThan(0);
+    const basic = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 1000, null, 1, kind, true);
+    for (const { boost } of basic.boosts.list) basic.boosts.take({ boost, level: 0 });
+    for (const crate of basic.crates) crate.open = true;
+    expect(explore(basic, { zones: 3, boss: true, careful: 0, plain: true }, 60).haul.boss).toBeNull();
+  }, 20_000);
+});

@@ -84,7 +84,7 @@ test('the test lab has everything, and keeps its work apart from your gear', asy
   await expect(module(page, 'Explosion generator')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Practice' }).tap();
-  await expect(page.getByRole('dialog')).toContainText('Nothing you find is kept');
+  await expect(page.getByRole('dialog')).toContainText('nothing you find is kept');
   await page.getByRole('button', { name: 'Close' }).tap();
   await switchTo(page, 'My gear');
   await expect(module(page, 'Accelerator')).toHaveCount(0);

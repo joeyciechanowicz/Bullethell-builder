@@ -2,7 +2,7 @@ import { ARRIVAL_RATE, ENEMY_KINDS, type EnemyKind, type HordeSetup, LONGEST_ARR
 import { TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { ARENA_SIZE, type Commands, type Loadout } from './arena.ts';
-import { Battle, type BattleStep } from './battle.ts';
+import { Battle, type BattleStep, quietStep } from './battle.ts';
 
 const START = { x: ARENA_SIZE.width / 2, y: ARENA_SIZE.height / 2 };
 /** Enemies never arrive closer to the player than this. */
@@ -31,7 +31,7 @@ export class HordeFight extends Battle {
   }
 
   step(commands: Commands): BattleStep {
-    if (this.outcome === 'lost') return { fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [] };
+    if (this.outcome === 'lost') return quietStep();
     const result = this.attack(commands, () => this.arrive());
     if (this.outcome === 'won') return result;
     this.defend(result);

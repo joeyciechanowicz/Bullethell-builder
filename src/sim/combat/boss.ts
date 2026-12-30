@@ -1,0 +1,167 @@
+import {
+  BOSS_DISTANCE, BOSSES, type BossAttack, type BossDef, type BossKind, type BossStrike, FIRST_REST, FURIOUS_REST, FURY, MENDING,
+} from '../content/bosses.ts';
+import type { EnemyKind } from '../content/enemies.ts';
+import { TICKS_PER_SECOND } from '../content/tuning.ts';
+import type { Enemy } from './battle.ts';
+
+const DT = 1 / TICKS_PER_SECOND;
+const FULL_TURN = Math.PI * 2;
+
+type Spot = { x: number; y: number };
+type Charge = Extract<BossStrike, { kind: 'charge' }>;
+
+/** Ground that is about to blow up. */
+export interface Mark extends Spot {
+  radius: number;
+  damage: number;
+  /** Seconds from when it showed up until it goes off. */
+  fuse: number;
+  left: number;
+}
+
+/** What a boss can do to the battle around it. */
+export interface BossActs {
+  shoot(from: Spot, angle: number, speed: number, damage: number): void;
+  mark(at: Spot, radius: number, fuse: number, damage: number): void;
+  call(kind: EnemyKind, at: Spot): void;
+  random(): number;
+}
+
+/** Decides what a boss does next. Its body is an enemy like any other. */
+export class Boss {
+  /** Only fights while the player is in its lair. */
+  awake = false;
+  /** A charge under way, or about to be. */
+  rush: { angle: number; aim: number; left: number; charge: Charge } | null = null;
+  readonly kind: BossKind;
+  readonly body: Enemy;
+  private readonly def: BossDef;
+  private readonly home: Spot;
+  private attack: BossAttack | null = null;
+  private attacks = 0;
+  private beat = 0;
+  private left = FIRST_REST;
+  /** Where rings and lines point. */
+  private angle = 0;
+
+  constructor(kind: BossKind, body: Enemy) {
+    this.kind = kind;
+    this.def = BOSSES[kind];
+    this.body = body;
+    this.home = { x: body.x, y: body.y };
+  }
+
+  get furious(): boolean {
+    return this.body.health <= this.body.maxHealth * FURY;
+  }
+
+  /** How far it is into the warning before an attack, from 0 to 1. */
+  get winding(): number {
+    return this.attack && this.beat === 0 ? 1 - this.left / this.attack.wind : 0;
+  }
+
+  step(player: Spot, acts: BossActs): void {
+    const { body } = this;
+    if (!this.awake) {
+      body.health = Math.min(body.maxHealth, body.health + body.maxHealth * MENDING * DT);
+      this.attack = this.rush = null;
+      this.left = FIRST_REST;
+      return;
+    }
+    if (this.rush) return this.charge(acts);
+    this.left -= DT;
+    if (this.left > 0) return;
+    const { attack } = this;
+    if (!attack) {
+      const { attacks } = this.def;
+      // Those it can't do yet are passed over.
+      do this.attack = attacks[this.attacks++ % attacks.length];
+      while (this.attack.furious && !this.furious);
+      this.beat = 0;
+      this.left = this.attack.wind;
+    } else if (this.beat === attack.beats) {
+      this.attack = null;
+      this.left = attack.rest * (this.furious ? FURIOUS_REST : 1);
+    } else {
+      this.strike(attack.strike, player, acts);
+      this.beat++;
+      this.left += attack.every;
+    }
+  }
+
+  /** Units per second it wants to go, before anything slows it. */
+  heading(player: Spot): { vx: number; vy: number; steady: boolean } {
+    const { body, rush, home } = this;
+    if (rush) {
+      const speed = rush.aim > 0 ? 0 : rush.charge.speed;
+      return { vx: Math.cos(rush.angle) * speed, vy: Math.sin(rush.angle) * speed, steady: true };
+    }
+    const goal = this.awake ? player : home;
+    const dx = goal.x - body.x;
+    const dy = goal.y - body.y;
+    const distance = Math.hypot(dx, dy) || 1;
+    const { speed } = this.def;
+    if (!this.awake) return distance < 5 ? { vx: 0, vy: 0, steady: true } : { vx: (dx / distance) * speed, vy: (dy / distance) * speed, steady: true };
+    if (distance > BOSS_DISTANCE) return { vx: (dx / distance) * speed, vy: (dy / distance) * speed, steady: false };
+    return { vx: (-dy / distance) * speed * 0.5 * body.turn, vy: (dx / distance) * speed * 0.5 * body.turn, steady: false };
+  }
+
+  private strike(strike: BossStrike, player: Spot, acts: BossActs): void {
+    const { body } = this;
+    const toPlayer = Math.atan2(player.y - body.y, player.x - body.x);
+    switch (strike.kind) {
+      case 'ring':
+        this.ring(strike.shots, strike.speed, strike.damage, acts);
+        this.angle += strike.turn ?? FULL_TURN / strike.shots / 2;
+        return;
+      case 'fan':
+        for (let i = 0; i < strike.shots; i++) {
+          const aside = (i / (strike.shots - 1) - 0.5) * strike.spread;
+          acts.shoot(body, toPlayer + aside, strike.speed, strike.damage);
+        }
+        return;
+      case 'marks':
+        for (let i = 0; i < strike.count; i++) {
+          const out = i === 0 ? 0 : strike.spread * Math.sqrt(acts.random());
+          const angle = acts.random() * FULL_TURN;
+          acts.mark({ x: player.x + Math.cos(angle) * out, y: player.y + Math.sin(angle) * out }, strike.radius, strike.fuse, strike.damage);
+        }
+        return;
+      case 'lines': {
+        if (this.beat === 0) this.angle = toPlayer;
+        const out = body.radius + strike.step * (this.beat + 0.5);
+        for (let i = 0; i < strike.arms; i++) {
+          const angle = this.angle + (i / strike.arms) * FULL_TURN;
+          acts.mark({ x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out }, strike.radius, strike.fuse, strike.damage);
+        }
+        return;
+      }
+      case 'call':
+        for (let i = 0; i < strike.count; i++) {
+          const angle = ((i + acts.random()) / strike.count) * FULL_TURN;
+          const out = body.radius + 40;
+          acts.call(strike.enemy, { x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out });
+        }
+        return;
+      case 'charge':
+        this.rush = { angle: toPlayer, aim: strike.aim, left: strike.seconds, charge: strike };
+    }
+  }
+
+  private charge(acts: BossActs): void {
+    const rush = this.rush!;
+    if (rush.aim > 0) {
+      rush.aim -= DT;
+      return;
+    }
+    rush.left -= DT;
+    if (rush.left > 0) return;
+    this.rush = null;
+    this.ring(rush.charge.shots, rush.charge.shotSpeed, rush.charge.damage, acts);
+  }
+
+  private ring(shots: number, speed: number, damage: number, acts: BossActs): void {
+    for (let i = 0; i < shots; i++) acts.shoot(this.body, this.angle + (i / shots) * FULL_TURN, speed, damage);
+  }
+}

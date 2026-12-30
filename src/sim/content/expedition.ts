@@ -1,8 +1,12 @@
-import type { EnemyKind } from './enemies.ts';
+import { type FoeKind, FOES, isBoss } from './bosses.ts';
+import { ENEMIES, type EnemyKind } from './enemies.ts';
+import type { Tier } from './loot.ts';
 
-export const MAP_SIZE = { width: 1300, height: 9000 };
 /** You set out from the bottom of the map, and each zone further up is worse. */
 export const ZONE_HEIGHT = 3000;
+/** At the very top, beyond the crates and the exits, where a boss waits. Part of the last zone. */
+export const LAIR_HEIGHT = 900;
+export const MAP_SIZE = { width: 1300, height: ZONE_HEIGHT * 3 + LAIR_HEIGHT };
 
 export interface Zone {
   name: string;
@@ -77,6 +81,20 @@ export const DROPS: Readonly<Record<EnemyKind, { scrap: number; module: number }
   shooter: { scrap: 3, module: 0.05 },
   brute: { scrap: 10, module: 0.25 },
 };
+
+/** What a boss leaves behind, besides a way out. */
+export const BOSS_LOOT: Readonly<{ scrap: number; cores: number; modules: readonly Tier[] }> = {
+  scrap: 80,
+  cores: 2,
+  modules: ['rare', 'rare', 'rare'],
+};
+/** While a boss is fighting, only this share of the usual enemies come. */
+export const BOSS_QUIET = 0.3;
+/** A practice run that starts at a boss is as dangerous as after this many minutes, with a boost from this many crates. */
+export const REHEARSAL = { minutes: 5, crates: 15 };
+
+/** What an enemy's health counts as for effects that take or give a share of it. Bosses have far more than anyone else. */
+export const healthForShares = (kind: FoeKind, most: number): number => (isBoss(kind) ? (most * ENEMIES.brute.health) / FOES[kind].health : most);
 
 export const CRATE_CHOICES = 3;
 export const CRATE_SECONDS = 1.2;

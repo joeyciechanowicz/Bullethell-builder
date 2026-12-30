@@ -869,6 +869,13 @@ select {
   text-shadow: 0 0 6px var(--ground);
 }
 
+.plan-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  align-items: start;
+  gap: 8px 14px;
+}
+
 .wanted {
   display: grid;
   gap: 4px;
@@ -1042,6 +1049,25 @@ select {
 .where {
   display: grid;
   line-height: 1.25;
+}
+
+.boss-health {
+  width: 100px;
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: #4a4159;
+  overflow: hidden;
+}
+
+.boss-health i {
+  display: block;
+  height: 100%;
+  background: #ff4a4a;
+}
+
+.beaten {
+  color: var(--accent);
 }
 
 .choice small {

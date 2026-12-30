@@ -1,8 +1,9 @@
 import { BOOST } from '../content/boosts.ts';
+import { type BossKind, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
-  BIGGEST_CROWD, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS, FIERCER, GUARD_DISTANCE, MAP_SIZE, MODULE_REACH,
-  SCRAP_INSTEAD, SCRAP_REACH, ZONE_HEIGHT, ZONES,
+  BIGGEST_CROWD, BOSS_LOOT, BOSS_QUIET, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
+  FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MAP_SIZE, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, ZONE_HEIGHT, ZONES,
 } from '../content/expedition.ts';
 import { carriedWeight, type Found, rollFound } from '../content/loot.ts';
 import type { ModuleId } from '../content/modules.ts';
@@ -10,19 +11,24 @@ import { moveSpeed, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
 import type { ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
-import type { Commands, Loadout } from './arena.ts';
-import { Battle, type BattleStep, type Enemy } from './battle.ts';
+import { type Commands, keepInside, type Loadout } from './arena.ts';
+import { Battle, type BattleStep, type Enemy, quietStep } from './battle.ts';
 import { type BoostChoice, Boosts } from './boosts.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 const START = { x: MAP_SIZE.width / 2, y: MAP_SIZE.height - 200 };
 /** Enemies arrive between these distances, out of sight on a phone. */
 const ARRIVAL = { nearest: 620, furthest: 820 };
+const LAIR = { x: MAP_SIZE.width / 2, y: LAIR_HEIGHT * 0.45 };
+/** How far from its lair a boss shows up. */
+const BOSS_SIGHT = 550;
 /** Enemies left this far behind give up. */
 const FORGOTTEN = 1500;
 const GUARD_SPREAD = 170;
 /** Between the loot of a crate's guards and whatever else the last one had. */
 const LOOT_APART = 24;
+/** From where a boss fell to its loot, clear of the way out that opens there. */
+const BOSS_LOOT_APART = 130;
 /** No crates this close to where you set out, so you have a moment to get going. */
 const QUIET_START = 450;
 /** Crates and exits keep clear of each other and of the walls. */
@@ -35,6 +41,8 @@ export interface Haul {
   scrap: number;
   cores: number;
   modules: Found[];
+  /** The boss you beat. */
+  boss: BossKind | null;
 }
 
 interface Spot {
@@ -69,13 +77,15 @@ export interface ExpeditionStep extends BattleStep {
 /** A run through the map: fight, gather, and leave before it is too much. */
 export class Expedition extends Battle {
   outcome: 'out there' | 'home' | 'lost' = 'out there';
-  readonly haul: Haul = { scrap: 0, cores: 0, modules: [] };
+  readonly haul: Haul = { scrap: 0, cores: 0, modules: [], boss: null };
   readonly crates: Crate[];
   readonly exits: Exit[];
   pickups: Pickup[] = [];
   offer: Offer | null = null;
   /** The module that turns up more often this time. */
   readonly wanted: ModuleId | null;
+  /** Who waits at the end. */
+  readonly bossKind: BossKind;
   deepest = 0;
   readonly boosts: Boosts;
 
@@ -95,9 +105,11 @@ export class Expedition extends Battle {
 
   constructor(
     loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, wanted: ModuleId | null, seed = 1,
+    boss: BossKind = 'hive', rehearse = false,
   ) {
     super(loadout, catalog, suit, projectileLimit, START, MOST_ENEMIES, seed, MAP_SIZE);
     this.wanted = wanted;
+    this.bossKind = boss;
     this.boosts = new Boosts(loadout);
     this.luck = createRandom(seed ^ 0x5eed);
     this.worn = buildLoad(loadout.gun, catalog).weight + (loadout.shield ? buildLoad(loadout.shield, catalog).weight : 0);
@@ -119,6 +131,7 @@ export class Expedition extends Battle {
         return { x, y, zone, progress: 0, guarded: false, open: false };
       }),
     );
+    if (rehearse) this.skipToLair();
   }
 
   /** 0 for the first zone, where you set out. */
@@ -133,11 +146,12 @@ export class Expedition extends Battle {
 
   step(commands: Commands): ExpeditionStep {
     if (this.outcome !== 'out there' || this.offer) {
-      return { fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [], found: [] };
+      return { ...quietStep(), found: [] };
     }
     const result: ExpeditionStep = { ...this.attack(commands, () => this.arrive()), found: [] };
     for (const enemy of result.killed) {
-      this.drop(enemy);
+      if (isBoss(enemy.kind)) this.dropFromBoss(enemy);
+      else this.drop(enemy);
       this.fall(enemy);
     }
     this.defend(result);
@@ -167,6 +181,18 @@ export class Expedition extends Battle {
       this.updateSpeed();
     }
     this.offer = null;
+  }
+
+  /** As if you had come all the way, taking boosts at random. */
+  private skipToLair(): void {
+    this.tick = REHEARSAL.minutes * 60 * TICKS_PER_SECOND;
+    for (let i = 0; i < REHEARSAL.crates; i++) {
+      this.crates[i].open = this.crates[i].guarded = true;
+      this.offer = this.fill(this.crates[i]);
+      this.choose(Math.floor(this.luck() * this.offer.choices.length));
+    }
+    Object.assign(this.player, { x: LAIR.x, y: LAIR_HEIGHT + 200 });
+    this.deepest = this.zone;
   }
 
   private addScrap(amount: number): void {
@@ -214,7 +240,7 @@ export class Expedition extends Battle {
     this.charge += Math.min(near.length, BOOST.staticMost) * DT;
     if (this.charge < BOOST.staticFull) return;
     this.charge = 0;
-    for (const enemy of near) this.zap(this.player, enemy, enemy.maxHealth * share, 0, result);
+    for (const enemy of near) this.zap(this.player, enemy, healthForShares(enemy.kind, enemy.maxHealth) * share, 0, result);
   }
 
   /** Burn that comes with an arc. */
@@ -228,8 +254,9 @@ export class Expedition extends Battle {
   }
 
   /** What boosts do when an enemy dies. */
-  private fall({ x, y, maxHealth, burning, chilled }: Enemy): void {
+  private fall({ x, y, kind, maxHealth: most, burning, chilled }: Enemy): void {
     const { boosts } = this;
+    const maxHealth = healthForShares(kind, most);
     const shatter = chilled > SLOWED && boosts.level('shatter') > 0 ? BOOST.shatter : 1;
     const blast = maxHealth * BOOST.volatile * boosts.level('volatile') * shatter;
     if (blast > 0) this.projectiles.burst({ damage: blast, burn: 0, chill: 0 }, x, y, BOOST.volatileReach);
@@ -243,10 +270,23 @@ export class Expedition extends Battle {
       .forEach(({ e }) => (e.burning += fire));
   }
 
+  /** A boss shows up as you come near its lair, and fights while you are in it. */
+  private stir(): void {
+    const { player, boss, haul, danger } = this;
+    if (boss) {
+      boss.awake = player.y < LAIR_HEIGHT;
+      if (boss.body.y > LAIR_HEIGHT - boss.body.radius) boss.body.y = LAIR_HEIGHT - boss.body.radius;
+    } else if (!haul.boss && player.y < LAIR_HEIGHT + BOSS_SIGHT) {
+      this.addBoss(this.bossKind, { ...LAIR }, ZONES[ZONES.length - 1].toughness * danger);
+    }
+  }
+
   private arrive(): void {
     const { player } = this;
+    this.stir();
     this.enemies = this.enemies.filter((e) => {
       if (Math.hypot(e.x - player.x, e.y - player.y) < FORGOTTEN) return true;
+      if (e === this.boss?.body) this.boss = null;
       const crate = this.posts.get(e);
       this.posts.delete(e);
       // With nobody left to beat for its loot, a fresh set waits for you to come back.
@@ -256,8 +296,9 @@ export class Expedition extends Battle {
     const zone = ZONES[this.zone];
     const { danger } = this;
     this.fierceness = 1 + (danger - 1) * FIERCER;
-    this.arriving += zone.rate * danger * DT;
-    const most = zone.most * Math.min(BIGGEST_CROWD, danger);
+    const quiet = this.boss?.awake ? BOSS_QUIET : 1;
+    this.arriving += zone.rate * danger * quiet * DT;
+    const most = zone.most * Math.min(BIGGEST_CROWD, danger) * quiet;
     while (this.arriving >= 1) {
       this.arriving--;
       if (this.enemies.length < most) this.add(this.pickKind(), this.nearby(), zone.toughness * danger);
@@ -301,8 +342,33 @@ export class Expedition extends Battle {
     }
   }
 
+  /** Loot all around, and a way out where it fell. */
+  private dropFromBoss({ x, y }: Enemy): void {
+    const { danger } = this;
+    const zone = ZONES.length - 1;
+    this.haul.boss = this.bossKind;
+    this.exits.push({ x, y, zone, progress: 0 });
+    const { scrap, cores, modules } = BOSS_LOOT;
+    const count = 1 + cores + modules.length;
+    let placed = 0;
+    const place = () => {
+      const angle = (placed++ / count) * Math.PI * 2;
+      const at = { x: x + Math.cos(angle) * BOSS_LOOT_APART, y: y + Math.sin(angle) * BOSS_LOOT_APART };
+      keepInside(at, MODULE_REACH, this.size);
+      return at;
+    };
+    this.pickups.push({ ...place(), kind: 'scrap', amount: scrap * ZONES[zone].scrap * danger });
+    for (let i = 0; i < cores; i++) this.pickups.push({ ...place(), kind: 'core' });
+    for (const tier of modules) {
+      const found = rollFound(zone, this.wanted, this.luck, danger);
+      // At least this good.
+      this.pickups.push({ ...place(), kind: 'module', found: found.tier === 'epic' ? found : { ...found, tier } });
+    }
+  }
+
   private drop(enemy: Enemy): void {
-    const { x, y, kind } = enemy;
+    const { x, y } = enemy;
+    const kind = enemy.kind as EnemyKind;
     const { danger } = this;
     const zone = zoneAt(y);
     const { scrap, module } = DROPS[kind];

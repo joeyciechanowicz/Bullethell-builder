@@ -65,6 +65,8 @@ test('what was brought home is kept, and shown before the next expedition', asyn
   await page.getByRole('button', { name: 'Explore' }).tap();
   const stores = page.getByRole('region', { name: 'Stores' });
   await expect(stores).toContainText('120 scrap, 1 core');
+  // Saved before there were bosses, so the first one waits.
+  await expect(page.getByRole('dialog')).toContainText('The Hive waits beyond the core');
   await expect(stores.getByRole('listitem')).toHaveText(['Gate Rare 1★']);
   await expect(page.getByRole('combobox', { name: 'Look for' })).toHaveValue('warhead');
 });
@@ -193,6 +195,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const found = (await modules.getByRole('listitem').first().textContent())!;
     await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
     await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare Better`));
+    await boosts.evaluate((list) => list.before(Object.assign(document.createElement('p'), { textContent: 'You beat The Kiln.' })));
     for (const button of await result.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
     const name = found.replace(/( × \d+)?( (Rare|Epic))?( New| Better)?$/, '');
     await result.getByRole('button', { name: 'Back to builder' }).tap();
