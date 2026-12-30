@@ -1,6 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ALL_STARTERS } from '../sim/content/starters.ts';
+import { ALL_STARTERS, SHOWCASES } from '../sim/content/starters.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import { gradeOf, STARS } from '../sim/content/loot.ts';
 import { BEST_GRADE, GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
@@ -304,7 +304,7 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, onLoad, onClo
 
       <h3>Starter {kind}s</h3>
       <ul class="build-list">
-        {ALL_STARTERS[kind].map((s) => (
+        {[...ALL_STARTERS[kind], ...(mode === 'lab' ? SHOWCASES[kind] : [])].map((s) => (
           <li key={s.name}>
             <span>
               {s.name}

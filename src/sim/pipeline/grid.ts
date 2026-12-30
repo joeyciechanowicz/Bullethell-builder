@@ -58,7 +58,7 @@ export function moduleDef(catalog: ModuleCatalog, { module, grade }: Pick<Placem
   return graded(catalog[module], grade);
 }
 
-export type PlacementProblem = 'out-of-bounds' | 'overlap' | 'too-heavy' | 'too-much-power';
+export type PlacementProblem = 'out-of-bounds' | 'overlap' | 'too-heavy' | 'too-much-power' | 'one-of-a-kind';
 export type PlacementResult = { ok: true } | { ok: false; problem: PlacementProblem; message: string };
 
 /**
@@ -87,6 +87,10 @@ export function checkPlacement(
     if (cells.some((c) => taken.some((t) => t.x === c.x && t.y === c.y))) {
       return fail('overlap', `${otherDef.name} is in the way`);
     }
+  }
+
+  if (def.most && others.filter((p) => p.module === placement.module).length >= def.most) {
+    return fail('one-of-a-kind', def.most === 1 ? `There is only one ${def.name}` : `There are only ${def.most} ends to a ${def.name}`);
   }
 
   // Moving a module adds no load, so it stays possible even when the suit is overloaded.
@@ -119,6 +123,8 @@ export interface GridNode {
   links: (Link | null)[];
   /** Input ports that have something feeding them. */
   fedInputs: boolean[];
+  /** The other end, for modules that come in two. Packets leave from there, so its links are swapped with this one's. */
+  partner: GridNode | null;
   /** Modules sharing at least one edge, with the number of shared edges. */
   neighbours: { index: number; edges: number }[];
 }
@@ -138,6 +144,7 @@ export function compileGrid(build: Build, catalog: ModuleCatalog): GridNode[] {
         shape,
         links: def.outputs.map(() => null),
         fedInputs: def.inputs.map(() => false),
+        partner: null,
         neighbours: [],
       };
     })
@@ -179,7 +186,22 @@ export function compileGrid(build: Build, catalog: ModuleCatalog): GridNode[] {
     }
     node.neighbours = [...edges].sort((a, b) => a[0] - b[0]).map(([index, n]) => ({ index, edges: n }));
   });
+
+  const [here, there] = nodes.filter((n) => n.def.linked);
+  if (there) {
+    here.partner = there;
+    there.partner = here;
+    [here.links, there.links] = [there.links, here.links];
+  }
   return nodes;
+}
+
+/** Which ports have what they need. The other end of a pair can make up for one that is open here. */
+export function connections({ links, fedInputs, partner }: GridNode): { inputs: boolean[]; outputs: boolean[] } {
+  const outputs = (partner?.links ?? links).map((l) => l !== null);
+  if (!partner) return { inputs: fedInputs, outputs };
+  const needed = partner.fedInputs.some(Boolean);
+  return { inputs: fedInputs.map((fed) => fed || needed), outputs: outputs.map((out) => out || !needed) };
 }
 
 function cellOrder(node: GridNode, width: number): number {
@@ -210,16 +232,18 @@ export function layoutWarnings(build: Build, catalog: ModuleCatalog, kind: GridK
   }
   for (const node of nodes) {
     const placementId = node.placement.id;
+    const { inputs, outputs } = connections(node);
+    if (node.def.linked && !node.partner) warnings.push({ placementId, message: `${node.def.name} needs its other end` });
     // In a shield, open outputs are the way out.
-    if (kind === 'gun' && node.links.some((l) => l === null)) {
+    if (kind === 'gun' && outputs.includes(false)) {
       warnings.push({ placementId, message: `${node.def.name} has an output that leads nowhere` });
     }
-    if (node.def.inputs.length > 0 && !node.fedInputs.some(Boolean)) {
+    if (inputs.length > 0 && !inputs.includes(true)) {
       warnings.push({ placementId, message: `${node.def.name} has nothing feeding it` });
     }
   }
   for (const node of nodes) {
-    if (!node.def.pulse) continue;
+    if (!node.def.pulse && !node.def.siphon) continue;
     // Reflectors send hits back, so they have nothing to store.
     const charged = node.neighbours.some(({ index }) => nodes[index].def.stopsHits && nodes[index].def.outputs.length > 0);
     if (!charged) warnings.push({ placementId: node.placement.id, message: `${node.def.name} touches nothing that absorbs hits` });

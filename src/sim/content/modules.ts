@@ -36,6 +36,8 @@ const ABSORBER_CHARGE = 15;
 /** Heat per point of damage, on top of what every module pays. */
 const ABSORBER_HEAT = 1;
 const REFLECTOR_HEAT = 0.75;
+const SUNHEART_CHARGE = 40;
+const SINGULARITY_PULL = 130;
 export const DEFAULT_GATE_THRESHOLD = 40;
 
 /** Unrotated modules point up: packets enter from the south and leave to the north. */
@@ -541,6 +543,83 @@ const defs = [
     venting: 6,
     pulse: { capacity: 40, radius: 170, heat: 12, energy: 8 },
   },
+  {
+    id: 'siphon',
+    name: 'Siphon',
+    description: 'Charges the battery with every hit absorbed by what it touches',
+    cells: shape('#', '#'),
+    inputs: [],
+    outputs: [],
+    weight: 6,
+    idlePower: 0,
+    heatCapacity: 60,
+    venting: 8,
+    most: 1,
+    siphon: { energyPerDamage: 1.5 },
+  },
+  {
+    id: 'echo-chamber',
+    name: 'Echo chamber',
+    description: 'Every fourth packet comes out twice. None is ever echoed more than once',
+    cells: shape('#', '#'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 6,
+    idlePower: 3,
+    heatCapacity: 80,
+    venting: 8,
+    most: 1,
+    echo: { every: 4 },
+    process: (p) => ({ ticks: 4, outputs: [p] }),
+  },
+  {
+    id: 'sunheart',
+    name: 'Sunheart',
+    description: 'Adds 40 charge and never overheats. Its heat goes into whatever it touches',
+    cells: shape('##', '##'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 14,
+    idlePower: 8,
+    heatCapacity: 100,
+    venting: 0,
+    most: 1,
+    fireproof: true,
+    conducts: 3,
+    process: (p, { efficiency }) => {
+      const added = SUNHEART_CHARGE * efficiency;
+      return { ticks: 12, nominalDamage: SUNHEART_CHARGE, outputs: [{ ...p, charge: p.charge + added, momentum: p.momentum + added }] };
+    },
+  },
+  {
+    id: 'singularity-barrel',
+    name: 'Singularity barrel',
+    description: 'Each shot drags everything near what it hits together. Made for blasts',
+    cells: shape('##', '##'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [],
+    weight: 10,
+    idlePower: 4,
+    heatCapacity: 100,
+    venting: 9,
+    most: 1,
+    process: (p) => ({ ticks: 6, shot: shot(p, 1, { pellets: 1, spread: 0.02, range: 0.9, pull: SINGULARITY_PULL }) }),
+  },
+  {
+    id: 'phase-link',
+    name: 'Phase link',
+    description: 'Comes in two ends. Whatever goes into one comes out of the other',
+    cells: shape('#'),
+    inputs: [{ x: 0, y: 0, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 1,
+    idlePower: 1,
+    heatCapacity: 40,
+    venting: 4,
+    most: 2,
+    linked: true,
+    process: (p) => ({ ticks: 2, outputs: [p] }),
+  },
   conduit('conduit', 'Conduit', N),
   conduit('conduit-right', 'Right-turn conduit', E),
   conduit('conduit-left', 'Left-turn conduit', W),
@@ -571,13 +650,13 @@ function absorb(p: Packet, most: number, bonus: number, ticks: number, heatPerDa
   return { ticks, nominalDamage: cost, heat: cost * heatPerDamage, absorbed, outputs: [left.charge > 0 ? left : null] };
 }
 
-type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'pierce' | 'mine' | 'pulse'>>;
+type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'pierce' | 'mine' | 'pulse' | 'pull'>>;
 
 /** `share` is how much of the packet's damage the barrel gets out of it. */
 function shot(packet: Packet, share: number, barrel: Barrel): Shot {
   const { charge, momentum, burn, blast, chill } = scaled(packet, share);
   const velocity = momentum / charge;
-  return { damage: momentum, charge, velocity, burn, blast, chill, pierce: 0, mine: false, pulse: 0, ...barrel };
+  return { damage: momentum, charge, velocity, burn, blast, chill, pierce: 0, mine: false, pulse: 0, pull: 0, ...barrel };
 }
 
 export type ModuleId = (typeof defs)[number]['id'];
@@ -600,10 +679,19 @@ const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'rail-barrel',
   'nova-ring',
   'mine-layer',
+  'echo-chamber',
+  'sunheart',
+  'singularity-barrel',
+  'phase-link',
   // Absorbers make more heat than the power they use, so in a shield hits would charge the battery.
   'heat-engine',
 ]);
-const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter']);
+const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter', 'siphon']);
+
+/** One of a kind, and only ever found on bosses. */
+export const LEGENDARIES: readonly ModuleId[] = (Object.keys(MODULES) as ModuleId[]).filter((id) => MODULES[id].most);
+
+export const isLegendary = (module: ModuleId): boolean => LEGENDARIES.includes(module);
 
 /** Whether a module can go in this kind of grid. Routing and cooling work in both. */
 export function worksIn(module: string, kind: GridKind): boolean {

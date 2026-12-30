@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FOUND_FROM } from '../src/sim/content/loot.ts';
+import { LEGENDARIES } from '../src/sim/content/modules.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 
@@ -212,13 +213,20 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(page.getByRole('status')).toContainText('Loaded Twin charge');
     expect(await gridHeight()).toBeCloseTo(before, 0);
 
+    // The one that takes the most explaining.
+    await load(page, 'Phase echo');
+    await module(page, 'Echo chamber').tap();
+    await page.getByRole('button', { name: 'Details' }).tap();
+    await expect(details).toContainText('Legendary');
+    expect(await cutOff(page, '.inspector p', edges)).toEqual([]);
+
     // The shield gets the very same space.
     await openGrid(page, 'Shield');
     await load(page, 'Mirror shield');
     if (upright) await everyGroupFits(page, edges);
     await page.locator('.tabs button').last().tap();
-    // The second one has the most to say.
-    for (const shield of ['Mirror shield', 'Shockwave shield']) {
+    // The last one has the most to say.
+    for (const shield of ['Mirror shield', 'Siphon shield', 'Shockwave shield']) {
       await load(page, shield);
       await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
       expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
@@ -258,10 +266,10 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await reserveEdges(page, edges);
   // One upgrade short of the best, with the most to say.
   const modules = Object.fromEntries(FOUND_FROM.flat().map((id, i) => [id, { grade: 13, spare: i === 1 ? 768 : 0 }]));
-  await page.addInitScript((modules) => {
+  await page.addInitScript(({ modules, legendaries }) => {
     localStorage.setItem('gun-builder.mode', '"gear"');
-    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, wanted: null, started: true }));
-  }, modules);
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, legendaries, wanted: null, started: true }));
+  }, { modules, legendaries: LEGENDARIES });
   await page.goto('/');
   expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
   await everyGroupFits(page, edges);
@@ -290,6 +298,38 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await everyGroupFits(page, edges);
   await page.getByRole('button', { name: 'Explore' }).tap();
   expect(await cutOff(page, '.dialog-action button', edges)).toEqual([]);
+});
+
+test('a legendary can only be placed once', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 674 });
+  await openEmpty(page);
+  await (await showInPalette(page, 'Phase link')).tap();
+  const link = module(page, 'Phase link');
+  for (const [x, count] of [[1.5, 1], [3.5, 2], [5.5, 2]] as const) {
+    const at = await cellAt(page, x, 1.5);
+    await page.touchscreen.tap(at.x, at.y);
+    await expect(link).toHaveCount(count);
+  }
+  // Tapping it again points out the one you have.
+  await page.touchscreen.tap(...Object.values(await cellAt(page, 5.5, 3.5)) as [number, number]);
+  await expect(page.getByRole('button', { name: 'Rotate' })).toBeDisabled();
+  await palette(page, 'Phase link').tap();
+  await expect(page.getByRole('status')).toHaveText('Phase link is placed already');
+  await expect(link.first()).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Remove' }).tap();
+  await expect(link).toHaveCount(1);
+});
+
+test('what you wear only lists legendaries you have found', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('gun-builder.mode', '"gear"');
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 0, cores: 0, modules: {}, legendaries: ['sunheart', 'nonsense'], started: false }));
+  });
+  await page.goto('/');
+  await (await showInPalette(page, 'Sunheart')).tap();
+  await expect(palette(page, 'Echo chamber')).toHaveCount(0);
+  await openGrid(page, 'Shield');
+  await expect(page.getByRole('group', { name: 'Kind of module' }).getByRole('button', { name: 'Legendary' })).toHaveCount(0);
 });
 
 test('modules can be picked up, and removed, from an upright phone', async ({ page }) => {

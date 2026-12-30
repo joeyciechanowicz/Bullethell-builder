@@ -219,7 +219,6 @@ function historyRows(build: Build, steps: TraceStep[]): ComponentChildren[] {
 function notesFor(build: Build, step: TraceStep): string[] {
   const { before, after } = step;
   const notes: string[] = [];
-  if (!before) notes.push('new slug');
   if (step.split) notes.push('split in two');
   if (step.joined > 0) notes.push(`joined ${step.joined} others`);
   if (before && after && !step.split && step.joined === 0) {
@@ -231,6 +230,7 @@ function notesFor(build: Build, step: TraceStep): string[] {
     if (after.chill !== before.chill) notes.push(`+${tidy(after.chill - before.chill)} chill`);
   }
   const module = build.placements.find((p) => p.id === step.placementId)?.module;
+  if (!before) notes.unshift(module && MODULES[module as ModuleId].echo ? 'an echo' : 'new slug');
   if (step.efficiency !== null && module && dependsOnEfficiency(module)) {
     if (step.efficiency > 1) notes.push(`cool: ${BONUS}`);
     if (step.efficiency < 1) notes.push(`too hot: ${PENALTY}`);

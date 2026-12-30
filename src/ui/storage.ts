@@ -1,7 +1,7 @@
 import { type Level, type Loot, startingLoot, withCopy, withStartingSet } from '../sim/collection.ts';
 import { BOSS_KINDS, type BossKind } from '../sim/content/bosses.ts';
 import { gradeOf, TIERS, worthOf, zoneOf } from '../sim/content/loot.ts';
-import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ENEMY_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
 import { BEST_GRADE, GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
@@ -164,9 +164,11 @@ function readLevel(stored: Record<string, unknown>): Level | undefined {
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
-  const loot: Loot = { scrap: 0, cores: 0, modules: {}, wanted: null, boss: 'hive' };
+  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], wanted: null, boss: 'hive' };
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
+  const { legendaries } = data;
+  if (Array.isArray(legendaries)) loot.legendaries = LEGENDARIES.filter((id) => legendaries.includes(id));
   if (isLoot(data.wanted)) loot.wanted = data.wanted;
   if (BOSS_KINDS.includes(data.boss as BossKind)) loot.boss = data.boss as BossKind;
   for (const [id, stored] of Object.entries(isRecord(data.modules) ? data.modules : {})) {

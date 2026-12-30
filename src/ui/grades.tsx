@@ -1,13 +1,13 @@
-import { STARS, starsOf, type Tier, tierOf } from '../sim/content/loot.ts';
+import { type Prize, STARS, starsOf, tierOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { gainAt } from '../sim/pipeline/graded.ts';
 
-export const TIER_NAMES: Record<Tier, string> = { common: 'Common', rare: 'Rare', epic: 'Epic' };
+export const TIER_NAMES: Record<Prize['tier'], string> = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
 /** Short enough for a line of text, such as "Rare 3★". */
 export const gradeName = (grade: number): string => `${TIER_NAMES[tierOf(grade)]} ${starsOf(grade)}★`;
 
-export function TierName({ tier }: { tier: Tier }) {
+export function TierName({ tier }: Pick<Prize, 'tier'>) {
   return <b class={`tier-${tier}`}> {TIER_NAMES[tier]}</b>;
 }
 

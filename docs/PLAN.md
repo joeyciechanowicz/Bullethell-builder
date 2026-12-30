@@ -209,7 +209,7 @@ plates and brutes for absorbers.
 
 Decided for later:
 
-- Blocked hits charge the battery only through a **rare** module, the siphon.
+- Blocked hits charge the battery only through a **legendary** module, the siphon.
 - No healing for now. It may become a group of modules used instead of a shield.
 
 Upgrades are planned in [section 7](#7-progress).
@@ -319,7 +319,7 @@ tests with both mouse and emulated touch.
 | 12. Stars and tiers | Duplicates raise modules, on a workshop tab | An upgrade can be made in two taps on a phone |
 | 13. Boosts | Crates give boosts for the run and their guards drop the loot, then electricity and pairs, then balance | Two runs with the same gun feel different, and good boosts get about two in three home from the deepest zone |
 | 14. Bosses | Three, each with its own attacks, in a lair beyond the core | Each asks for a different build, and good gear beats it with boosts |
-| 15. Legendaries | Found on bosses. The first five, with upgrades that change their name | Each one changes how you build |
+| 15. Legendaries | Found on bosses. The first five (built), then upgrades that change their name | Each one changes how you build |
 | 16. Suit and grids | Bought with scrap and cores | The upgrade screen's free settings are only left in the test lab |
 | 17. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
 | 18. Storyline | Planned separately | The loop is fun without it |
@@ -441,7 +441,7 @@ facing it is a choice.
 - **It only fights while you are in the lair.** Step out and it stops, but gets back 5% of its health
   each second.
 - Fewer of the usual enemies come meanwhile. When it falls, everything around it falls too, **a way out
-  opens**, and it leaves 2 cores, 3 rares or better, and plenty of scrap. Legendaries will come from here.
+  opens**, and it leaves 2 cores, 3 rares or better, and plenty of scrap. Legendaries come from here.
 - Practice runs in the test lab can start at any boss, with the boosts of a full run.
 
 In 144 simulated runs with boosts and lightly upgraded starter guns, 54 reached the lair fit to
@@ -505,7 +505,9 @@ about 25 runs of farming. It is meant to be a serious effort.
 - **Found on bosses**, and nowhere else.
 - **One of a kind.** Each is found once, only one can be placed, and each does something no other
   module can.
-- **Upgraded one by one**, five times each, with cores from the deepest zone. The last upgrades
+- **Your first win always leaves one**, then about one win in three, never one you already have. That
+  makes about 13 wins for all five. You have to pick it up and get home with it, like any other loot.
+- **Upgraded one by one** (next to build), five times each, with cores from the deepest zone. The last upgrades
   cost the most.
 - **Every upgrade is a choice of stat, and adds its syllable to the name**: power *ka*, cooling
   *ve*, lightness *li*, low power use *no*, speed *zi*. Echo chamber becomes Echo Ka, Echo Kave,
@@ -514,11 +516,24 @@ about 25 runs of farming. It is meant to be a serious effort.
 
 | First legendaries | What they do |
 |---|---|
-| Siphon | Blocked hits charge the battery |
+| Siphon | Blocked hits charge the battery: 1.5 energy for each point absorbed by modules it touches |
 | Echo chamber | Every fourth packet comes out twice |
-| Sunheart | A generator that can't overheat, but heats everything around it |
-| Singularity barrel | Shots drag enemies together |
-| Phase link | Joins two spots on the grid with no conduits between them |
+| Sunheart | A generator that adds 40 and can't overheat, but heats everything around it |
+| Singularity barrel | Shots drag enemies together, a little behind the one they hit |
+| Phase link | Joins two spots on the grid with no conduits between them. It has two ends, and works both ways |
+
+All five are built. What was settled along the way:
+
+- **An echo costs heat but no power**, and no packet is echoed more than once. Otherwise a loop could
+  make damage without end. In a loop, though, every packet gets its turn.
+- **The Sunheart moves the problem.** Bare, it shuts down whatever feeds it and the gun nearly stops.
+  With radiators it does the work of two generators for less weight, and with heat engines around it,
+  it pays back part of its own power.
+- **The singularity barrel does no more damage than others**, but blasts then hit the whole heap. With
+  a warhead it scored about half as much again as a scatter muzzle against a simulated swarm.
+- **The siphon only works in shields and the other four only in guns.**
+- The test lab has all five, and starter builds that show them off.
+- The automated search leaves legendaries out, unless told to look at one.
 
 ### Materials
 

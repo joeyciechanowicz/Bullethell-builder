@@ -229,7 +229,7 @@ describe('bosses', () => {
 
   test('the same boss waits until you beat it and get home', () => {
     const loot = startingLoot();
-    const haul = { scrap: 0, cores: 0, modules: [] };
+    const haul = { scrap: 0, cores: 0, modules: [], legendary: null };
     expect(bank(loot, { ...haul, boss: null }).boss).toBe(loot.boss);
     expect(bank(loot, { ...haul, boss: loot.boss }).boss).toBe(nextBoss(loot.boss));
     // All of them come round.

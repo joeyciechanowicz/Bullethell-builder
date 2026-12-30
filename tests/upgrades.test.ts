@@ -9,7 +9,7 @@ import { graded } from '../src/sim/pipeline/graded.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
 
-const having = (grade: number, spare: number, scrap = 1e6): Loot => ({ scrap, cores: 0, wanted: null, boss: 'hive', modules: { generator: { grade, spare } } });
+const having = (grade: number, spare: number, scrap = 1e6): Loot => ({ scrap, cores: 0, legendaries: [], wanted: null, boss: 'hive', modules: { generator: { grade, spare } } });
 const at = (build: Build, grade: number): Build => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
 
 describe('stars and tiers', () => {

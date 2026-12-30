@@ -28,7 +28,7 @@ export interface Report {
  */
 export function search(trial: Trial, seconds: number, seed: number, now: () => number, focus?: ModuleId): Report {
   const random = createRandom(seed);
-  const mutator = new Mutator(trial.kind, allowance(trial), random);
+  const mutator = new Mutator(trial.kind, allowance(trial), random, focus);
   const cells = new Map<string, Elite>();
   const withKey = (id: ModuleId) => `+${id}`;
   const withoutKey = (id: ModuleId) => `-${id}`;

@@ -2,7 +2,7 @@ import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
 import type { Expedition } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
 import { CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, MAP_SIZE, ZONE_HEIGHT, ZONES } from '../sim/content/expedition.ts';
-import type { Tier } from '../sim/content/loot.ts';
+import type { Prize } from '../sim/content/loot.ts';
 import { createApp } from './app.ts';
 import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
@@ -13,7 +13,7 @@ const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
 const SCRAP = 0xb9b2c9;
 const CORE = 0xff5c8a;
-export const TIER_COLORS: Readonly<Record<Tier, number>> = { common: 0xd8d2e6, rare: 0x6fb4ff, epic: 0xd58cff };
+export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0xd8d2e6, rare: 0x6fb4ff, epic: 0xd58cff, legendary: 0xffb02e };
 /** Crates further than this are left for you to find. */
 const CRATE_SIGHT = 1300;
 /** More than any screen shows from the player to its edge. */
@@ -66,16 +66,22 @@ export class ExpeditionView extends BattleView<Expedition> {
         continue;
       }
       const color = TIER_COLORS[p.found.tier];
+      if (p.found.tier === 'legendary') {
+        g.circle(p.x, p.y, 34 + beat * 8).fill({ color, alpha: 0.12 });
+        g.star(p.x, p.y, 5, 22 + beat * 3, 10 + beat, this.time).fill({ color, alpha: 0.4 }).stroke({ width: 3, color });
+        continue;
+      }
       const size = 13 + beat * 2;
       g.poly([p.x, p.y - size, p.x + size, p.y, p.x, p.y + size, p.x - size, p.y]).fill({ color, alpha: 0.25 }).stroke({ width: 2.5, color });
     }
   }
 
   protected drawMarkers(): void {
-    const { crates, exits, player, zone, boss } = this.arena;
+    const { crates, exits, pickups, player, zone, boss } = this.arena;
     if (boss) this.pointAtEnemy(boss.body, 1.8);
     const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
     for (const crate of crates) if (!crate.open && far(crate) < CRATE_SIGHT) this.pointAt({ ...crate, radius: 0 }, CRATE);
+    for (const p of pickups) if (p.kind === 'module' && p.found.tier === 'legendary') this.pointAt({ ...p, radius: 0 }, TIER_COLORS.legendary, 1.5);
     const exit = exits.reduce((a, b) => (far(b) < far(a) ? b : a), exits[zone]);
     this.pointAt({ ...exit, radius: 0 }, EXIT, 1.5);
   }

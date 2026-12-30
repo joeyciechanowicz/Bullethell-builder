@@ -1,4 +1,4 @@
-import { MODULES, worksIn } from '../sim/content/modules.ts';
+import { LEGENDARIES, MODULES, worksIn } from '../sim/content/modules.ts';
 import { GRID_SIZES } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
 import { compileGrid } from '../sim/pipeline/grid.ts';
@@ -35,6 +35,7 @@ export function decodeBuild(code: string, kind: GridKind = 'gun'): Build | null 
     if (!Array.isArray(data) || data.length > largest.width * largest.height) return null;
     const build: Build = { ...largest, placements: data.map((entry, i) => readPlacement(entry, i, largest)) };
     if (!build.placements.every((p) => worksIn(p.module, kind))) return null;
+    if (LEGENDARIES.some((id) => build.placements.filter((p) => p.module === id).length > MODULES[id].most!)) return null;
     compileGrid(build, MODULES); // Throws if modules overlap or leave the grid.
     return sizes.map((size) => resizeGrid(build, size, MODULES)).find((b) => b !== null) ?? null;
   } catch {

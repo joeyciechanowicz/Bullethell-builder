@@ -154,6 +154,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const otherLoad = useMemo(() => buildLoad(worn[otherKind], MODULES), [worn, kind]);
   /** How upgraded a module is. Null for conduits, which never are. */
   const gradeOf = (module: ModuleId): number | null => (zoneOf(module) < 0 ? null : mode === 'lab' ? labGrade : gradeIn(loot, module));
+  /** Whether there is no more of a legendary to place. */
+  const usedUp = (module: ModuleId): boolean => build.placements.filter((p) => p.module === module).length >= (MODULES[module].most ?? Infinity);
   /** What you have yet to find before you can use this, or nothing if you have it all. */
   const lacking = (next: Build): string => (mode === 'lab' ? '' : describe(missing(loot, next)));
   const load = addLoads(buildLoad(worn[kind], MODULES), otherLoad);
@@ -226,8 +228,12 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   const place = (placement: Placement) => {
     const result = check(placement);
-    if (result.ok) dispatch({ type: 'put', placement });
-    else setNotice(result.message);
+    if (result.ok) {
+      dispatch({ type: 'put', placement });
+      // That was the last one, so there is nothing left to tap with.
+      const rest = build.placements.filter((p) => p.module === placement.module && p.id !== placement.id);
+      if (rest.length + 1 >= (MODULES[placement.module as ModuleId].most ?? Infinity)) setArmed(null);
+    } else setNotice(result.message);
     return result.ok;
   };
 
@@ -237,6 +243,13 @@ export function Builder({ mode, onMode }: BuilderProps) {
     x: 0,
     y: 0,
   });
+
+  /** Points out where the only one there is has gone. */
+  const showPlaced = (module: ModuleId) => {
+    setArmed(null);
+    dispatch({ type: 'select', id: build.placements.find((p) => p.module === module)!.id });
+    setNotice(`${MODULES[module].name} is placed already`);
+  };
 
   // A quick click can end before the next render, so the ref is the truth and state follows it.
   const dragRef = useRef<Drag | null>(null);
@@ -250,6 +263,10 @@ export function Builder({ mode, onMode }: BuilderProps) {
     if (!d.moved) {
       if (d.isNew) {
         const module = d.placement.module as ModuleId;
+        if (usedUp(module)) {
+          showPlaced(module);
+          return;
+        }
         dispatch({ type: 'select', id: null });
         setArmed((a) => (a?.module === module ? null : { module, rotation: 0 }));
       } else {
@@ -320,6 +337,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const addFromKeyboard = (module: ModuleId) => {
+    if (usedUp(module)) return showPlaced(module);
     const base = { id: freshId(build), module, rotation: 0 as Rotation };
     const next = { ...base, grade: gradeOf(module) ?? 0 };
     const spot = firstFreeSpot({ build: worn[kind], catalog: MODULES, suit, otherLoad }, next);
@@ -537,6 +555,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           kind={kind}
           gradeOf={gradeOf}
           owned={(module) => mode === 'lab' || owned(loot, module)}
+          usedUp={usedUp}
           armed={armed?.module ?? null}
           removing={held !== null && !held.isNew}
           onPress={pressPalette}

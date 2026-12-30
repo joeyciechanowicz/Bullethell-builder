@@ -11,6 +11,7 @@
   --bad: #ff8078;
   --rare: #6fb4ff;
   --epic: #d58cff;
+  --legendary: #ffb02e;
 }
 
 * {
@@ -232,7 +233,11 @@ button[aria-pressed='true'] {
   background: var(--raised);
 }
 
-/* Every copy is already placed. */
+/* Every one there is has been placed. */
+.palette-item.is-used {
+  opacity: 0.45;
+}
+
 .palette-item .stars {
   margin-left: 6px;
   white-space: nowrap;
@@ -322,6 +327,11 @@ main {
   stroke: currentColor;
   stroke-width: 2;
   stroke-linejoin: round;
+}
+
+.is-legendary:not(.module-bad) .module-body {
+  stroke: var(--legendary);
+  stroke-width: 3;
 }
 
 .module-icon {
@@ -967,6 +977,10 @@ select {
 
 .tier-epic {
   color: var(--epic);
+}
+
+.tier-legendary {
+  color: var(--legendary);
 }
 
 .choices {

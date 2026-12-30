@@ -4,13 +4,13 @@ import { runArena } from '../app/run-arena.ts';
 import { bank, gradeIn, type Loot, owned } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
-import { Expedition, type Offer } from '../sim/combat/expedition.ts';
+import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
 import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
 import { BOSS_KINDS, BOSSES, type BossKind } from '../sim/content/bosses.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
-import { type Found, FOUND_FROM, gradeOf, tierOf, TIERS } from '../sim/content/loot.ts';
-import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { FOUND_FROM, gradeOf, type Prize, tierOf, TIERS } from '../sim/content/loot.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
@@ -85,6 +85,8 @@ function PlanDialog({ loot, practice, straightTo, onStart, onClose }: PlanDialog
   const [wanted, setWanted] = useState(loot.wanted);
   const [boss, setBoss] = useState(straightTo);
   const waiting = BOSSES[boss ?? loot.boss];
+  const found = loot.legendaries.length;
+  const prize = found === 0 ? 'Your first win leaves a legendary module' : found < LEGENDARIES.length && 'It may leave a legendary module';
   return (
     <Dialog title="Expedition" onClose={onClose}>
       <p>
@@ -94,7 +96,7 @@ function PlanDialog({ loot, practice, straightTo, onStart, onClose }: PlanDialog
       </p>
       {!practice && <p>Crates hold boosts that last until you leave. Their guards carry the loot.</p>}
       <p class="waiting">
-        <b>{waiting.name}</b> waits beyond the core. {waiting.hint}.
+        <b>{waiting.name}</b> waits beyond the core. {waiting.hint}. {!practice && prize && `${prize}.`}
       </p>
       <div class="plan-choices">
         {practice && (
@@ -146,6 +148,12 @@ function Stores({ loot }: { loot: Loot }) {
         <b>{loot.scrap}</b> scrap, <b>{loot.cores}</b> {loot.cores === 1 ? 'core' : 'cores'}
       </p>
       <ul class="found-list" aria-label="Modules">
+        {loot.legendaries.map((module) => (
+          <li key={module}>
+            {MODULES[module].name}
+            <TierName tier="legendary" />
+          </li>
+        ))}
         {mine.map(({ module, grade }) => (
           <li key={module}>
             {MODULES[module].name}
@@ -157,7 +165,7 @@ function Stores({ loot }: { loot: Loot }) {
   );
 }
 
-function FoundList({ items, gained }: { items: (Found & { count: number })[]; gained?(found: Found): 'New' | 'Better' | null }) {
+function FoundList({ items, gained }: { items: (Prize & { count: number })[]; gained?(found: Prize): 'New' | 'Better' | null }) {
   const some = items.filter((i) => i.count > 0);
   if (some.length === 0) return null;
   return (
@@ -173,6 +181,8 @@ function FoundList({ items, gained }: { items: (Found & { count: number })[]; ga
     </ul>
   );
 }
+
+const countModules = ({ modules, legendary }: Haul) => modules.length + (legendary ? 1 : 0);
 
 interface Hud {
   zone: number;
@@ -199,12 +209,12 @@ function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave
   const arena = useRef<HTMLDivElement>(null);
   const gauges = useRef<HTMLDivElement>(null);
   const [run] = useState(
-    () => new Expedition(loadout, MODULES, suit, projectileLimit, loot.wanted, Math.random() * 2 ** 32, rehearse ?? loot.boss, rehearse !== null),
+    () => new Expedition(loadout, MODULES, suit, projectileLimit, loot.wanted, Math.random() * 2 ** 32, rehearse ?? loot.boss, rehearse !== null, practice ? [] : loot.legendaries),
   );
   const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, boss: null });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
-  const [note, setNote] = useState<Found | null>(null);
+  const [note, setNote] = useState<Prize | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
   const [problem, setProblem] = useState('');
   const [over, setOver] = useState(false);
@@ -238,7 +248,7 @@ function Run({ loadout, suit, loot, practice, rehearse, onLoot, onAgain, onLeave
         const { zone, health, haul, player, boss } = run;
         setHud({
           zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
-          scrap: haul.scrap, cores: haul.cores, modules: haul.modules.length, danger: run.danger,
+          scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger,
           boss: boss?.awake ? boss.body.health / boss.body.maxHealth : null,
         });
         parent.dataset.player = `${Math.round(player.x)},${Math.round(player.y)}`;
@@ -425,11 +435,13 @@ interface ResultProps {
 function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps) {
   const { haul, seconds, kills } = run;
   const home = run.outcome === 'home';
-  const items = FOUND_FROM.flat().flatMap((module) =>
+  const usual = FOUND_FROM.flat().flatMap((module) =>
     TIERS.map((tier) => ({ module, tier, count: haul.modules.filter((f) => f.module === module && f.tier === tier).length })),
   );
-  const gain = ({ module, tier }: Found) => {
+  const items = haul.legendary ? [{ module: haul.legendary, tier: 'legendary' as const, count: 1 }, ...usual] : usual;
+  const gain = ({ module, tier }: Prize) => {
     if (!home || practice) return null;
+    if (tier === 'legendary') return 'New';
     return !owned(before, module) ? 'New' : gradeOf(tier) > gradeIn(before, module) ? 'Better' : null;
   };
   return (
@@ -452,7 +464,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
         <dt>Cores</dt>
         <dd>{haul.cores}</dd>
         <dt>Modules</dt>
-        <dd>{haul.modules.length}</dd>
+        <dd>{countModules(haul)}</dd>
       </dl>
       <BoostList boosts={run.boosts.list} />
       <FoundList items={items} gained={gain} />

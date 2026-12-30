@@ -1,10 +1,10 @@
 import type { ComponentChildren } from 'preact';
 import { BENCH_SECONDS, type BenchResult, type ShieldBenchResult } from '../sim/bench.ts';
-import { DEFAULT_GATE_THRESHOLD, MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { DEFAULT_GATE_THRESHOLD, isLegendary, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
 import { graded } from '../sim/pipeline/graded.ts';
-import { gainText, Grade } from './grades.tsx';
+import { gainText, Grade, TierName } from './grades.tsx';
 
 const SIDES = ['up', 'right', 'down', 'left'];
 
@@ -186,6 +186,12 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
             </dd>
           </>
         )}
+        {bench.energyMadePerSecond > 0 && (
+          <>
+            <dt>Power made</dt>
+            <dd>{bench.energyMadePerSecond.toFixed(0)}/s</dd>
+          </>
+        )}
         {bench.overheats > 0 && (
           <>
             <dt>Overheated</dt>
@@ -219,6 +225,11 @@ export function Inspector({ placement, onConfigure, onUpgrade }: InspectorProps)
       {grade > 0 && (
         <p>
           <Grade grade={grade} /> {gainText(module as ModuleId, grade)}
+        </p>
+      )}
+      {isLegendary(module as ModuleId) && (
+        <p>
+          <TierName tier="legendary" /> One of a kind
         </p>
       )}
       <p>{def.description}</p>

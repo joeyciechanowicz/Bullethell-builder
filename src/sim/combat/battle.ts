@@ -5,7 +5,7 @@ import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
 import { Boss, type BossActs, type Mark } from './boss.ts';
-import type { Hit, Target } from './projectiles.ts';
+import type { Hit, Pull, Target } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -16,6 +16,8 @@ const TOUCH_MARGIN = 2;
 /** How far a pulse throws a swarmer, and roughly how long that takes. */
 const THROW_DISTANCE = 150;
 const THROW_SECONDS = 0.15;
+/** The furthest a shot drags a swarmer. */
+const DRAG_DISTANCE = 90;
 /** Shooters show they are about to fire for this long. */
 export const AIM_SECONDS = 0.45;
 export const ENEMY_SHOT_RADIUS = 5;
@@ -145,6 +147,7 @@ export abstract class Battle extends Arena {
     this.moveEnemies();
     result.fired = this.runGun(this.enemies);
     this.projectiles.step(this.enemies, (hit) => this.strike(hit, result));
+    for (const pull of this.projectiles.pulls) this.drag(pull);
     for (const enemy of this.enemies) {
       if (enemy.burning === 0 || enemy.gone) continue;
       this.wound(enemy, burnOff(enemy), true, result);
@@ -318,6 +321,19 @@ export abstract class Battle extends Arena {
       const distance = Math.hypot(dx, dy) || 1;
       if (distance - enemy.radius > radius) continue;
       const speed = (THROW_DISTANCE * ENEMIES.swarmer.radius) / enemy.radius / THROW_SECONDS;
+      enemy.thrownX = (dx / distance) * speed;
+      enemy.thrownY = (dy / distance) * speed;
+    }
+  }
+
+  /** Pulls everything near towards one spot, and never past it. Big ones barely move. */
+  private drag({ x, y, radius }: Pull): void {
+    for (const enemy of this.enemies) {
+      const dx = x - enemy.x;
+      const dy = y - enemy.y;
+      const distance = Math.hypot(dx, dy);
+      if (enemy.gone || distance === 0 || distance > radius) continue;
+      const speed = Math.min(distance, (DRAG_DISTANCE * ENEMIES.swarmer.radius) / enemy.radius) / THROW_SECONDS;
       enemy.thrownX = (dx / distance) * speed;
       enemy.thrownY = (dy / distance) * speed;
     }

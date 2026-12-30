@@ -1,5 +1,5 @@
 import { graded } from '../pipeline/graded.ts';
-import { MODULES, type ModuleId } from './modules.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from './modules.ts';
 
 export const TIERS = ['common', 'rare', 'epic'] as const;
 export type Tier = (typeof TIERS)[number];
@@ -27,6 +27,12 @@ export const SCRAP_VALUE: Readonly<Record<Tier, number>> = { common: 5, rare: 40
 export interface Found {
   module: ModuleId;
   tier: Tier;
+}
+
+/** Anything a pickup can be. */
+export interface Prize {
+  module: ModuleId;
+  tier: Tier | 'legendary';
 }
 
 /** What everyone begins with: enough for the simplest gun and shield. */
@@ -72,6 +78,16 @@ export function rollFound(zone: number, wanted: ModuleId | null, random: () => n
   const roll = random();
   const tier = roll < epic ? 'epic' : roll < epic + rare ? 'rare' : 'common';
   return { module, tier };
+}
+
+/** How often a boss leaves a legendary, once you have one. */
+const LEGENDARY_CHANCE = 1 / 3;
+
+/** What a boss leaves behind. Your first is certain, and none ever turns up twice. */
+export function rollLegendary(have: readonly ModuleId[], random: () => number): ModuleId | null {
+  const left = LEGENDARIES.filter((module) => !have.includes(module));
+  if (left.length === 0 || (have.length > 0 && random() >= LEGENDARY_CHANCE)) return null;
+  return pick(left, random);
 }
 
 /** Carried modules slow you down by this share of what they weigh when worn. */

@@ -17,6 +17,8 @@ import { SpatialGrid } from './spatial-grid.ts';
 const DT = 1 / TICKS_PER_SECOND;
 /** Past this share of the limit, barrels fire single, stronger projectiles. */
 const CROWDED = 0.8;
+/** How far behind what it hits a shot drags things to, so that they end up further from the player. */
+const PULL_BEHIND = 45;
 /** The most targets there can be at once. */
 const TARGET_LIMIT = 1000;
 
@@ -47,6 +49,13 @@ export interface Mine {
   burn: number;
   chill: number;
   age: number;
+}
+
+/** Drags everything near it together. */
+export interface Pull {
+  x: number;
+  y: number;
+  radius: number;
 }
 
 export interface Blast {
@@ -80,6 +89,7 @@ export class Projectiles {
   readonly reach: Float32Array;
   /** Enemies it can still go through. */
   private readonly pierce: Uint8Array;
+  private readonly pull: Float32Array;
   /** Those it already went through. Only kept for shots that pierce. */
   private readonly passed: (Target[] | null)[] = [];
   mines: Mine[] = [];
@@ -87,6 +97,8 @@ export class Projectiles {
   private pulses: { load: Omit<Load, 'blast'>; radius: number; x: number; y: number }[] = [];
   /** Everything that went off in the last step. */
   blasts: Blast[] = [];
+  /** Everything that drags things together in this step. */
+  pulls: Pull[] = [];
   /** Damage dealt beyond what was fired, by hitting several targets with one shot. */
   extra = 0;
   /** What found no room, added to the next shot that does. */
@@ -109,6 +121,7 @@ export class Projectiles {
     this.chill = new Float64Array(limit);
     this.reach = new Float32Array(limit);
     this.pierce = new Uint8Array(limit);
+    this.pull = new Float32Array(limit);
   }
 
   fire(shot: Shot, x: number, y: number, angle: number, random: () => number): void {
@@ -149,6 +162,7 @@ export class Projectiles {
       this.chill[i] = load.chill / pellets;
       this.reach[i] = PROJECTILE_RANGE * shot.range * shot.velocity;
       this.pierce[i] = shot.pierce;
+      this.pull[i] = shot.pull;
       this.passed[i] = shot.pierce > 0 ? [] : null;
     }
   }
@@ -161,6 +175,7 @@ export class Projectiles {
   /** Moves everything one step, reporting each hit as it lands. */
   step<T extends Target>(targets: readonly T[], strike: Strike<T>): void {
     this.blasts = [];
+    this.pulls = [];
     if (this.count === 0 && this.mines.length === 0 && this.pulses.length === 0) return;
     this.grid.rebuild(targets);
     this.biggest = 0;
@@ -217,6 +232,10 @@ export class Projectiles {
         this.damage[i] = direct;
         this.blast[i] = 0;
       }
+      if (this.pull[i] > 0) {
+        const behind = PULL_BEHIND / travel;
+        this.pulls.push({ x: x + dx * behind, y: y + dy * behind, radius: this.pull[i] });
+      }
       if (this.pierce[i] === 0) return true;
       this.pierce[i]--;
       passed!.push(struck);
@@ -259,7 +278,7 @@ export class Projectiles {
 
   private remove(i: number): void {
     const last = --this.count;
-    for (const values of [this.x, this.y, this.vx, this.vy, this.damage, this.burn, this.blast, this.chill, this.reach, this.pierce]) {
+    for (const values of [this.x, this.y, this.vx, this.vy, this.damage, this.burn, this.blast, this.chill, this.reach, this.pierce, this.pull]) {
       values[i] = values[last];
     }
     this.passed[i] = this.passed[last];

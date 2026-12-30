@@ -3,7 +3,7 @@ import { useMemo } from 'preact/hooks';
 import { COOL_BELOW, HOT_ABOVE } from '../sim/content/tuning.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { DebugRun } from '../sim/pipeline/debug-run.ts';
-import { compileGrid, type GridNode } from '../sim/pipeline/grid.ts';
+import { compileGrid, connections, type GridNode } from '../sim/pipeline/grid.ts';
 import type { CarriedPacket, ModuleStatus } from '../sim/pipeline/pipeline.ts';
 import type { Build, Cell, Port } from '../sim/pipeline/types.ts';
 import { gridLines, MARGIN } from './GridView.tsx';
@@ -89,7 +89,7 @@ const ModuleArt = memo(({ node }: { node: GridNode }) => (
     module={node.placement.module}
     shape={node.shape}
     rotation={node.placement.rotation}
-    connected={{ inputs: node.fedInputs, outputs: node.links.map((l) => l !== null) }}
+    connected={connections(node)}
     plain
   />
 ));

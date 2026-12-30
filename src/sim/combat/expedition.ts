@@ -5,7 +5,7 @@ import {
   BIGGEST_CROWD, BOSS_LOOT, BOSS_QUIET, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
   FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MAP_SIZE, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, ZONE_HEIGHT, ZONES,
 } from '../content/expedition.ts';
-import { carriedWeight, type Found, rollFound } from '../content/loot.ts';
+import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
 import type { ModuleId } from '../content/modules.ts';
 import { moveSpeed, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
@@ -41,6 +41,7 @@ export interface Haul {
   scrap: number;
   cores: number;
   modules: Found[];
+  legendary: ModuleId | null;
   /** The boss you beat. */
   boss: BossKind | null;
 }
@@ -60,7 +61,7 @@ export interface Crate extends Spot {
 
 export type Exit = Spot;
 
-export type Pickup = { x: number; y: number } & ({ kind: 'scrap'; amount: number } | { kind: 'core' } | { kind: 'module'; found: Found });
+export type Pickup = { x: number; y: number } & ({ kind: 'scrap'; amount: number } | { kind: 'core' } | { kind: 'module'; found: Prize });
 
 /** What an opened crate holds. Nothing moves until you decide. */
 export interface Offer {
@@ -71,13 +72,13 @@ export interface Offer {
 
 export interface ExpeditionStep extends BattleStep {
   /** Modules picked up. */
-  found: Found[];
+  found: Prize[];
 }
 
 /** A run through the map: fight, gather, and leave before it is too much. */
 export class Expedition extends Battle {
   outcome: 'out there' | 'home' | 'lost' = 'out there';
-  readonly haul: Haul = { scrap: 0, cores: 0, modules: [], boss: null };
+  readonly haul: Haul = { scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
   readonly crates: Crate[];
   readonly exits: Exit[];
   pickups: Pickup[] = [];
@@ -86,6 +87,8 @@ export class Expedition extends Battle {
   readonly wanted: ModuleId | null;
   /** Who waits at the end. */
   readonly bossKind: BossKind;
+  /** Legendaries you have already, which bosses won't give again. */
+  private readonly legendaries: readonly ModuleId[];
   deepest = 0;
   readonly boosts: Boosts;
 
@@ -105,11 +108,12 @@ export class Expedition extends Battle {
 
   constructor(
     loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number, wanted: ModuleId | null, seed = 1,
-    boss: BossKind = 'hive', rehearse = false,
+    boss: BossKind = 'hive', rehearse = false, legendaries: readonly ModuleId[] = [],
   ) {
     super(loadout, catalog, suit, projectileLimit, START, MOST_ENEMIES, seed, MAP_SIZE);
     this.wanted = wanted;
     this.bossKind = boss;
+    this.legendaries = legendaries;
     this.boosts = new Boosts(loadout);
     this.luck = createRandom(seed ^ 0x5eed);
     this.worn = buildLoad(loadout.gun, catalog).weight + (loadout.shield ? buildLoad(loadout.shield, catalog).weight : 0);
@@ -200,8 +204,9 @@ export class Expedition extends Battle {
     this.haul.scrap = Math.floor(this.scrapFound);
   }
 
-  private take(found: Found): void {
-    this.haul.modules.push(found);
+  private take({ module, tier }: Prize): void {
+    if (tier === 'legendary') this.haul.legendary = module;
+    else this.haul.modules.push({ module, tier });
     this.updateSpeed();
   }
 
@@ -349,7 +354,8 @@ export class Expedition extends Battle {
     this.haul.boss = this.bossKind;
     this.exits.push({ x, y, zone, progress: 0 });
     const { scrap, cores, modules } = BOSS_LOOT;
-    const count = 1 + cores + modules.length;
+    const legendary = rollLegendary(this.legendaries, this.luck);
+    const count = 1 + cores + modules.length + (legendary ? 1 : 0);
     let placed = 0;
     const place = () => {
       const angle = (placed++ / count) * Math.PI * 2;
@@ -357,6 +363,7 @@ export class Expedition extends Battle {
       keepInside(at, MODULE_REACH, this.size);
       return at;
     };
+    if (legendary) this.pickups.push({ ...place(), kind: 'module', found: { module: legendary, tier: 'legendary' } });
     this.pickups.push({ ...place(), kind: 'scrap', amount: scrap * ZONES[zone].scrap * danger });
     for (let i = 0; i < cores; i++) this.pickups.push({ ...place(), kind: 'core' });
     for (const tier of modules) {

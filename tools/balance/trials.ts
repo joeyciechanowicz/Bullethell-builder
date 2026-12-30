@@ -91,7 +91,7 @@ export function quickOutput(trial: Trial, build: Build): number {
 
 /** Routing and barrels have no harmless version, so they are judged by taking them out. */
 const TAKEN_OUT: ReadonlySet<string> = new Set<ModuleId>([
-  'feeder', 'heavy-feeder', 'heat-feeder', 'splitter', 'merger', 'gate', 'crossover', 'overflow-valve', 'delay-coil', 'collector',
+  'feeder', 'heavy-feeder', 'heat-feeder', 'splitter', 'merger', 'gate', 'crossover', 'overflow-valve', 'delay-coil', 'collector', 'phase-link',
   'conduit', 'conduit-left', 'conduit-right',
 ]);
 
@@ -101,7 +101,7 @@ export function without(build: Build, module: ModuleId): { build: Build; catalog
   if (TAKEN_OUT.has(module) || def.inputs.length === 0 || def.outputs.length === 0) {
     return { build: { ...build, placements: build.placements.filter((p) => p.module !== module) }, catalog: MODULES };
   }
-  const { process: _, ...rest } = def;
+  const { process: _, echo: __, ...rest } = def;
   const dud: ModuleDef = { ...rest, idlePower: 0, process: (p) => ({ ticks: 4, outputs: [p] }) };
   return { build, catalog: { ...MODULES, [module]: dud } };
 }

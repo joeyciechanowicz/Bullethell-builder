@@ -1,4 +1,4 @@
-import { MODULES, type ModuleId, worksIn } from '../../src/sim/content/modules.ts';
+import { isLegendary, MODULES, type ModuleId, worksIn } from '../../src/sim/content/modules.ts';
 import { buildLoad, checkPlacement, compileGrid, placeShape } from '../../src/sim/pipeline/grid.ts';
 import type { Build, GridKind, ModuleDef, Placement, Rotation, Suit } from '../../src/sim/pipeline/types.ts';
 
@@ -20,10 +20,11 @@ export class Mutator {
   private readonly suit: Suit;
   private nextId = 0;
 
-  constructor(kind: GridKind, suit: Suit, random: () => number) {
+  /** Leaves legendaries out, apart from one if it is what the search is about. */
+  constructor(kind: GridKind, suit: Suit, random: () => number, focus?: ModuleId) {
     this.random = random;
     this.suit = suit;
-    this.ids = (Object.keys(MODULES) as ModuleId[]).filter((id) => worksIn(id, kind));
+    this.ids = (Object.keys(MODULES) as ModuleId[]).filter((id) => worksIn(id, kind) && (id === focus || !isLegendary(id)));
     const only = (test: (d: ModuleDef) => boolean) => this.ids.filter((id) => test(defOf(id)));
     this.sources = only((d) => d.inputs.length === 0 && d.outputs.length > 0);
     this.middles = only((d) => d.inputs.length > 0 && d.outputs.length > 0);

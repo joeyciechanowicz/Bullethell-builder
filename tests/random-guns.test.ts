@@ -103,9 +103,9 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
     }
 
     const t = sim.totals;
-    const ceiling = t.slugDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY;
+    const ceiling = t.slugDamage + t.echoedDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY;
     expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling + 1e-6);
-    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade * BURN_PER_HEAT + 1e-6);
+    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade * BURN_PER_HEAT + t.echoedBurn + 1e-6);
     expect(t.energyUsed, `${label}: free energy`).toBeLessThanOrEqual(
       suit.batteryCapacity + suit.recharge * SECONDS + t.energyMade + 1e-6,
     );

@@ -26,6 +26,8 @@ export interface Packet {
   blast: number;
   /** Slows whatever it hits. */
   chill: number;
+  /** Set once an echo chamber has copied it, as that only works once. */
+  echoed?: boolean;
 }
 
 export interface ModuleConfig {
@@ -54,6 +56,8 @@ export interface Shot {
   mine: boolean;
   /** Hits everything this near to the player at once, instead of flying. 0 for other shots. */
   pulse: number;
+  /** Drags together everything this near to where it hits. 0 for other shots. */
+  pull: number;
 }
 
 /** What a module decided to do with a packet, fixed at the moment the packet arrives. */
@@ -123,6 +127,16 @@ export interface ModuleDef {
   coolant?: { heatPerSecond: number; energyPerSecond: number };
   /** Turns heat from neighbours at or above a temperature into battery power. */
   heatEngine?: { heatPerSecond: number; energyPerHeat: number; above: number };
+  /** A legendary: only this many can be placed. */
+  most?: number;
+  /** Shield: charges the battery with the damage its neighbours absorb. */
+  siphon?: { energyPerDamage: number };
+  /** Sends out a copy of every so many packets. */
+  echo?: { every: number };
+  /** Never overheats, and works no worse when it is hot. */
+  fireproof?: boolean;
+  /** Whatever goes into one of these comes out of the other. */
+  linked?: boolean;
   /** How many times faster than usual heat passes between this and its neighbours. */
   conducts?: number;
   /** Tries its other output each time a packet has waited this many steps. */

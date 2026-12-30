@@ -4,7 +4,7 @@ import { Expedition, zoneAt } from '../src/sim/combat/expedition.ts';
 import type { BoostId } from '../src/sim/content/boosts.ts';
 import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, FIERCER, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
 import { carriedWeight, FOUND_FROM, rollFound, zoneOf } from '../src/sim/content/loot.ts';
-import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 import { createRandom } from '../src/sim/random.ts';
@@ -32,11 +32,11 @@ function stayAt(run: Expedition, spot: { x: number; y: number }, seconds: number
 const setMinutes = (run: Expedition, minutes: number) => ((run as unknown as { tick: number }).tick = minutes * 60 * TICKS_PER_SECOND);
 
 describe('loot', () => {
-  test('covers every module but the conduits, once each', () => {
+  test('covers every module but conduits and legendaries, once each', () => {
     const all = FOUND_FROM.flat();
     expect(new Set(all).size).toBe(all.length);
     const missing = Object.keys(MODULES).filter((id) => !all.includes(id as ModuleId));
-    expect(missing.sort()).toEqual(['conduit', 'conduit-left', 'conduit-right']);
+    expect(missing.sort()).toEqual(['conduit', 'conduit-left', 'conduit-right', ...LEGENDARIES].sort());
   });
 
   test('gets better in deeper zones', () => {

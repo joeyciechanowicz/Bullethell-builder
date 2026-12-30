@@ -1,7 +1,7 @@
 import type { Haul } from './combat/expedition.ts';
 import { type BossKind, nextBoss } from './content/bosses.ts';
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf, zoneOf } from './content/loot.ts';
-import type { ModuleId } from './content/modules.ts';
+import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
 import type { Build, GridKind } from './pipeline/types.ts';
 
@@ -18,6 +18,8 @@ export interface Loot {
   cores: number;
   /** Once found, a module can be placed as often as it fits. */
   modules: Partial<Record<ModuleId, Level>>;
+  /** Those you have found. */
+  legendaries: readonly ModuleId[];
   /** What the last expedition was looking for. */
   wanted: ModuleId | null;
   /** Who waits at the end of the next expedition. Stays until you beat it and get home. */
@@ -25,7 +27,7 @@ export interface Loot {
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, wanted: null, boss: 'hive' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], wanted: null, boss: 'hive' });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -51,11 +53,13 @@ export function bank(loot: Loot, haul: Haul): Loot {
     if (had && had.spare >= worthOf(BEST_GRADE) - worthOf(had.grade)) scrap += SCRAP_VALUE[tier];
     else modules[module] = withCopy(had, gradeOf(tier));
   }
-  return { ...loot, modules, scrap, cores: loot.cores + haul.cores, boss: haul.boss ? nextBoss(haul.boss) : loot.boss };
+  const legendaries = haul.legendary && !loot.legendaries.includes(haul.legendary) ? [...loot.legendaries, haul.legendary] : loot.legendaries;
+  return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, boss: haul.boss ? nextBoss(haul.boss) : loot.boss };
 }
 
 /** Whether you can build with it. Modules that are never loot, such as conduits, are there for everyone. */
 export function owned(loot: Loot, module: ModuleId): boolean {
+  if (isLegendary(module)) return loot.legendaries.includes(module);
   return zoneOf(module) < 0 || loot.modules[module] !== undefined;
 }
 
