@@ -3,17 +3,18 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
 import { bank, copies, type Loot, owned } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
+import type { BoostChoice } from '../sim/combat/boosts.ts';
 import { Expedition, type Offer } from '../sim/combat/expedition.ts';
+import { BOOST_LEVELS, type BoostDef, BOOSTS } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ZONES } from '../sim/content/expedition.ts';
-import { type Found, FOUND_FROM, gradeOf, tierOf, TIERS } from '../sim/content/loot.ts';
+import { type Found, FOUND_FROM, tierOf, TIERS } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { graded } from '../sim/pipeline/graded.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
-import { gradeName, TIER_NAMES, TierName } from './grades.tsx';
-import { ModulePicture } from './Palette.tsx';
+import { BoostIcon } from './BoostIcon.tsx';
+import { gradeName, TierName } from './grades.tsx';
 import { usePress } from './Tool.tsx';
 
 /** Lets the last moment play out before the result covers it. */
@@ -76,6 +77,7 @@ function PlanDialog({ loot, practice, onStart, onClose }: { loot: Loot; practice
           ? 'A practice run with your test lab build. Nothing you find is kept.'
           : 'Go deeper for better loot, then stand on an exit to bring it home. If you fall, you lose what you carry, but never your gear.'}
       </p>
+      <p>Crates hold boosts that last until you leave. Their guards carry the loot.</p>
       <label class="wanted">
         <span>Look for</span>
         <select value={wanted ?? ''} onChange={(e) => setWanted((e.currentTarget.value || null) as ModuleId | null)}>
@@ -149,8 +151,8 @@ interface Hud {
   scrap: number;
   cores: number;
   modules: number;
-  /** Stayed so long that the enemies keep getting worse. */
-  late: boolean;
+  /** 1 on setting out, and higher the longer you stay. */
+  danger: number;
 }
 
 interface RunProps extends ExpeditionScreenProps {
@@ -163,7 +165,7 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
   const arena = useRef<HTMLDivElement>(null);
   const gauges = useRef<HTMLDivElement>(null);
   const [run] = useState(() => new Expedition(loadout, MODULES, suit, projectileLimit, loot.wanted, Math.random() * 2 ** 32));
-  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, late: false });
+  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1 });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [note, setNote] = useState<Found | null>(null);
@@ -200,9 +202,12 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
         const { zone, health, haul, player } = run;
         setHud({
           zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
-          scrap: haul.scrap, cores: haul.cores, modules: haul.modules.length, late: run.pressure > 1,
+          scrap: haul.scrap, cores: haul.cores, modules: haul.modules.length, danger: run.danger,
         });
         parent.dataset.player = `${Math.round(player.x)},${Math.round(player.y)}`;
+        // For tests, which can't see the ground.
+        const module = run.pickups.find((p) => p.kind === 'module');
+        parent.dataset.module = module ? `${Math.round(module.x)},${Math.round(module.y)}` : '';
       },
       fail: () => setProblem('This browser could not start the expedition. It needs WebGL.'),
     });
@@ -231,7 +236,7 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
   };
 
   const { zone, scrap, cores, modules } = hud;
-  const message = problem || (!hasMoved && 'Hold and push to move. The green arrow points to the way out') || (hud.late && 'They know you are here. Time to leave');
+  const message = problem || (!hasMoved && 'Hold and push to move. The green arrow points to the way out');
   return (
     <>
       <div class="range-arena" ref={arena} data-testid="arena" />
@@ -239,7 +244,10 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
         <button type="button" onClick={quit}>
           Leave
         </button>
-        <strong data-testid="zone">{ZONES[zone].name}</strong>
+        <div class="where">
+          <strong data-testid="zone">{ZONES[zone].name}</strong>
+          <small title="Enemies get tougher and drop more the longer you stay">Danger {Math.round(hud.danger * 100)}%</small>
+        </div>
         <div class="range-damage haul" data-testid="haul">
           <b>{scrap}</b> scrap
           <small>
@@ -262,11 +270,12 @@ function Run({ loadout, suit, loot, practice, onLoot, onAgain, onLeave }: RunPro
         </p>
       </div>
       {message && !over && <p class="range-help">{message}</p>}
-      {offer && <CrateChoice offer={offer} loot={loot} onChoose={choose} />}
+      {offer && <CrateChoice offer={offer} boosts={run.boosts.list} onChoose={choose} />}
       {quitting && (
         <Panel label="Give up?">
           <h2>Give up?</h2>
           <p>You lose what you carry. To keep it, follow the green arrow to an exit.</p>
+          <BoostList boosts={run.boosts.list} />
           <div class="row">
             <button type="button" class="primary" onClick={() => setQuitting(false)}>
               Keep going
@@ -293,39 +302,63 @@ function Panel({ label, children }: { label: string; children: ComponentChildren
   );
 }
 
-function CrateChoice({ offer, loot, onChoose }: { offer: Offer; loot: Loot; onChoose(index: number | null): void }) {
+interface CrateChoiceProps {
+  offer: Offer;
+  /** Those you have already. */
+  boosts: readonly BoostChoice[];
+  onChoose(index: number | null): void;
+}
+
+function CrateChoice({ offer, boosts, onChoose }: CrateChoiceProps) {
   const [openedAt] = useState(() => performance.now());
   const pick = (index: number | null) => performance.now() - openedAt >= CHOICE_DELAY && onChoose(index);
   return (
     <Panel label="Crate">
-      <h2>Take one</h2>
-      {offer.cores > 0 && <p>You also found a core.</p>}
+      <h2>Choose a boost</h2>
       <div class="choices">
-        {offer.choices.map((found, i) => (
-          <Choice key={found.module} found={found} count={owned(loot, found.module)} onPick={() => pick(i)} />
+        {offer.choices.map((choice, i) => (
+          <Choice key={choice.boost} choice={choice} had={boosts.find((b) => b.boost === choice.boost)?.level ?? 0} onPick={() => pick(i)} />
         ))}
       </div>
       <button type="button" {...usePress(() => pick(null))}>
-        Leave them, stay light
+        Take {offer.scrap} scrap instead
       </button>
+      <BoostList boosts={boosts} />
     </Panel>
   );
 }
 
-function Choice({ found: { module, tier }, count, onPick }: { found: Found; count: number; onPick(): void }) {
-  const { name, description, weight } = graded(MODULES[module], gradeOf(tier));
+function Choice({ choice: { boost, level }, had, onPick }: { choice: BoostChoice; had: number; onPick(): void }) {
+  const { name, text, family, once }: BoostDef = BOOSTS[boost];
   return (
-    <button type="button" class={`choice choice-${tier}`} aria-label={`${TIER_NAMES[tier]} ${name}`} {...usePress(onPick)}>
-      <ModulePicture module={module} cellSize={16} />
+    <button type="button" class={`choice family-${family}`} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
+      <BoostIcon boost={boost} />
       <span>
         {name}
-        <TierName tier={tier} />
-        <small>{description}</small>
-        <small>
-          Weight {weight}, {count === 0 ? 'new to you' : `you own ${count}`}
-        </small>
+        {!once && (
+          <b class="level">
+            {' '}
+            {'◆'.repeat(level)}
+            {'◇'.repeat(BOOST_LEVELS - level)}
+          </b>
+        )}
+        <small>{text(level)}</small>
+        {had > 0 && <small>You have level {had}</small>}
       </span>
     </button>
+  );
+}
+
+function BoostList({ boosts }: { boosts: readonly BoostChoice[] }) {
+  if (boosts.length === 0) return null;
+  return (
+    <ul class="found-list boost-list" aria-label="Your boosts">
+      {boosts.map(({ boost, level }) => (
+        <li key={boost}>
+          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {level}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -365,6 +398,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
         <dt>Modules</dt>
         <dd>{haul.modules.length}</dd>
       </dl>
+      <BoostList boosts={run.boosts.list} />
       <FoundList items={items} isNew={(module) => home && !practice && owned(before, module) === 0} />
       <div class="row">
         <button type="button" class="primary" onClick={onAgain}>

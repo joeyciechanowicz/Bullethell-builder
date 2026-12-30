@@ -149,6 +149,8 @@ export class Pipeline {
   };
   /** Steps completed so far. */
   tick = 0;
+  /** Multiplies the heat every module sheds. */
+  cooling = 1;
   /** 1 normally; lower while the battery cannot keep up. */
   poweredSpeed = 1;
 
@@ -497,7 +499,7 @@ export class Pipeline {
     const change = new Float64Array(this.nodes.length);
     this.nodes.forEach((n, i) => {
       const t = temperature(n);
-      change[i] -= Math.min(n.heat, n.grid.def.venting * t * DT);
+      change[i] -= Math.min(n.heat, n.grid.def.venting * this.cooling * t * DT);
       for (const nb of n.grid.neighbours) {
         if (nb.index <= i) continue;
         const other = this.nodes[nb.index];

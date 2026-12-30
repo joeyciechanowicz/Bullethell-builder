@@ -11,6 +11,7 @@ const ZONE_COLORS = [0x5cf2d6, 0xffb066, 0xff5c8a];
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
 const SCRAP = 0xb9b2c9;
+const CORE = 0xff5c8a;
 export const TIER_COLORS: Readonly<Record<Tier, number>> = { common: 0xd8d2e6, rare: 0x6fb4ff, epic: 0xd58cff };
 /** Crates further than this are left for you to find. */
 const CRATE_SIGHT = 1300;
@@ -56,6 +57,10 @@ export class ExpeditionView extends BattleView<Expedition> {
       if (Math.abs(p.y - player.y) > PICKUP_SIGHT) continue;
       if (p.kind === 'scrap') {
         g.rect(p.x - 3, p.y - 3, 6, 6).fill({ color: SCRAP });
+        continue;
+      }
+      if (p.kind === 'core') {
+        g.circle(p.x, p.y, 8 + beat * 2).fill({ color: CORE, alpha: 0.4 }).stroke({ width: 2.5, color: CORE });
         continue;
       }
       const color = TIER_COLORS[p.found.tier];

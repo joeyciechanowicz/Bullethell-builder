@@ -1,8 +1,8 @@
 import type { EnemyKind } from './enemies.ts';
 
-export const MAP_SIZE = { width: 1300, height: 6000 };
+export const MAP_SIZE = { width: 1300, height: 9000 };
 /** You set out from the bottom of the map, and each zone further up is worse. */
-export const ZONE_HEIGHT = 2000;
+export const ZONE_HEIGHT = 3000;
 
 export interface Zone {
   name: string;
@@ -19,7 +19,7 @@ export interface Zone {
   guards: readonly EnemyKind[];
   /** Scrap dropped by one swarmer. Bigger enemies drop more. */
   scrap: number;
-  /** Chance that a crate also holds a core. */
+  /** Chance that a crate's guards also drop a core. */
   core: number;
 }
 
@@ -32,7 +32,7 @@ export const ZONES: readonly Zone[] = [
     enemies: { swarmer: 0.92, shooter: 0.08, brute: 0 },
     most: 22,
     rate: 1.1,
-    crates: 3,
+    crates: 5,
     guards: [...several('swarmer', 8), 'shooter'],
     scrap: 1,
     core: 0,
@@ -43,9 +43,9 @@ export const ZONES: readonly Zone[] = [
     enemies: { swarmer: 0.84, shooter: 0.13, brute: 0.03 },
     most: 38,
     rate: 1.9,
-    crates: 3,
+    crates: 5,
     guards: [...several('swarmer', 10), 'shooter', 'shooter', 'brute'],
-    scrap: 2,
+    scrap: 1.5,
     core: 0,
   },
   {
@@ -54,26 +54,26 @@ export const ZONES: readonly Zone[] = [
     enemies: { swarmer: 0.8, shooter: 0.15, brute: 0.05 },
     most: 60,
     rate: 3,
-    crates: 3,
+    crates: 5,
     guards: [...several('swarmer', 14), ...several('shooter', 3), 'brute', 'brute'],
-    scrap: 4,
+    scrap: 2,
     core: 0.5,
   },
 ];
 
-/** Enemies arrive this much more often for every minute spent out there. */
-export const RISING_PER_MINUTE = 0.2;
-/** Stay longer than this and they come in greater numbers, tougher every minute, wherever you are. */
-export const WELCOME_SECONDS = 240;
-export const OVERSTAYED_PER_MINUTE = 1;
+/**
+ * How dangerous it is after this many minutes, from 1. Enemies get tougher and more numerous with it,
+ * and drop more scrap and better modules. Slow at first, but in the end nobody can stay.
+ */
+export const dangerAfter = (minutes: number): number => 1 + 0.08 * minutes + 0.012 * minutes ** 2;
 /** However long you stay, this many times the usual crowd is the most you get. */
-export const BIGGEST_CROWD = 3;
+export const BIGGEST_CROWD = 2.5;
 
 /** Scrap and the chance of a module from each kind, as a multiple of the zone's scrap. */
 export const DROPS: Readonly<Record<EnemyKind, { scrap: number; module: number }>> = {
-  swarmer: { scrap: 1, module: 0.05 },
-  shooter: { scrap: 3, module: 0.15 },
-  brute: { scrap: 10, module: 0.6 },
+  swarmer: { scrap: 1, module: 0.012 },
+  shooter: { scrap: 3, module: 0.05 },
+  brute: { scrap: 10, module: 0.25 },
 };
 
 export const CRATE_CHOICES = 3;
@@ -82,6 +82,8 @@ export const EXIT_SECONDS = 3;
 /** How near the middle of a crate or an exit you have to stay. */
 export const CRATE_REACH = 60;
 export const EXIT_REACH = 75;
+/** Scrap you can have instead of a boost, as a multiple of the zone's. */
+export const SCRAP_INSTEAD = 15;
 /** Coming this near a crate brings out its guards. */
 export const GUARD_DISTANCE = 420;
 /** Scrap flies to you from this near. Modules are heavy, so you have to walk over them. */

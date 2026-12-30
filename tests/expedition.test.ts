@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Loadout } from '../src/sim/combat/arena.ts';
 import { Expedition, zoneAt } from '../src/sim/combat/expedition.ts';
-import { CRATE_CHOICES, EXIT_SECONDS, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
+import { CRATE_CHOICES, dangerAfter, EXIT_SECONDS, MAP_SIZE, ZONES } from '../src/sim/content/expedition.ts';
 import { carriedWeight, FOUND_FROM, rollFound, zoneOf } from '../src/sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
@@ -45,7 +45,7 @@ describe('loot', () => {
     expect(share(0, 'common')).toBe(1);
     expect(share(1, 'epic')).toBe(0);
     expect(share(2, 'rare')).toBeGreaterThan(share(1, 'rare'));
-    expect(share(2, 'epic')).toBeGreaterThan(0.05);
+    expect(share(2, 'epic')).toBeGreaterThan(0.025);
   });
 
   test('has more of what you look for, but only where it can be found', () => {
@@ -79,7 +79,7 @@ describe('expedition', () => {
     const run = setOut();
     stayAt(run, run.crates[0], 2);
     expect(run.offer!.choices).toHaveLength(CRATE_CHOICES);
-    expect(new Set(run.offer!.choices.map((c) => c.module)).size).toBe(CRATE_CHOICES);
+    expect(new Set(run.offer!.choices.map((c) => c.boost)).size).toBe(CRATE_CHOICES);
     const { seconds } = run;
     run.step({ moveX: 1, moveY: 0 });
     expect(run.seconds).toBe(seconds);
@@ -87,7 +87,7 @@ describe('expedition', () => {
     const picked = run.offer!.choices[1];
     run.choose(1);
     expect(run.offer).toBeNull();
-    expect(run.haul.modules).toEqual([picked]);
+    expect(run.boosts.list).toEqual([picked]);
     run.step(STILL);
     expect(run.seconds).toBeGreaterThan(seconds);
     // It only opens once.
@@ -95,13 +95,57 @@ describe('expedition', () => {
     expect(run.offer).toBeNull();
   });
 
-  test('leaving a crate alone keeps you light', () => {
+  test('there is scrap for those who want no boost', () => {
     const run = setOut();
-    const { speed } = run;
     stayAt(run, run.crates[0], 2);
+    const { scrap } = run.offer!;
     run.choose(null);
-    expect(run.haul.modules).toEqual([]);
-    expect(run.speed).toBe(speed);
+    expect(run.boosts.list).toEqual([]);
+    expect(scrap).toBeGreaterThan(0);
+    expect(run.haul.scrap).toBe(scrap);
+  });
+
+  test('the last guard of a crate drops a module, and the others only might', () => {
+    const run = setOut();
+    const crate = run.crates[0];
+    run.player.x = crate.x;
+    run.player.y = crate.y + 300;
+    run.step(STILL);
+    const guards = run.enemies.length;
+    expect(guards).toBeGreaterThanOrEqual(ZONES[0].guards.length);
+    let loot = 0;
+    for (let i = 0; i < 60 * TICKS_PER_SECOND && loot === 0; i++) {
+      run.enemies = run.enemies.slice(0, guards);
+      for (const e of run.enemies) e.health = Math.min(e.health, 1);
+      run.step(STILL);
+      loot = run.pickups.filter((p) => p.kind === 'module').length;
+    }
+    expect(loot).toBeGreaterThan(0);
+  });
+
+  test('guards left behind are back when you are', () => {
+    const run = setOut();
+    const crate = run.crates[1];
+    const near = { x: crate.x, y: crate.y + 300 };
+    Object.assign(run.player, near);
+    run.step(STILL);
+    expect(crate.guarded).toBe(true);
+    Object.assign(run.player, { x: crate.x, y: crate.y - 3000 });
+    run.step(STILL);
+    expect(crate.guarded).toBe(false);
+  });
+
+  test('it gets more dangerous slowly, and pays more for it', () => {
+    const minutes = [0, 1, 3, 6, 10, 15].map(dangerAfter);
+    expect(minutes[0]).toBe(1);
+    expect(minutes[1]).toBeLessThan(1.15);
+    expect(minutes[3]).toBeLessThan(2);
+    expect(minutes[5]).toBeGreaterThan(4);
+    const better = (danger: number) => {
+      const random = createRandom(3);
+      return Array.from({ length: 4000 }, () => rollFound(2, null, random, danger)).filter((f) => f.tier !== 'common').length;
+    };
+    expect(better(1.6)).toBeGreaterThan(better(1) * 1.3);
   });
 
   test('found modules slow you down', () => {
@@ -162,14 +206,14 @@ describe('expedition', () => {
     expect(runs.filter((r) => r.outcome === 'home').length).toBeGreaterThanOrEqual(2);
     for (const { outcome, haul } of runs) {
       if (outcome !== 'home') continue;
-      expect(haul.modules.length).toBeGreaterThanOrEqual(6);
+      expect(haul.modules.length).toBeGreaterThanOrEqual(8);
       expect(haul.scrap).toBeGreaterThan(100);
     }
   });
 
   test('nobody can stay forever', () => {
     const run = setOut();
-    for (let i = 0; i < 600 * TICKS_PER_SECOND && run.outcome === 'out there'; i++) run.step(STILL);
+    for (let i = 0; i < 1200 * TICKS_PER_SECOND && run.outcome === 'out there'; i++) run.step(STILL);
     expect(run.outcome).toBe('lost');
   });
 });

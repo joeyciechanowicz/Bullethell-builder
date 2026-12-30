@@ -35,15 +35,20 @@ export class ShotForecast {
     return this.found ? { elapsedTicks: this.elapsed, totalTicks: this.elapsed + this.lead } : null;
   }
 
+  /** Call when something about the gun has changed, as the copy won't know. */
+  recheck(): void {
+    this.ahead = this.gun.clone();
+    this.lead = 0;
+    this.found = false;
+  }
+
   /** Call after each step of the gun, with the trigger it was given and whether it fired. */
   step(triggerHeld: boolean, fired: boolean): void {
     // A shield using the same battery can hold a shot up, so look again if it is late.
     const late = this.found && this.lead <= 1 && !fired;
     if (triggerHeld !== this.triggerHeld || late) {
       this.triggerHeld = triggerHeld;
-      this.ahead = this.gun.clone();
-      this.lead = 0;
-      this.found = false;
+      this.recheck();
     } else {
       this.lead--;
     }
