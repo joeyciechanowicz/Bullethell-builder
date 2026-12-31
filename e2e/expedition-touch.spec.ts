@@ -107,7 +107,7 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await threat.getByRole('button', { name: 'More Threat' }).tap();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');
   await expect(threat.getByRole('button', { name: 'More Threat' })).toBeDisabled();
-  await expect(map).toContainText('×1.5 health and hit ×1.2 as hard. ×1.4 scrap');
+  await expect(map).toContainText('×1.5 health and hit ×1.2 as hard. ×1.8 scrap');
   // Nothing is beaten at this Threat yet, and all of it is open.
   for (const name of ['Landing', 'The Nests', 'The Hive']) await expect(map.getByRole('button', { name, exact: true })).toBeVisible();
   // The next cluster has yet to be beaten, and only its first level is open.

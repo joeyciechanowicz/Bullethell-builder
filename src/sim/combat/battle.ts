@@ -155,9 +155,9 @@ export abstract class Battle extends Arena {
   private readonly bossActs: BossActs = {
     shoot: ({ x, y }, angle, speed, damage) =>
       this.enemyShots.push({
-        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: damage * this.fierceness, secondsLeft: BOSS_SHOT_SECONDS,
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: damage * this.bossFierceness, secondsLeft: BOSS_SHOT_SECONDS,
       }),
-    mark: ({ x, y }, radius, fuse, damage, wreck) => this.marks.push({ x, y, radius, damage: damage * this.fierceness, fuse, left: fuse, wreck }),
+    mark: ({ x, y }, radius, fuse, damage, wreck) => this.marks.push({ x, y, radius, damage: damage * this.bossFierceness, fuse, left: fuse, wreck }),
     call: (kind, at, most = Infinity) => {
       if (this.enemies.length < this.mostEnemies && this.enemies.filter((e) => e.kind === kind).length < most) this.add(kind, { ...at }, this.bossToughness);
     },
@@ -170,7 +170,7 @@ export abstract class Battle extends Arena {
       player.y += ((y - player.y) / away) * most;
       keepInside(player, PLAYER_RADIUS, this.size);
     },
-    hurt: (damage) => this.shield.hit(damage * this.fierceness),
+    hurt: (damage) => this.shield.hit(damage * this.bossFierceness),
     carry: (distance) => {
       for (const body of [this.player, ...this.enemies]) {
         if (body === this.boss?.body) continue;
@@ -281,6 +281,10 @@ export abstract class Battle extends Arena {
     this.tick++;
   }
 
+  private get bossFierceness(): number {
+    return this.fierceness * (this.boss?.rage ?? 1);
+  }
+
   protected addBoss(kind: BossKind, at: { x: number; y: number }, toughness: number): void {
     this.bossToughness = toughness;
     this.boss = new Boss(kind, this.add(kind, at, toughness));
@@ -331,6 +335,8 @@ export abstract class Battle extends Arena {
         const dx = enemy.x - other.x;
         const dy = enemy.y - other.y;
         const spacing = enemy.radius + other.radius;
+        // Most aren't touching, and an exact distance takes far longer.
+        if (Math.abs(dx) >= spacing || Math.abs(dy) >= spacing) return;
         const gap = Math.hypot(dx, dy);
         if (gap >= spacing || gap === 0) return;
         // Big ones shoulder small ones aside, and barely move themselves.
@@ -474,7 +480,7 @@ export abstract class Battle extends Arena {
       const distance = Math.hypot(toX, toY);
       if (distance <= enemy.radius + PLAYER_RADIUS + TOUCH_MARGIN) {
         const ramming = enemy === this.boss?.body && this.boss.rush !== null;
-        this.shield.hit(def.touchDamage * (ramming ? RAMMING : 1) * this.fierceness);
+        this.shield.hit(def.touchDamage * (ramming ? RAMMING : 1) * (enemy === this.boss?.body ? this.bossFierceness : this.fierceness));
         enemy.wait = STRIKE_SECONDS;
         enemy.aim = null;
       } else if (def.leaps && distance <= def.leaps.reach && enemy.aim === null && enemy.rest === 0) {

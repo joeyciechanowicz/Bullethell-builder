@@ -49,6 +49,11 @@ export type FoeDef = Omit<EnemyDef, 'name'>;
 
 /** Their names are part of the story. */
 export interface BossDef extends FoeDef {
+  /**
+   * Seconds until it overloads, and hits harder and harder. Only the last boss of each cluster does. It is a barrier,
+   * which takes better gear than the rest of its level, and danger makes it no tougher.
+   */
+  overload?: number;
   /** Comes round in this order, so it can be learned. */
   attacks: readonly BossAttack[];
 }
@@ -87,7 +92,8 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     hint: 'It calls swarms to its side. Bring something that hits many at once',
     radius: 54,
     speed: 45,
-    health: 2900,
+    health: 20000,
+    overload: 90,
     armour: 0,
     touchDamage: 20,
     attacks: [
@@ -131,7 +137,8 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     hint: 'It sets the ground off under you. Travel light, or bring a strong shield',
     radius: 50,
     speed: 40,
-    health: 3000,
+    health: 31000,
+    overload: 90,
     armour: 0,
     touchDamage: 20,
     attacks: [
@@ -176,7 +183,8 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     hint: 'It is armoured, and charges at you. Bring heavy hits or burn',
     radius: 46,
     speed: 60,
-    health: 2100,
+    health: 15500,
+    overload: 90,
     armour: 5,
     touchDamage: 26,
     attacks: [
@@ -221,7 +229,8 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     hint: 'It knows what the other wardens knew, and never moves. Keep ahead of its beams',
     radius: 66,
     speed: 0,
-    health: 2200,
+    health: 19000,
+    overload: 90,
     armour: 2,
     touchDamage: 26,
     attacks: [
@@ -248,6 +257,8 @@ export const GAP_STRAY = 1;
 /** Below this share of its health a boss is furious: it has another attack, and rests less. */
 export const FURY = 0.5;
 export const FURIOUS_REST = 0.6;
+/** Every so many seconds after a boss has overloaded, it hits twice as hard again. */
+export const OVERLOAD_DOUBLES = 8;
 /** From waking up to its first attack. */
 export const FIRST_REST = 1.2;
 /** Share of its health it gets back each second while you are out of its lair. */

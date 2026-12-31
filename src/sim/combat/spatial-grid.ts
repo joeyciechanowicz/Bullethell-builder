@@ -7,6 +7,9 @@ export class SpatialGrid {
   private readonly items: Uint32Array;
   private readonly cellOf: Uint32Array;
   private readonly cellSize: number;
+  /** The only rows with anybody in them. Maps are long, so going through the rest would take far longer. */
+  private top = 0;
+  private bottom = -1;
 
   constructor(width: number, height: number, cellSize: number, capacity: number) {
     this.cellSize = cellSize;
@@ -27,15 +30,22 @@ export class SpatialGrid {
   }
 
   private fill(count: number, xOf: (i: number) => number, yOf: (i: number) => number): void {
-    const { starts, items, cellOf } = this;
-    starts.fill(0);
+    const { starts, items, cellOf, columns } = this;
+    this.top = this.rows;
+    this.bottom = -1;
     for (let i = 0; i < count; i++) {
-      const cell = this.row(yOf(i)) * this.columns + this.column(xOf(i));
-      cellOf[i] = cell;
-      starts[cell]++;
+      const row = this.row(yOf(i));
+      if (row < this.top) this.top = row;
+      if (row > this.bottom) this.bottom = row;
+      cellOf[i] = row * columns + this.column(xOf(i));
     }
+    if (count === 0) return;
+    const first = this.top * columns;
+    const last = (this.bottom + 1) * columns;
+    starts.fill(0, first, last + 1);
+    for (let i = 0; i < count; i++) starts[cellOf[i]]++;
     let end = 0;
-    for (let c = 0; c < starts.length; c++) {
+    for (let c = first; c <= last; c++) {
       end += starts[c];
       starts[c] = end;
     }
@@ -49,8 +59,8 @@ export class SpatialGrid {
   near(x: number, y: number, reach: number, visit: (item: number) => boolean | void): void {
     const left = this.column(x - reach);
     const right = this.column(x + reach);
-    const bottom = this.row(y + reach);
-    for (let row = this.row(y - reach); row <= bottom; row++) {
+    const bottom = Math.min(this.bottom, this.row(y + reach));
+    for (let row = Math.max(this.top, this.row(y - reach)); row <= bottom; row++) {
       const from = this.starts[row * this.columns + left];
       const to = this.starts[row * this.columns + right + 1];
       for (let i = from; i < to; i++) if (visit(this.items[i])) return;

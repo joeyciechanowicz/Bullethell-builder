@@ -1,6 +1,6 @@
 import { BOOST } from '../content/boosts.ts';
 import { EFFECT } from '../content/effects.ts';
-import { type BossKind, isBoss } from '../content/bosses.ts';
+import { type BossKind, BOSSES, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
   BELT, BIGGEST_CROWD, BOSS_QUIET, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
@@ -550,7 +550,9 @@ export class Expedition extends Battle {
       boss.awake = player.y < LAIR_HEIGHT;
       if (boss.body.y > LAIR_HEIGHT - boss.body.radius) boss.body.y = LAIR_HEIGHT - boss.body.radius;
     } else if (!haul.boss && player.y < LAIR_HEIGHT + BOSS_SIGHT) {
-      this.addBoss(this.level.boss, { x: this.size.width / 2, y: LAIR_MIDDLE }, this.last.toughness * danger);
+      // One that guards the way on is as tough however long you took, so only better gear gets you past it.
+      const grown = BOSSES[this.level.boss].overload ? 1 : danger;
+      this.addBoss(this.level.boss, { x: this.size.width / 2, y: LAIR_MIDDLE }, this.last.toughness * grown);
     }
   }
 
@@ -671,6 +673,8 @@ export class Expedition extends Battle {
     this.pickups = this.pickups.filter((p) => {
       const dx = player.x - p.x;
       const dy = player.y - p.y;
+      // Most of what lies around is far off, and there can be a lot of it.
+      if (Math.abs(dy) > SCRAP_REACH || Math.abs(dx) > SCRAP_REACH) return true;
       const distance = Math.hypot(dx, dy);
       if (p.kind === 'module') {
         if (distance > MODULE_REACH) return true;

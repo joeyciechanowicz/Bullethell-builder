@@ -10,7 +10,7 @@ import { ENEMIES } from '../src/sim/content/enemies.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { PLAYER_RADIUS, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
-import type { Build } from '../src/sim/pipeline/types.ts';
+import type { Build, Suit } from '../src/sim/pipeline/types.ts';
 import { createRandom } from '../src/sim/random.ts';
 import { explore } from './explorer.ts';
 
@@ -849,9 +849,9 @@ describe('the star map', () => {
     expect(nextPlace(loot, { level: 'nests', threat: 2 })).toEqual({ level: 'plain', threat: 2 });
   });
 
-  test.each(['plain', 'nests', 'swarm'] as const)('%s can be beaten with the first suit', (level) => {
+  test.each(['plain', 'nests'] as const)('%s can be beaten with the first suit', (level) => {
     const raised = (build: Build, grade: number) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
-    const [name, grade] = { plain: ['Simple repeater', 0], nests: ['Twin charge', 1], swarm: ['Burner', 3] }[level] as [string, number];
+    const [name, grade] = { plain: ['Simple repeater', 0], nests: ['Twin charge', 1] }[level] as [string, number];
     const gun = raised(STARTERS.find((s) => s.name === name)!.build, grade);
     const won = [1, 2, 3].some((seed) => {
       const run = new Expedition({ gun, shield: raised(STARTER_SHIELDS[0].build, grade) }, MODULES, SUITS.early, 1000, { level, seed });
@@ -862,15 +862,37 @@ describe('the star map', () => {
   });
 });
 
-test.each([['ash', 4], ['pipes', 6], ['forge', 8], ['yard', 9], ['belts', 10], ['press', 11], ['ice', 11], ['dark', 12], ['heart', 12]] as const)('%s can be beaten with what the levels before it leave', (level, grade) => {
+/** Whether any of a few runs gets home with the boss beaten, with these ready-made builds at this grade. */
+function beats(level: LevelId, name: string, grade: number, suit: Suit, runs: number): boolean {
   const better = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
-  const gun = better(STARTERS.find((s) => s.name === 'Cooled loop')!.build);
+  const gun = better(STARTERS.find((s) => s.name === name)!.build);
   const shield = better(STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build);
-  const won = [1, 2, 3, 4, 5, 6].some((seed) => {
-    const run = explore(new Expedition({ gun, shield }, MODULES, LEVEL_IDS.indexOf(level) >= LEVEL_IDS.indexOf('press') ? SUITS.late : SUITS.mid, 1000, { level, seed: seed * 37 }), { zones: 3, boss: true });
+  return Array.from({ length: runs }, (_, i) => (i + 1) * 37).some((seed) => {
+    const run = explore(new Expedition({ gun, shield }, MODULES, suit, 1000, { level, seed }), { zones: 3, boss: true });
     return run.haul.boss !== null && run.outcome === 'home';
   });
-  expect(won).toBe(true);
+}
+
+test.each([['ash', 4], ['pipes', 6], ['yard', 9], ['belts', 10], ['ice', 11], ['dark', 12]] as const)('%s can be beaten with what the levels before it leave', (level, grade) => {
+  expect(beats(level, 'Cooled loop', grade, LEVEL_IDS.indexOf(level) >= LEVEL_IDS.indexOf('press') ? SUITS.late : SUITS.mid, 6)).toBe(true);
+});
+
+/** The last level of each cluster, with what is enough for the levels before it, and what farming then leads to. */
+const BARRIERS = [
+  ['swarm', ['Burner', 2, 'early'], ['Cooled loop', 4, 'mid']],
+  ['forge', ['Cooled loop', 5, 'mid'], ['Recycler', 7, 'late']],
+  ['press', ['Cooled loop', 9, 'mid'], ['Recycler', 10, 'late']],
+  ['heart', ['Cooled loop', 11, 'late'], ['Rail needle', 14, 'late']],
+] as const;
+
+describe('the end of a cluster', () => {
+  test.each(BARRIERS)('%s takes better gear than the levels before it', (level, [name, grade, suit]) => {
+    expect(beats(level, name, grade, SUITS[suit], 3)).toBe(false);
+  });
+
+  test.each(BARRIERS)('%s can be beaten after farming, with a ready-made gun', (level, _, [name, grade, suit]) => {
+    expect(beats(level, name, grade, SUITS[suit], 6)).toBe(true);
+  });
 });
 
 describe('Threat', () => {

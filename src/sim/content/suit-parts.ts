@@ -16,13 +16,13 @@ const price = (scrap: number, cores = 0): Price => ({ scrap, cores });
 /** What each upgrade costs, from the first to the last. The early ones take no cores, as those come from the deepest zone. */
 export const SUIT_PRICES: Readonly<Record<SuitPart, readonly Price[]>> = {
   weight: [
-    price(50), price(100), price(200), price(400), price(800, 1),
+    price(80), price(160), price(300), price(500), price(800, 1),
     price(1200, 1), price(1800, 2), price(2500, 2), price(3500, 3), price(5000, 4),
   ],
-  power: [price(60), price(150), price(400), price(1000, 1), price(1800, 2), price(3000, 3), price(4500, 4)],
-  battery: [price(60), price(200), price(700, 1), price(1500, 2), price(2500, 2), price(4000, 3)],
-  gun: [price(400), price(2500, 3), price(6000, 8)],
-  shield: [price(300), price(3000, 4)],
+  power: [price(100), price(250), price(500), price(1000, 1), price(1800, 2), price(3000, 3), price(4500, 4)],
+  battery: [price(100), price(300), price(700, 1), price(1500, 2), price(2500, 2), price(4000, 3)],
+  gun: [price(600), price(2500, 3), price(6000, 8)],
+  shield: [price(400), price(3000, 4)],
 };
 
 export const SUIT_PARTS = Object.keys(SUIT_PRICES) as SuitPart[];

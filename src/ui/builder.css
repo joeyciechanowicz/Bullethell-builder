@@ -1304,7 +1304,25 @@ dialog:has(.star-map) {
 
 .where {
   display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 8px;
+  justify-content: start;
   line-height: 1.25;
+}
+
+.where > small,
+.boss-health {
+  grid-column: 1 / -1;
+}
+
+.overload {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.overload.bad {
+  color: var(--bad);
+  font-weight: 700;
 }
 
 .boss-health {

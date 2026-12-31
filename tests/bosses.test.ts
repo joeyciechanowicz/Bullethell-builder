@@ -1,11 +1,14 @@
 import { describe, expect, test } from 'vitest';
+import type { Enemy } from '../src/sim/combat/battle.ts';
+import { Boss, type BossActs } from '../src/sim/combat/boss.ts';
 import { Expedition } from '../src/sim/combat/expedition.ts';
-import { BOSS_KINDS, type BossKind, BOSS_DISTANCE, BOSSES, FURY, GAP_STRAY, isBoss } from '../src/sim/content/bosses.ts';
+import { BOSS_KINDS, type BossKind, BOSS_DISTANCE, BOSSES, FURY, GAP_STRAY, isBoss, MENDING, OVERLOAD_DOUBLES } from '../src/sim/content/bosses.ts';
 import { ICE, LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
-import { LEVEL_IDS, type LevelId, LEVELS } from '../src/sim/content/levels.ts';
+import { CLUSTERS, LEVEL_IDS, type LevelId, LEVELS } from '../src/sim/content/levels.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { PLAYER_RADIUS, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
+import type { Build } from '../src/sim/pipeline/types.ts';
 import { explore } from './explorer.ts';
 
 const STILL = { moveX: 0, moveY: 0 };
@@ -15,10 +18,8 @@ const GOOD = {
   shield: STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build,
 };
 
-const raised = (grade: number) => ({
-  gun: { ...GOOD.gun, placements: GOOD.gun.placements.map((p) => ({ ...p, grade })) },
-  shield: { ...GOOD.shield, placements: GOOD.shield.placements.map((p) => ({ ...p, grade })) },
-});
+const raise = (build: Build, grade: number): Build => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
+const raised = (grade: number) => ({ gun: raise(GOOD.gun, grade), shield: raise(GOOD.shield, grade) });
 /** Nobody gets as far as the Ironworks with modules fresh from the start, or to the Deep without better ones still. */
 const BETTER = raised(9);
 const BEST = raised(12);
@@ -101,8 +102,24 @@ describe('bosses', () => {
   test('it has far more health than anyone else', () => {
     const run = face('hive');
     const { toughness } = LEVELS.swarm.stretches[2];
-    expect(run.boss!.body.maxHealth).toBeGreaterThan(BOSSES.hive.health * toughness);
+    expect(run.boss!.body.maxHealth).toBeCloseTo(BOSSES.hive.health * toughness);
     expect(BOSSES.hive.health).toBeGreaterThan(5 * 360);
+  });
+
+  test('those that guard the way on are as tough however long you took, and the rest get tougher', () => {
+    const healthAfter = (level: LevelId, minutes: number) => {
+      const run = new Expedition({ gun: NO_GUN }, MODULES, SUITS.mid, 1000, { level });
+      (run as unknown as { tick: number }).tick = minutes * 60 * TICKS_PER_SECOND;
+      run.player.y = LAIR_HEIGHT + 100;
+      run.step(STILL);
+      return run.boss!.body.maxHealth;
+    };
+    // The others keep the lair shut at first.
+    for (const level of LEVEL_IDS.filter((id) => !LEVELS[id].lock)) {
+      const [early, late] = [healthAfter(level, 1), healthAfter(level, 8)];
+      if (BOSSES[LEVELS[level].boss].overload) expect(late, level).toBe(early);
+      else expect(late, level).toBeGreaterThan(early * 1.5);
+    }
   });
 
   test('each has its own way to fight', () => {
@@ -426,7 +443,8 @@ describe('bosses', () => {
     expect(worst).toBeLessThan(body.maxHealth * 0.06);
   });
 
-  test.each(BOSS_KINDS)('good gear with boosts can beat %s', (kind) => {
+  // Those that guard the way on take more, and are checked with their levels in expedition.test.ts.
+  test.each(BOSS_KINDS.filter((kind) => !BOSSES[kind].overload))('good gear with boosts can beat %s', (kind) => {
     const wins = [1, 2, 3].filter((seed) => {
       const gear = LEVEL_IDS.indexOf(levelOf(kind)) >= LEVEL_IDS.indexOf('ice') ? BEST : LEVELS[levelOf(kind)].cluster === 'iron' ? BETTER : GOOD;
       const run = new Expedition(gear, MODULES, SUITS.mid, 1000, rehearse(kind, seed));
@@ -441,5 +459,53 @@ describe('bosses', () => {
     for (const { boost } of basic.boosts.list) basic.boosts.take({ boost, level: 0 });
     for (const crate of basic.crates) crate.open = true;
     expect(explore(basic, { zones: 3, boss: true, careful: 0, plain: true }, 60).haul.boss).toBeNull();
+  });
+});
+
+describe('an overload', () => {
+  const GUARDS = BOSS_KINDS.filter((kind) => BOSSES[kind].overload !== undefined);
+  const spot = { x: 700, y: 700 };
+  const acts = { shoot() {}, mark() {}, call() {}, drag() {}, hurt() {}, carry() {}, random: () => 0.5 } as unknown as BossActs;
+  const boss = () => {
+    const b = new Boss('hive', { x: 700, y: 300, health: 100, maxHealth: 100, radius: 50, turn: 1 } as Enemy);
+    b.awake = true;
+    return b;
+  };
+  const wait = (b: Boss, seconds: number) => {
+    for (let i = 0; i < seconds * TICKS_PER_SECOND; i++) b.step(spot, acts);
+  };
+
+  test('comes only from the last boss of each cluster', () => {
+    expect(GUARDS).toEqual(CLUSTERS.map(({ levels }) => LEVELS[levels.at(-1)!].boss));
+  });
+
+  test('starts once its time is up, and then doubles its damage again and again', () => {
+    const b = boss();
+    const { overload } = BOSSES.hive;
+    wait(b, overload! - 1);
+    expect(b.untilOverload).toBeCloseTo(1);
+    expect(b.rage).toBe(1);
+    wait(b, 1 + OVERLOAD_DOUBLES);
+    expect(b.rage).toBeCloseTo(2, 1);
+    wait(b, OVERLOAD_DOUBLES);
+    expect(b.rage).toBeCloseTo(4, 1);
+  });
+
+  test('is only undone by staying away for as long as it takes to mend', () => {
+    const b = boss();
+    wait(b, BOSSES.hive.overload! + 20);
+    b.awake = false;
+    wait(b, 0.5 / MENDING);
+    expect(b.untilOverload).toBeCloseTo(BOSSES.hive.overload! / 2, 0);
+    wait(b, 0.5 / MENDING + 1);
+    expect(b.untilOverload).toBe(BOSSES.hive.overload);
+  });
+
+  test('never comes from the others', () => {
+    const b = new Boss('sentry', { x: 700, y: 300, health: 100, maxHealth: 100, radius: 50, turn: 1 } as Enemy);
+    b.awake = true;
+    wait(b, 300);
+    expect(b.untilOverload).toBeNull();
+    expect(b.rage).toBe(1);
   });
 });

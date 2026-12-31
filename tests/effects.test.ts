@@ -8,7 +8,7 @@ import { EFFECT, type Trick } from '../src/sim/content/effects.ts';
 import { LEVEL_IDS, LEVELS } from '../src/sim/content/levels.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
-import { SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
+import { BEST_GAIN, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 import { carries, plainPacket, sum } from '../src/sim/pipeline/packet.ts';
 import type { Build, ModuleDef, Packet, Shot } from '../src/sim/pipeline/types.ts';
 import { layout, loopGun, RIGHT, run, shotWith } from './helpers.ts';
@@ -78,7 +78,7 @@ describe('modules that need something', () => {
   test('get stronger with upgrades', () => {
     const build = line('chiller', 'brittle', 'scatter-muzzle');
     build.placements[2].grade = 14;
-    expect(run(build, 300, 300).shots.at(-1)!.tricks!.brittle).toBeCloseTo(1.3);
+    expect(run(build, 300, 300).shots.at(-1)!.tricks!.brittle).toBeCloseTo(1 + BEST_GAIN);
   });
 
   test('can each be found on a level, after what they need', () => {

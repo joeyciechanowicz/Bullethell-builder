@@ -209,6 +209,11 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
         .stroke({ width: 2.5, color: DANGER, alpha: 0.8 });
     }
     // Closes in until the attack starts.
+    // The longer ago it overloaded, the wider its glow.
+    if (boss.rage > 1) {
+      const pulse = (Math.sin(this.time * 16) + 1) / 2;
+      g.circle(x, y, radius * (1.15 + Math.min(1, Math.log2(boss.rage) / 5) + pulse * 0.1)).fill({ color: 0xff2a2a, alpha: 0.18 + pulse * 0.12 });
+    }
     if (boss.winding > 0) g.circle(x, y, radius * (2.1 - boss.winding)).stroke({ width: 4, color: LOOKS[boss.kind].color, alpha: 0.25 + boss.winding * 0.6 });
   }
 

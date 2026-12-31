@@ -256,6 +256,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     const start = page.getByRole('combobox', { name: 'Start' });
     await start.selectOption('boss');
     await expect(page.locator('.waiting')).toContainText('The Heart waits');
+    await expect(page.locator('.waiting')).toContainText('overloads after 90 seconds');
     await expect(page.getByRole('group', { name: 'The Deep' }).getByRole('button', { name: 'The Heart' })).toBeInViewport({ ratio: 1 });
     expect(await cutOff(page, 'dialog h2, .cluster-name *, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
@@ -266,7 +267,10 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(page.getByTestId('zone')).toHaveText('The Heart', { timeout: 30_000 });
     await page.keyboard.up('KeyW');
     await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
-    expect(await cutOff(page, '.range-top button, .range-top strong, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
+    await expect(page.getByTestId('overload')).toHaveText(/^\d+ s$/);
+    expect(await cutOff(page, '.range-top button, .range-top strong, .overload, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
+    const [clock, haul] = await Promise.all(['.overload', '.haul'].map((part) => page.locator(part).boundingBox()));
+    expect(clock!.x + clock!.width).toBeLessThanOrEqual(haul!.x);
   });
 }
 

@@ -21,13 +21,13 @@ async function openSuit(page: Page): Promise<void> {
 }
 
 test('scrap buys a better suit and a bigger grid', async ({ page }) => {
-  await begin(page, { scrap: 520 });
+  await begin(page, { scrap: 750 });
   await expect(weight(page, '40 of 40')).toBeVisible();
   await openSuit(page);
   await expect(dialog(page).getByRole('slider')).toHaveCount(0);
   await buy(page, 'Weight limit').tap();
-  await expect(page.getByTestId('scrap')).toHaveText('470');
-  await expect(buy(page, 'Weight limit')).toContainText('100 scrap');
+  await expect(page.getByTestId('scrap')).toHaveText('670');
+  await expect(buy(page, 'Weight limit')).toContainText('160 scrap');
   await buy(page, 'Gun grid').tap();
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(buy(page, 'Gun grid')).toBeDisabled();

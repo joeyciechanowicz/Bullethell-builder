@@ -1,5 +1,5 @@
 import {
-  BOSS_DISTANCE, BOSSES, type BossAttack, type BossDef, type BossKind, type BossStrike, FIRST_REST, FURIOUS_REST, FURY, GAP_STRAY, MENDING,
+  BOSS_DISTANCE, BOSSES, type BossAttack, type BossDef, type BossKind, type BossStrike, FIRST_REST, FURIOUS_REST, FURY, GAP_STRAY, MENDING, OVERLOAD_DOUBLES,
 } from '../content/bosses.ts';
 import type { EnemyKind } from '../content/enemies.ts';
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
@@ -61,6 +61,8 @@ export class Boss {
   private attacks = 0;
   private beat = 0;
   private left = FIRST_REST;
+  /** Seconds it has been fighting. */
+  private clock = 0;
   /** Where rings and lines point. */
   private angle = 0;
   /** The middle of the squares being stamped. */
@@ -77,6 +79,16 @@ export class Boss {
     return this.body.health <= this.body.maxHealth * FURY;
   }
 
+  /** Seconds until it overloads, below 0 once it has, or null if it never does. */
+  get untilOverload(): number | null {
+    return this.def.overload === undefined ? null : this.def.overload - this.clock;
+  }
+
+  /** Multiplies the damage it does. */
+  get rage(): number {
+    return 2 ** (Math.max(0, -(this.untilOverload ?? 0)) / OVERLOAD_DOUBLES);
+  }
+
   /** How far it is into the warning before an attack, from 0 to 1. */
   get winding(): number {
     return this.attack && this.beat === 0 ? 1 - this.left / this.attack.wind : 0;
@@ -88,8 +100,11 @@ export class Boss {
       body.health = Math.min(body.maxHealth, body.health + body.maxHealth * MENDING * DT);
       this.attack = this.rush = this.breath = this.haul = this.veil = this.beams = null;
       this.left = FIRST_REST;
+      // It calms down as it mends.
+      this.clock = this.def.overload === undefined ? 0 : Math.max(0, Math.min(this.clock, this.def.overload) - this.def.overload * MENDING * DT);
       return;
     }
+    this.clock += DT;
     if (this.breath) {
       acts.drag(body, this.breath.pull * DT);
       this.breath.left -= DT;

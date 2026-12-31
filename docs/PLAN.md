@@ -360,7 +360,7 @@ tests with both mouse and emulated touch.
 | 20. The Ironworks | Three levels about armour | The same |
 | 21. The Deep | Three levels of cold and dark, and the last boss | The old map is gone, and every module has a level of its own |
 | 22. Effect modules | Every effect and mix is a module, and crates strengthen what the gun has | Each mix beats the same gun without it, and all levels are as hard as before |
-| 23. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
+| 23. Pacing | A simulated player that goes through the whole game, and a barrier at the end of each cluster | Every simulated player finishes, and is sent back to farm along the way |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -435,15 +435,15 @@ opened can be played again. Each step, on top of the last:
 |---|---|
 | Enemy and boss health | ×1.5 |
 | Damage they do | ×1.15 |
-| Scrap | +40% of what the level pays at first |
-| Chance of a rare, of an epic | +4 and +0.6 points |
+| Scrap | +80% of what the level pays at first |
+| Chance of a rare, of an epic | +10 and +1.2 points |
 | Cores | One more from the boss every second step, and more often from guards |
 
 - **Health and damage grow faster than any gun can**, so everyone meets a Threat they cannot beat. In simulated runs, a
   strong ready-made gun and shield with every module finished, but no legendaries, beat Landing at Threat 9 but not at
-  12, and the Hive at 5 but not at 7. Players can build better ones.
-- **Standing still never works for long.** In the same gear it lasts about 11 minutes on Landing at Threat 1, for about
-  120 scrap, 2 minutes at Threat 8 and 15 seconds at Threat 16.
+  12, and the Hive at 4 but not at 5. Players can build better ones.
+- **Standing still never works for long.** In the same gear it lasts 10 to 14 minutes on Landing at Threat 1, for less than
+  400 scrap, 2 to 4 minutes at Threat 8 and 11 seconds at Threat 16.
 - **The aim**: the Rim at Threat 4 should be about as hard as the Deep at Threat 1, and pay as well.
 
 **Everything on a level that hurts you hurts enemies too**, so it can be turned against them:
@@ -468,28 +468,7 @@ opened can be played again. Each step, on top of the last:
 - **Stalkers**, the new enemy of the Deep, swell up and then leap at where you were. Stepping aside is enough.
 - None of it counts against bosses for more than it would against a brute, and none of it reaches a crate or an exit.
 
-In simulated runs with ready-made guns and shields, 8 or 16 for each gun, with boosts:
-
-| Level | Suit and modules | Beaten and home | Scrap brought home |
-|---|---|---|---|
-| Landing | First, common 2 stars | 16 of 16 | About 350 |
-| The Nests | First, common 4 stars | 16 of 16 | About 800 |
-| The Hive | First, common 5 stars | 10 of 24 | About 1,900 |
-| Ash Fields | Middle, common 5 stars | 25 of 32 | About 2,800 |
-| Pipeworks | Middle, rare 2 stars | 19 of 32 | About 5,200 |
-| The Kiln | Middle, rare 4 stars | 20 of 32 | About 6,300 |
-| Scrapyard | Middle, rare 5 stars | 15 of 16 | About 4,100 |
-| The Line | Best, epic 1 star | 15 of 16 | About 5,000 |
-| The Ram | Best, epic 2 stars | 8 of 16 | About 6,200 |
-| Frozen Sea | Best, epic 2 stars | 12 of 16 | About 5,900 |
-| Blackout | Best, epic 3 stars | 15 of 16 | About 6,000 |
-| The Heart | Best, epic 3 stars | 11 of 16 | About 7,700 |
-
-From Pipeworks on these are guns with a loop. The simulated player rarely gets past Pipeworks or the Kiln with one
-straight line of common parts, whatever its effects.
-
-Most of the others got home without facing the boss. The bot goes straight from crate to crate, and meets the boss
-after 3 to 7 minutes. Players should take longer.
+How long each takes is under [Pacing](#pacing).
 
 **The story is in one file**, `src/story.ts`: every name of a cluster, level, stretch and boss, and every line.
 Nothing else depends on it, and saves only remember ids that are never shown, so it can all be rewritten freely.
@@ -551,7 +530,7 @@ choice, but only beating it opens the next level.
 - **You know who waits before you set out**, so you can build for it.
 - **Every attack gives a warning**, and they come in the same order, so a boss can be learned. Even the
   heaviest build has time to walk off marked ground.
-- **Lots of health**: 4 to 8 brutes' worth, and tougher with danger like everyone else. Boosts that take
+- **Lots of health**, and tougher with danger like everyone else, apart from those that guard the way on. Boosts that take
   a share of health treat a boss as a brute.
 - **It only fights while you are in the lair.** Step out and it stops, but gets back 5% of its health
   each second.
@@ -560,8 +539,15 @@ choice, but only beating it opens the next level.
   legendaries, as does any boss at Threat 3 or higher.
 - Practice runs in the test lab can start at any boss, with the boosts of a full run.
 
-In 144 simulated runs with boosts and lightly upgraded starter guns, 54 reached the lair fit to
-fight and 48 of those won, most in 15 to 90 seconds. Without boosts, nobody did.
+**The last boss of each cluster is a barrier.** The levels before it should take one or two tries, and this one a few
+trips back for better gear:
+
+- **It has far more health**, 5 to 7 times as much as the others of its cluster have by the time you reach them.
+- **It overloads after 90 seconds in its lair**, and then hits twice as hard again every 8 seconds. So the question is how
+  much damage your gun does, not how long you can dodge. The clock is beside its name, and only winds back as it mends.
+- **It is as tough however long you took to reach it.** Otherwise luck on the way would decide, and not your gear.
+- **The rest of its level is no harder than usual**, so it can still be searched for loot without meeting the boss.
+- If you fall, the result says how much health it had left, so you can see yourself getting closer.
 
 ### Where modules come from
 
@@ -584,8 +570,8 @@ tiers, **common, rare and epic**, with **5 stars** in each.
   all that went into the old one counts as duplicates.
 - Lower tiers count for less: 16 commons are worth a rare, and 16 rares an epic.
 - Each step adds a little: more damage or blocking for modules that do it, less weight and power for
-  the rest. A 5-star epic is 30% better than a new common. The modules in a gun add to each other,
-  so one made only of those does 1.6 to 2 times the damage.
+  the rest. A 5-star epic is 50% better than a new common. The modules in a gun add to each other,
+  so one made only of those does 1.6 to 2.6 times the damage.
 - An upgrade never makes a module itself hotter, heavier or hungrier. A better generator does send
   bigger packets, which are more work for a plain accelerator.
 - Duplicates of a finished module turn into scrap.
@@ -674,19 +660,48 @@ What one upgrade does. Phase link shares cooling, lightness and low power betwee
 
 | Part | From and to | Early steps, scrap | Later steps, scrap | Their cores |
 |---|---|---|---|---|
-| Weight limit | 40 to 140, by 10 | 50, 100, 200, 400 | 800, 1200, 1800, 2500, 3500, 5000 | 1, 1, 2, 2, 3, 4 |
-| Power limit | 20 to 90, by 10 | 60, 150, 400 | 1000, 1800, 3000, 4500 | 1, 2, 3, 4 |
-| Battery | 60 to 240, by 30, and 15 more recharge | 60, 200 | 700, 1500, 2500, 4000 | 1, 2, 2, 3 |
-| Gun grid | 6 x 6, 8 x 6, 9 x 7, 10 x 8 | 400 | 2500, 6000 | 3, 8 |
-| Shield grid | 5 x 5, 6 x 6, 7 x 7 | 300 | 3000 | 4 |
+| Weight limit | 40 to 140, by 10 | 80, 160, 300, 500 | 800, 1200, 1800, 2500, 3500, 5000 | 1, 1, 2, 2, 3, 4 |
+| Power limit | 20 to 90, by 10 | 100, 250, 500 | 1000, 1800, 3000, 4500 | 1, 2, 3, 4 |
+| Battery | 60 to 240, by 30, and 15 more recharge | 100, 300 | 700, 1500, 2500, 4000 | 1, 2, 2, 3 |
+| Gun grid | 6 x 6, 8 x 6, 9 x 7, 10 x 8 | 600 | 2500, 6000 | 3, 8 |
+| Shield grid | 5 x 5, 6 x 6, 7 x 7 | 400 | 3000 | 4 |
 
-On the old map, with modules at 4 stars or better, a try at two zones brings about 500 scrap, and one at the core about 2,500 to
-3,700 with 2 or 3 cores. So the early steps, 2,320 scrap in all, take about 5 runs through two zones. The rest, 45,300 scrap
-and 46 cores, take about 20 to the core, with stars and legendaries competing for the same.
+The early steps, 3,290 scrap in all, mostly go during the Rim and the Furnaces. The rest, 45,300 scrap and 46 cores,
+last until well after the Heart, with stars and legendaries competing for the same.
 
 - You can't set out with more than your suit carries, and builds say what suit they still need.
 - Suits used to be free. Everyone began again with the first one, and what no longer fitted went to the saved builds.
 - In the test lab every size is still free.
+
+### Pacing
+
+`npm run pacing` plays the whole game from an empty save, over and over. The simulated player starts with the first gun,
+changes it a little after every trip and keeps what is better, and spends all it finds. After two tries at a level it goes
+back twice for whatever its gun needs most. On average, over 8 playthroughs, all of which beat the Heart:
+
+| Level | Tries | Trips back | Minutes in it, with the trips back | Minutes so far | Upgrades of what it wears, out of 14 |
+|---|---|---|---|---|---|
+| Landing | 1 | 0 | 3 | 3 | 0 |
+| The Nests | 1 | 0 | 5 | 8 | 1 |
+| **The Hive** | 3 | 1.8 | 22 | 30 | 3 |
+| Ash Fields | 1.4 | 0.3 | 8 | 38 | 4 |
+| Pipeworks | 1.3 | 0 | 6 | 44 | 4 |
+| **The Kiln** | 4.1 | 3 | 42 | 86 | 6 |
+| Scrapyard | 1.3 | 0 | 6 | 92 | 6 |
+| The Line | 1.4 | 0.3 | 9 | 101 | 6 |
+| **The Ram** | 3.8 | 2.5 | 46 | 146 | 7 |
+| Frozen Sea | 1.1 | 0 | 6 | 152 | 7 |
+| Blackout | 1 | 0 | 5 | 158 | 7 |
+| **The Heart** | 4.3 | 2.8 | 47 | 204 | 7 |
+
+- **The whole game takes it 16 to 51 trips, 35 on average**, or about 3.4 hours of expeditions. Before the barriers it took
+  24 trips and under 2 hours, and it was never stuck. People also build, look around and make mistakes, so they
+  should take longer.
+- **It varies a lot.** The same barrier can take one try or over twenty, depending on what drops and which gun it comes up with.
+- **A ready-made gun can get past every barrier too**, with a grid and modules farmed for long enough: the Heart takes
+  nearly finished ones. A better design needs far less, which is the point of the game.
+- Simulations run without graphics at about 250 times real speed on each processor core. The steps are the real ones,
+  60 a second, as fewer of them would change how guns fire and heat up.
 
 ### Later
 

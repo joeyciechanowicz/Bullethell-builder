@@ -42,15 +42,15 @@ describe('the suit', () => {
   test('adds up to the agreed totals', () => {
     const total = (key: 'scrap' | 'cores', cheap: boolean) =>
       Object.values(SUIT_PRICES).flat().filter((p) => (p.cores === 0) === cheap).reduce((sum, p) => sum + p[key], 0);
-    expect([total('scrap', true), total('scrap', false), total('cores', false)]).toEqual([2320, 45_300, 46]);
+    expect([total('scrap', true), total('scrap', false), total('cores', false)]).toEqual([3290, 45_300, 46]);
   });
 
   test('is paid for one part at a time', () => {
-    const loot = improveSuit(rich(120, 0), 'weight');
-    expect(loot).toMatchObject({ scrap: 70, suit: { ...FIRST_SUIT, weight: 1 } });
+    const loot = improveSuit(rich(200, 0), 'weight');
+    expect(loot).toMatchObject({ scrap: 120, suit: { ...FIRST_SUIT, weight: 1 } });
     expect(suitAt(loot.suit).weightCap).toBe(50);
-    expect(improveSuit(loot, 'weight')).toBe(loot); // The second costs 100.
-    expect(suitPrice(rich(0, 0), 'gun')).toEqual({ scrap: 400, cores: 0 });
+    expect(improveSuit(loot, 'weight')).toBe(loot); // The second costs 160.
+    expect(suitPrice(rich(0, 0), 'gun')).toEqual({ scrap: 600, cores: 0 });
   });
 
   test('needs both scrap and cores later on, and ends somewhere', () => {
