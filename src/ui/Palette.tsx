@@ -12,7 +12,8 @@ import { usePress } from './Tool.tsx';
 const GROUPS: { name: string; short?: string; modules: readonly ModuleId[] }[] = [
   { name: 'Hits', modules: ['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter'] },
   { name: 'Charge', modules: ['feeder', 'heavy-feeder', 'heat-feeder', 'generator', 'accelerator', 'furnace-accelerator', 'resonator'] },
-  { name: 'Effects', modules: ['igniter', 'warhead', 'chiller'] },
+  { name: 'Effects', modules: ['igniter', 'chiller', 'warhead', 'arc-coil'] },
+  { name: 'Mixes', modules: ['wildfire', 'brittle', 'plasma', 'napalm', 'storm', 'shatter', 'superconductor', 'thermal-shock'] },
   { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel', 'rail-barrel', 'nova-ring', 'mine-layer'] },
   { name: 'Heat', modules: ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink', 'heat-engine'] },
   {
@@ -78,7 +79,7 @@ export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removin
               >
                 <ModulePicture module={id} />
                 <span>
-                  <span class={isLegendary(id) ? 'tier-legendary' : ''}>{def.name}</span>
+                  <span class={isLegendary(id) ? 'tier-legendary' : ''}>{breakable(def.name)}</span>
                   {usedUp(id) && <span class="unseen">, already placed</span>}
                   {grade !== null && (
                     <b class={`stars tier-${tierOf(grade)}`} title={gradeName(grade)}>
@@ -100,6 +101,9 @@ export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removin
     </nav>
   );
 }
+
+/** The one name too long for a line here gets a place to break. */
+const breakable = (name: string) => name.replace('Superconductor', 'Super\u00ADconductor');
 
 function GroupButton({ name, short, open, onOpen }: { name: string; short?: string; open: boolean; onOpen(): void }) {
   return (

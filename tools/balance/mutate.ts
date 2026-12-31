@@ -20,11 +20,11 @@ export class Mutator {
   private readonly suit: Suit;
   private nextId = 0;
 
-  /** Leaves legendaries out, apart from one if it is what the search is about. */
-  constructor(kind: GridKind, suit: Suit, random: () => number, focus?: ModuleId) {
+  /** Leaves legendaries out, apart from one if it is what the search is about. `has` leaves out anything else. */
+  constructor(kind: GridKind, suit: Suit, random: () => number, focus?: ModuleId, has: (id: ModuleId) => boolean = () => true) {
     this.random = random;
     this.suit = suit;
-    this.ids = (Object.keys(MODULES) as ModuleId[]).filter((id) => worksIn(id, kind) && (id === focus || !isLegendary(id)));
+    this.ids = (Object.keys(MODULES) as ModuleId[]).filter((id) => worksIn(id, kind) && (id === focus || !isLegendary(id)) && has(id));
     const only = (test: (d: ModuleDef) => boolean) => this.ids.filter((id) => test(defOf(id)));
     this.sources = only((d) => d.inputs.length === 0 && d.outputs.length > 0);
     this.middles = only((d) => d.inputs.length > 0 && d.outputs.length > 0);

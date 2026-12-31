@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_IDS, LOOT_MODULES } from '../src/sim/content/levels.ts';
 import { LEGENDARIES } from '../src/sim/content/modules.ts';
+import { STARTERS } from '../src/sim/content/starters.ts';
+import { encodeBuild } from '../src/ui/build-code.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 
@@ -254,6 +256,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     const start = page.getByRole('combobox', { name: 'Start' });
     await start.selectOption('boss');
     await expect(page.locator('.waiting')).toContainText('The Heart waits');
+    await expect(page.locator('.waiting')).toContainText('overloads after 90 seconds');
     await expect(page.getByRole('group', { name: 'The Deep' }).getByRole('button', { name: 'The Heart' })).toBeInViewport({ ratio: 1 });
     expect(await cutOff(page, 'dialog h2, .cluster-name *, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
@@ -264,9 +267,27 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(page.getByTestId('zone')).toHaveText('The Heart', { timeout: 30_000 });
     await page.keyboard.up('KeyW');
     await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
-    expect(await cutOff(page, '.range-top button, .range-top strong, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
+    await expect(page.getByTestId('overload')).toHaveText(/^\d+ s$/);
+    expect(await cutOff(page, '.range-top button, .range-top strong, .overload, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
+    const [clock, haul] = await Promise.all(['.overload', '.haul'].map((part) => page.locator(part).boundingBox()));
+    expect(clock!.x + clock!.width).toBeLessThanOrEqual(haul!.x);
   });
 }
+
+test('a small phone says when a mix lacks what it needs, and where', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 674 });
+  await page.goto('/');
+  // The arc coil and what makes the lightning useful, the wrong way around.
+  const coil = STARTERS.find((s) => s.name === 'Plasma coil')!.build;
+  const swapped = { ...coil, placements: coil.placements.map((p) => (p.module === 'arc-coil' ? { ...p, module: 'plasma' } : p.module === 'plasma' ? { ...p, module: 'arc-coil' } : p)) };
+  await page.getByRole('button', { name: 'Builds' }).tap();
+  await page.getByRole('textbox', { name: 'Paste a gun code' }).fill(encodeBuild(swapped));
+  await page.getByRole('textbox', { name: 'Paste a gun code' }).press('Enter');
+  await page.locator('.tabs button').last().tap();
+  const problem = page.getByRole('list', { name: 'Problems' }).getByRole('listitem');
+  await expect(problem).toHaveText('Plasma does nothing: packets need fire and lightning before they reach it');
+  expect(await cutOff(page, '.bench-main, .warnings li, .tabs button', NO_EDGES)).toEqual([]);
+});
 
 test('a full collection still fits an upright phone, numbers and all', async ({ page }) => {
   const edges = { top: 104, bottom: 34, left: 0, right: 0 };

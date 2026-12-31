@@ -3,15 +3,15 @@ import { BENCH_SECONDS, benchTest } from '../src/sim/bench.ts';
 import { ARENA_SIZE, type Commands } from '../src/sim/combat/arena.ts';
 import { createDummies, FiringRange, PLAYER_START, type Dummy } from '../src/sim/combat/firing-range.ts';
 import { Projectiles, type Hit, type Target } from '../src/sim/combat/projectiles.ts';
-import { MODULES } from '../src/sim/content/modules.ts';
+import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { PLAYER_RADIUS, SUITS } from '../src/sim/content/tuning.ts';
-import type { Build, Shot, Suit } from '../src/sim/pipeline/types.ts';
+import type { Build, ModuleDef, Shot, Suit } from '../src/sim/pipeline/types.ts';
 import { layout, shotWith as shot } from './helpers.ts';
 
 const idle: Commands = { moveX: 0, moveY: 0 };
 const at = (x: number, y: number, radius = 24): Dummy => ({
-  x, y, radius, home: { x, y }, burning: 0, damageTaken: 0, chilled: 0, travelled: 0,
+  x, y, radius, home: { x, y }, burning: 0, damageTaken: 0, chilled: 0, wild: 0, travelled: 0,
 });
 const range = (build: Build = STARTERS[0].build, dummies = createDummies(), suit: Suit = SUITS.mid) =>
   new FiringRange({ gun: build }, MODULES, suit, 3000, dummies);
@@ -36,7 +36,9 @@ describe('damage', () => {
     let toCome = r.dummies[0].burning;
     // Those past the dummy went through it, so they have already counted.
     for (let i = 0; i < count; i++) if (x[i] < r.dummies[0].x) toCome += damage[i] + burn[i];
-    expect(r.totalDamage + toCome).toBeCloseTo(fired);
+    // Mixes get more out of a shot than went into it.
+    expect(r.totalDamage + toCome).toBeCloseTo(fired + r.effects.extra);
+    if (!build.placements.some((p) => (MODULES[p.module as ModuleId] as ModuleDef).needs)) expect(r.effects.extra).toBe(0);
   });
 
   it('shows a live rate that agrees with the bench test', () => {

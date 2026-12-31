@@ -199,7 +199,7 @@ function Facts({ loot, practice, place: { level, threat }, rehearse, onRehearse 
         </p>
       )}
       <p class="waiting">
-        <b>{STORY.bosses[waiting]}</b> waits at the end. {BOSSES[waiting].hint}.
+        <b>{STORY.bosses[waiting]}</b> waits at the end{BOSSES[waiting].overload && `, and overloads after ${BOSSES[waiting].overload} seconds`}. {BOSSES[waiting].hint}.
         {prize && (loot.legendaries.length === 0 ? ' Your first win leaves a legendary module.' : ' It may leave a legendary module.')}
       </p>
       {practice && (

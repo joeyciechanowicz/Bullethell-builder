@@ -10,7 +10,8 @@ import {
   PROJECTILE_SPEED,
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
-import type { Shot } from '../pipeline/types.ts';
+import { combined } from '../pipeline/packet.ts';
+import type { Shot, Tricks } from '../pipeline/types.ts';
 import { ARENA_SIZE, type ArenaSize } from './arena.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
@@ -40,14 +41,16 @@ export interface Hit<T extends Target = Target> {
   damage: number;
   burn: number;
   chill: number;
+  /** How much of the damage is lightning. */
+  arc: number;
+  tricks?: Tricks;
+  /** Whether it was caught in an explosion, and not hit by the shot itself. */
+  explosion: boolean;
 }
 
-export interface Mine {
+export interface Mine extends Omit<Load, 'blast'> {
   x: number;
   y: number;
-  damage: number;
-  burn: number;
-  chill: number;
   age: number;
 }
 
@@ -64,11 +67,15 @@ export interface Blast {
   radius: number;
   burn: number;
   chill: number;
+  damage: number;
+  /** All the burn of the shot, whether or not the explosion passes it on. */
+  fire: number;
+  tricks?: Tricks;
 }
 
 /** What a shot delivers. Shared out between its pellets. */
-type Load = Pick<Shot, 'damage' | 'burn' | 'blast' | 'chill'>;
-const NOTHING: Load = { damage: 0, burn: 0, blast: 0, chill: 0 };
+export type Load = Pick<Shot, 'damage' | 'burn' | 'blast' | 'chill' | 'arc' | 'tricks'>;
+const NOTHING: Load = { damage: 0, burn: 0, blast: 0, chill: 0, arc: 0 };
 
 type Strike<T extends Target> = (hit: Hit<T>) => void;
 
@@ -92,6 +99,9 @@ export class Projectiles {
   /** Part of the damage that goes off at the first hit. */
   readonly blast: Float64Array;
   readonly chill: Float64Array;
+  /** Part of the damage that is lightning. */
+  readonly arc: Float64Array;
+  readonly tricks: (Tricks | undefined)[] = [];
   /** Distance left before it fades out. */
   readonly reach: Float32Array;
   /** Enemies it can still go through. */
@@ -110,6 +120,8 @@ export class Projectiles {
   pulls: Pull[] = [];
   /** Damage dealt beyond what was fired, by hitting several targets with one shot. */
   extra = 0;
+  /** Multiplies how far explosions reach. */
+  blastReach = 1;
   /** What found no room, added to the next shot that does. */
   private waiting = NOTHING;
   private readonly grid: SpatialGrid;
@@ -128,6 +140,7 @@ export class Projectiles {
     this.burn = new Float64Array(limit);
     this.blast = new Float64Array(limit);
     this.chill = new Float64Array(limit);
+    this.arc = new Float64Array(limit);
     this.reach = new Float32Array(limit);
     this.pierce = new Uint8Array(limit);
     this.pull = new Float32Array(limit);
@@ -135,8 +148,8 @@ export class Projectiles {
 
   fire(shot: Shot, x: number, y: number, angle: number, random: () => number): void {
     if (shot.mine) {
-      const { damage, burn, chill } = shot;
-      this.mines.push({ x, y, damage, burn, chill, age: 0 });
+      const { damage, burn, chill, arc, tricks } = shot;
+      this.mines.push({ x, y, damage, burn, chill, arc, tricks, age: 0 });
       return;
     }
     if (shot.pulse > 0) {
@@ -150,6 +163,8 @@ export class Projectiles {
       burn: shot.burn + this.waiting.burn,
       blast: shot.blast + this.waiting.blast,
       chill: shot.chill + this.waiting.chill,
+      arc: shot.arc + this.waiting.arc,
+      tricks: combined(shot.tricks, this.waiting.tricks),
     };
     if (pellets === 0) {
       this.waiting = load;
@@ -169,6 +184,8 @@ export class Projectiles {
       this.burn[i] = load.burn / pellets;
       this.blast[i] = load.blast / pellets;
       this.chill[i] = load.chill / pellets;
+      this.arc[i] = load.arc / pellets;
+      this.tricks[i] = load.tricks;
       this.reach[i] = PROJECTILE_RANGE * shot.range * shot.velocity;
       this.pierce[i] = shot.pierce;
       this.pull[i] = shot.pull;
@@ -237,7 +254,7 @@ export class Projectiles {
       });
       if (wall < Infinity && wall <= first) {
         // Whatever it carries still goes off, and can reach around the corner.
-        if (this.blast[i] > 0) this.explode({ damage: this.blast[i], burn: 0, chill: 0 }, this.x[i] + dx * wall, this.y[i] + dy * wall, BLAST_RADIUS, targets, strike);
+        if (this.blast[i] > 0) this.goOff(i, this.x[i] + dx * wall, this.y[i] + dy * wall, targets, strike);
         return true;
       }
       if (!struck) return false;
@@ -247,9 +264,9 @@ export class Projectiles {
       const blast = this.blast[i];
       const direct = this.damage[i] - blast;
       if (passed && passed.length > 0) this.extra += direct + this.burn[i];
-      strike({ target: struck, x, y, damage: direct, burn: this.burn[i], chill: this.chill[i] });
+      strike({ target: struck, x, y, damage: direct, burn: this.burn[i], chill: this.chill[i], arc: this.arc[i], tricks: this.tricks[i], explosion: false });
       if (blast > 0) {
-        this.explode({ damage: blast, burn: 0, chill: 0 }, x, y, BLAST_RADIUS, targets, strike);
+        this.goOff(i, x, y, targets, strike);
         // Only goes off once, however many enemies the rest goes through.
         this.damage[i] = direct;
         this.blast[i] = 0;
@@ -281,10 +298,16 @@ export class Projectiles {
     });
   }
 
+  /** The part of a shot that explodes. The rest of it hits whoever is in its way. */
+  private goOff<T extends Target>(i: number, x: number, y: number, targets: readonly T[], strike: Strike<T>): void {
+    this.explode({ damage: this.blast[i], burn: 0, chill: 0, arc: 0, tricks: this.tricks[i] }, x, y, BLAST_RADIUS, targets, strike, this.burn[i]);
+  }
+
   private explode<T extends Target>(
-    { damage, burn, chill }: Omit<Load, 'blast'>, x: number, y: number, radius: number, targets: readonly T[], strike: Strike<T>,
+    { damage, burn, chill, arc, tricks }: Omit<Load, 'blast'>, x: number, y: number, usual: number, targets: readonly T[], strike: Strike<T>, fire = burn,
   ): void {
-    this.blasts.push({ x, y, radius, burn, chill });
+    const radius = usual * this.blastReach;
+    this.blasts.push({ x, y, radius, burn, chill, damage, fire, tricks });
     let dealt = 0;
     this.grid.near(x, y, radius + this.biggest, (index) => {
       const target = targets[index];
@@ -293,16 +316,17 @@ export class Projectiles {
       if (target.gone || distance > radius) return;
       const share = 1 - (0.5 * distance) / radius;
       dealt += (damage + burn) * share;
-      strike({ target, x: target.x, y: target.y, damage: damage * share, burn: burn * share, chill: chill * share });
+      strike({ target, x: target.x, y: target.y, damage: damage * share, burn: burn * share, chill: chill * share, arc: arc * share, tricks, explosion: true });
     });
     this.extra += Math.max(0, dealt - damage - burn);
   }
 
   private remove(i: number): void {
     const last = --this.count;
-    for (const values of [this.x, this.y, this.vx, this.vy, this.damage, this.burn, this.blast, this.chill, this.reach, this.pierce, this.pull]) {
+    for (const values of [this.x, this.y, this.vx, this.vy, this.damage, this.burn, this.blast, this.chill, this.arc, this.reach, this.pierce, this.pull]) {
       values[i] = values[last];
     }
+    this.tricks[i] = this.tricks[last];
     this.passed[i] = this.passed[last];
     this.passed[last] = null;
   }

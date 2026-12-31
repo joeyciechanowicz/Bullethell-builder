@@ -4,11 +4,16 @@ import { COOL_BELOW, COOL_EFFICIENCY, HOT_ABOVE, HOT_EFFICIENCY, RESTART_BELOW }
 import type { Cause, DebugRun, Problem } from '../sim/pipeline/debug-run.ts';
 import type { ModuleStatus } from '../sim/pipeline/pipeline.ts';
 import type { Trace, TraceStep } from '../sim/pipeline/trace.ts';
-import { plainPacket } from '../sim/pipeline/packet.ts';
-import type { Build, Packet, Shot } from '../sim/pipeline/types.ts';
+import { ELEMENT_NAMES, type Trick } from '../sim/content/effects.ts';
+import { carries, plainPacket } from '../sim/pipeline/packet.ts';
+import type { Build, ModuleDef, Packet, Shot } from '../sim/pipeline/types.ts';
 import { heatBand } from './DebugGrid.tsx';
 import { nameOf } from './Panels.tsx';
 
+const TRICK_NAMES: Readonly<Record<Trick, string>> = {
+  plasma: 'plasma', shatter: 'shatter', napalm: 'napalm', storm: 'storm',
+  superconductor: 'superconductor', thermal: 'thermal shock', wildfire: 'wildfire', brittle: 'brittle',
+};
 /** Shorter waits are just packets taking turns. */
 const NOTABLE_WAIT = 6;
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -116,11 +121,13 @@ export function ModulePanel({ run, build, status, followed, onFollow }: ModulePa
   );
 }
 
-function describe({ momentum, burn, blast, chill }: Packet): string {
+function describe({ momentum, burn, blast, chill, arc, tricks }: Packet): string {
   const parts = [`${tidy(momentum)} damage`];
   if (blast > 0) parts.push(`${tidy(blast)} of it blast`);
+  if (arc > 0) parts.push(`${tidy(arc)} of it lightning`);
   if (burn > 0) parts.push(`${tidy(burn)} burn`);
   if (chill > 0) parts.push(`${tidy(chill)} chill`);
+  if (tricks) parts.push(...(Object.keys(tricks) as Trick[]).map((trick) => TRICK_NAMES[trick]));
   return parts.join(', ');
 }
 
@@ -227,9 +234,15 @@ function notesFor(build: Build, step: TraceStep): string[] {
     if (speed(after) !== speed(before)) notes.push(`speed ${speed(before)} → ${speed(after)}`);
     if (after.burn !== before.burn) notes.push(`+${tidy(after.burn - before.burn)} burn`);
     if (after.blast !== before.blast) notes.push(`+${tidy(after.blast - before.blast)} blast`);
+    if (after.arc !== before.arc) notes.push(`+${tidy(after.arc - before.arc)} lightning`);
     if (after.chill !== before.chill) notes.push(`+${tidy(after.chill - before.chill)} chill`);
   }
   const module = build.placements.find((p) => p.id === step.placementId)?.module;
+  const needs = module ? (MODULES[module as ModuleId] as ModuleDef).needs : undefined;
+  if (needs && before && after) {
+    const lacking = needs.filter((element) => !carries(before, element)).map((element) => ELEMENT_NAMES[element]);
+    notes.push(lacking.length > 0 ? `does nothing without ${lacking.join(' or ')}` : 'at work');
+  }
   if (!before) notes.unshift(module && MODULES[module as ModuleId].echo ? 'an echo' : 'new slug');
   if (step.efficiency !== null && module && dependsOnEfficiency(module)) {
     if (step.efficiency > 1) notes.push(`cool: ${BONUS}`);

@@ -28,7 +28,7 @@ export const BURST_HEAT_PER_DAMAGE = 0.5;
 /** Tiers times stars, less the one a new module has. */
 export const BEST_GRADE = 14;
 /** How much better the last upgrade is than a new module. */
-export const BEST_GAIN = 0.3;
+export const BEST_GAIN = 0.5;
 
 /** Room to build in, from the first upgrade level to the last. */
 export const GUN_GRIDS: readonly GridSize[] = [

@@ -6,7 +6,7 @@ import { gradeOf, SPARES_PER_STAR, STAR_COST, starsOf, starWorth, tierOf, TIERS,
 import { MODULES } from '../src/sim/content/modules.ts';
 import { FIRST_SUIT } from '../src/sim/content/suit-parts.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
-import { BEST_GRADE, SUITS } from '../src/sim/content/tuning.ts';
+import { BEST_GAIN, BEST_GRADE, SUITS } from '../src/sim/content/tuning.ts';
 import { graded } from '../src/sim/pipeline/graded.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
@@ -63,8 +63,8 @@ describe('wearing upgraded modules', () => {
       const [before, after] = [MODULES[id], graded(MODULES[id], BEST_GRADE)];
       expect(after.weight, id).toBeLessThanOrEqual(before.weight);
       expect(after.idlePower, id).toBeLessThanOrEqual(before.idlePower);
-      if (before.gains) expect(after.bonus, id).toBeCloseTo(1.3);
-      else expect(after.weight, id).toBeCloseTo(before.weight * 0.7);
+      if (before.gains) expect(after.bonus, id).toBeCloseTo(1 + BEST_GAIN);
+      else expect(after.weight, id).toBeCloseTo(before.weight * (1 - BEST_GAIN));
     }
   });
 

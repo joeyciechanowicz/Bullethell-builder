@@ -1,18 +1,15 @@
 import { TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
-import { Arena, burnOff, pace, thaw, type Commands, type DamageEvent, type Loadout, type StepResult } from './arena.ts';
-import type { Target } from './projectiles.ts';
+import { Arena, burnOff, pace, thaw, type Commands, type Loadout, type StepResult } from './arena.ts';
+import { Effects, type Victim } from './effects.ts';
 
 const WINDOW_SECONDS = 5;
 
-export interface Dummy extends Target {
+export interface Dummy extends Victim {
   /** Where it is based; moving dummies travel around this point. */
   readonly home: { x: number; y: number };
   readonly path?: { x: number; y: number; seconds: number };
-  /** Burn damage still to come. */
-  burning: number;
   damageTaken: number;
-  chilled: number;
   /** How far along its path it is, in seconds at full speed. */
   travelled: number;
 }
@@ -20,7 +17,7 @@ export interface Dummy extends Target {
 export const PLAYER_START = { x: 320, y: 600 };
 
 function dummy(x: number, y: number, radius: number, path?: Dummy['path']): Dummy {
-  return { x, y, radius, home: { x, y }, path, burning: 0, damageTaken: 0, chilled: 0, travelled: 0 };
+  return { x, y, radius, home: { x, y }, path, burning: 0, chilled: 0, wild: 0, damageTaken: 0, travelled: 0 };
 }
 
 /** Lone dummies at growing distances, a few that move, and a tight group. */
@@ -46,6 +43,19 @@ export class FiringRange extends Arena {
   /** Damage dealt to dummies so far, burn included. */
   totalDamage = 0;
 
+  readonly effects = new Effects<Dummy>({
+    near: ({ x, y }, reach, most) =>
+      this.dummies
+        .map((dummy) => ({ dummy, gap: Math.hypot(dummy.x - x, dummy.y - y) - dummy.radius }))
+        .filter(({ gap }) => gap <= reach)
+        .sort((a, b) => a.gap - b.gap)
+        .slice(0, most)
+        .map(({ dummy }) => dummy),
+    hit: (dummy, damage) => this.deal(dummy, damage, false),
+    wound: (dummy, damage, burn) => this.deal(dummy, damage, burn),
+  });
+
+  private now: StepResult = { fired: false, damage: [] };
   private readonly recent = new Float64Array(WINDOW_SECONDS * TICKS_PER_SECOND);
   private tick = 0;
   private firstHitAt = -1;
@@ -66,25 +76,21 @@ export class FiringRange extends Arena {
     this.recent[this.tick % this.recent.length] = 0;
     this.moveDummies();
     this.movePlayer(commands, this.dummies);
-    const fired = this.runGun(this.dummies);
-
-    const damage: DamageEvent[] = [];
-    const deal = (target: Dummy, amount: number, burn: boolean) => {
-      if (this.firstHitAt === -1) this.firstHitAt = this.tick;
-      target.damageTaken += amount;
-      this.totalDamage += amount;
-      this.recent[this.tick % this.recent.length] += amount;
-      damage.push({ target, damage: amount, burn });
-    };
-    this.projectiles.step(this.dummies, (hit) => {
-      hit.target.burning += hit.burn;
-      hit.target.chilled += hit.chill;
-      deal(hit.target, hit.damage, false);
-    });
-    for (const d of this.dummies) if (d.burning > 0) deal(d, burnOff(d), true);
-
+    this.effects.arcs = [];
+    const result: StepResult = (this.now = { fired: this.runGun(this.dummies), damage: [] });
+    this.projectiles.step(this.dummies, (hit) => this.effects.strike(hit));
+    this.effects.settle(this.projectiles.blasts);
+    for (const d of this.dummies) if (d.burning > 0) this.deal(d, burnOff(d), true);
     this.tick++;
-    return { fired, damage };
+    return result;
+  }
+
+  private deal(target: Dummy, damage: number, burn: boolean): void {
+    if (this.firstHitAt === -1) this.firstHitAt = this.tick;
+    target.damageTaken += damage;
+    this.totalDamage += damage;
+    this.recent[this.tick % this.recent.length] += damage;
+    this.now.damage.push({ target, damage, burn });
   }
 
   private moveDummies(): void {

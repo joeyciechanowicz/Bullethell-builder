@@ -1278,7 +1278,7 @@ dialog:has(.star-map) {
   --family: #ff9a4d;
 }
 
-.family-frost {
+.family-cold {
   --family: #7fd4ff;
 }
 
@@ -1294,17 +1294,35 @@ dialog:has(.star-map) {
   --family: var(--good);
 }
 
-.family-pair {
+.family-mix {
   --family: #ffffff;
 }
 
-.choice.family-pair {
+.choice.family-mix {
   border-color: var(--family);
 }
 
 .where {
   display: grid;
+  grid-template-columns: auto auto;
+  column-gap: 8px;
+  justify-content: start;
   line-height: 1.25;
+}
+
+.where > small,
+.boss-health {
+  grid-column: 1 / -1;
+}
+
+.overload {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.overload.bad {
+  color: var(--bad);
+  font-weight: 700;
 }
 
 .boss-health {

@@ -4,8 +4,9 @@ import { runArena } from '../app/run-arena.ts';
 import { bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, owned, type Place } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
+import type { Boss } from '../sim/combat/boss.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
-import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
+import { BOOST_LEVELS, type BoostDef, BOOSTS } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { CLUSTERS, LEVEL_IDS, LOOT_MODULES } from '../sim/content/levels.ts';
 import { gradeOf, type Prize, TIERS } from '../sim/content/loot.ts';
@@ -119,6 +120,8 @@ interface Hud {
   valves: number;
   /** Share of its health left, while it is fighting. */
   boss: number | null;
+  /** Seconds until it overloads. */
+  overload: number | null;
 }
 
 interface RunProps extends Omit<ExpeditionScreenProps, 'blocked'> {
@@ -139,7 +142,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
       ...place, seed: Math.random() * 2 ** 32, rehearse, legendaries: practice ? [] : loot.legendaries,
     }),
   );
-  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, valves: run.valvesLeft.length, boss: null });
+  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, valves: run.valvesLeft.length, boss: null, overload: null });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [note, setNote] = useState<Prize | null>(null);
@@ -182,6 +185,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
           zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
           scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger, nests: run.nestsLeft.length, valves: run.valvesLeft.length,
           boss: boss?.awake ? boss.body.health / boss.body.maxHealth : null,
+          overload: boss?.awake && boss.untilOverload !== null ? Math.max(0, Math.ceil(boss.untilOverload)) : null,
         });
         parent.dataset.player = `${Math.round(player.x)},${Math.round(player.y)}`;
         // For tests, which can't see the ground.
@@ -225,6 +229,11 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         </button>
         <div class="where">
           <strong data-testid="zone">{hud.boss === null ? STORY.levels[run.haul.level].parts[zone] : STORY.bosses[run.level.boss]}</strong>
+          {hud.overload !== null && (
+            <span class={`overload ${hud.overload <= 20 ? 'bad' : ''}`} title="Once this runs out, it hits harder and harder" data-testid="overload">
+              {hud.overload > 0 ? `${hud.overload} s` : 'Overload!'}
+            </span>
+          )}
           {hud.boss === null ? (
             <small title="Enemies get tougher and drop more the longer you stay">
               {hud.nests > 0 && `${hud.nests} ${hud.nests === 1 ? 'nest' : 'nests'} left. `}
@@ -317,30 +326,25 @@ function CrateChoice({ offer, boosts, onChoose }: CrateChoiceProps) {
   );
 }
 
-const both = (ids: readonly BoostId[]) => ids.map((id) => BOOSTS[id].name).join(' and ');
-
 function Choice({ choice: { boost, level }, boosts, onPick }: { choice: BoostChoice; boosts: Boosts; onPick(): void }) {
   const { name, text, family, once }: BoostDef = BOOSTS[boost];
-  const pair = halves(boost);
   const had = boosts.level(boost);
-  const partners = boosts.partners(boost);
-  const levels = !once && !pair;
+  const strengthens = boosts.strengthens(boost).map((module) => MODULES[module].name);
   return (
-    <button type="button" class={`choice family-${family}`} aria-label={!levels ? name : `${name}, level ${level}`} {...usePress(onPick)}>
+    <button type="button" class={`choice family-${family}`} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
       <BoostIcon boost={boost} />
       <span>
         {name}
-        {levels && (
+        {!once && (
           <b class="level">
             {' '}
             {'◆'.repeat(level)}
-            {'◇'.repeat(mostLevels(boost) - level)}
+            {'◇'.repeat(BOOST_LEVELS - level)}
           </b>
         )}
         <small>{text(level)}</small>
-        {pair && <small>From {both(pair)}</small>}
+        {strengthens.length > 0 && <small>For your {strengthens.join(', ')}</small>}
         {had > 0 && <small>You have level {had}</small>}
-        {had === 0 && partners.length > 0 && <small>Can pair with {both(partners)}</small>}
       </span>
     </button>
   );
@@ -352,7 +356,7 @@ function BoostList({ boosts }: { boosts: readonly BoostChoice[] }) {
     <ul class="found-list boost-list" aria-label="Your boosts">
       {boosts.map(({ boost, level }) => (
         <li key={boost}>
-          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {!halves(boost) && level}
+          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {level}
         </li>
       ))}
     </ul>
@@ -378,6 +382,17 @@ function whatOpened(before: Loot, after: Loot): string[] {
   ];
 }
 
+/** How near you were to beating a boss, and what to do about it. */
+function Close({ boss }: { boss: Boss }) {
+  const { body, kind, untilOverload } = boss;
+  return (
+    <p>
+      {STORY.bosses[kind]} had <b>{Math.ceil((body.health / body.maxHealth) * 100)}%</b> of its health left.
+      {untilOverload !== null && ' It guards the way on. Bring more stars or a better suit from the levels before it, where a higher Threat pays more.'}
+    </p>
+  );
+}
+
 function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps) {
   const { haul, seconds, kills } = run;
   const home = run.outcome === 'home';
@@ -398,6 +413,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
     <Panel label="Result">
       <h2>{!home ? 'You fell' : practice ? 'You got out' : 'Home with your haul'}</h2>
       {practice ? <p>A practice run, so nothing is kept.</p> : !home && <p>Everything you carried is lost.</p>}
+      {!home && run.boss?.awake && <Close boss={run.boss} />}
       {haul.boss && (
         <p class="beaten">
           You beat {STORY.bosses[haul.boss]}

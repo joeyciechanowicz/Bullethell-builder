@@ -1,5 +1,6 @@
 import { type Application, BitmapText, Container, Graphics, Particle, ParticleContainer, Sprite, type Texture } from 'pixi.js';
 import type { Arena, ArenaSize, StepResult } from '../sim/combat/arena.ts';
+import type { Arc } from '../sim/combat/effects.ts';
 import type { Blast, Target } from '../sim/combat/projectiles.ts';
 import { MINE_SECONDS, TICKS_PER_SECOND } from '../sim/content/tuning.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
@@ -25,6 +26,16 @@ const BLAST_SECONDS = 0.28;
 const MOST_BLASTS = 40;
 const PULL = 0xb58cff;
 
+const MOST_ARCS = 80;
+const ARC_SECONDS = 0.16;
+const ARC_COLOR = 0xa8b8ff;
+/** How far to the side an arc strays, as a share of its length. */
+const ARC_STRAY = 0.16;
+const LIGHTNING_SHOT = 0xb9a8ff;
+/** Lightning on fire. */
+const PLASMA = 0xff8a5c;
+const FIRE = 0xff7a2c;
+
 const RING_RADIUS = 30;
 const RING_COLOR = 0xffe45c;
 /** Shown instead while the wait is for an overheated module. */
@@ -40,12 +51,21 @@ const NUMBER_LIFE = 0.8;
 const NUMBER_MERGE = 0.25;
 const MAX_NUMBERS = 48;
 
+type Wave = Pick<Blast, 'x' | 'y' | 'radius' | 'burn' | 'chill'>;
+
 interface FloatingNumber {
   text: BitmapText;
   target: Target;
   burn: boolean;
   total: number;
   age: number;
+}
+
+/** What a shot carries, most striking first. */
+function tint(burn: number, chill: number, arc: number): number {
+  if (burn > 0) return BURNING_SHOT;
+  if (chill > 0) return CHILLED_SHOT;
+  return arc > 0 ? LIGHTNING_SHOT : SHOT;
 }
 
 /** Draws what every arena shares: the floor, the player, their shots and damage numbers. */
@@ -65,7 +85,10 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly release = new Graphics();
   protected readonly ground = new Graphics();
   private readonly blastLayer = new Graphics();
-  private blasts: (Blast & { age: number; color?: number; inwards?: boolean })[] = [];
+  private blasts: (Wave & { age: number; color?: number; inwards?: boolean })[] = [];
+  private readonly arcLayer = new Graphics();
+  private arcs: (Arc & { age: number; bends: number[] })[] = [];
+  protected time = 0;
   private ringShown = false;
   private readonly shots: Particle[];
   private readonly shotLayer: ParticleContainer;
@@ -94,7 +117,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.release.circle(0, 0, RING_RADIUS).stroke({ width: 4, color: RING_COLOR });
     this.release.alpha = 0;
 
-    this.world.addChild(floor(arena.size), this.ground, this.targets, this.blastLayer, this.shotLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
+    this.world.addChild(floor(arena.size), this.ground, this.targets, this.blastLayer, this.shotLayer, this.arcLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
     app.stage.addChild(this.world);
   }
 
@@ -120,6 +143,10 @@ export abstract class ArenaView<A extends Arena = Arena> {
     for (const pull of this.arena.projectiles.pulls) {
       if (this.blasts.length < MOST_BLASTS) this.blasts.push({ ...pull, burn: 0, chill: 0, age: 0, color: PULL, inwards: true });
     }
+    for (const arc of this.arena.effects.arcs) {
+      if (this.arcs.length >= MOST_ARCS) break;
+      this.arcs.push({ ...arc, age: 0, bends: [0, 1, 2].map(() => (Math.random() * 2 - 1) * ARC_STRAY) });
+    }
     for (const event of damage) this.addNumber(event.target, event.damage, event.burn);
   }
 
@@ -131,6 +158,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
   /** `ahead` is how far past the last step to draw; `elapsed` is since the last picture. Both in seconds. */
   draw(ahead: number, elapsed: number): void {
     const { player, projectiles } = this.arena;
+    this.time += elapsed;
     this.player.position.set(player.x, player.y);
     this.player.rotation = player.aim;
     this.flash.position.set(player.x + Math.cos(player.aim) * 20, player.y + Math.sin(player.aim) * 20);
@@ -140,8 +168,10 @@ export abstract class ArenaView<A extends Arena = Arena> {
 
     this.ground.clear();
     this.drawGround();
+    this.drawPools();
     this.drawMines();
     this.drawBlasts(elapsed);
+    this.drawArcs(elapsed);
     this.drawTargets(ahead, elapsed);
     this.drawTargetMark(ahead);
 
@@ -151,7 +181,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
       p.y = projectiles.y[i] + projectiles.vy[i] * ahead;
       // Harder hitting shots look bigger.
       p.scaleX = p.scaleY = Math.min(2.6, 0.55 + Math.sqrt(projectiles.damage[i]) * 0.11) / TEXTURE_SCALE;
-      p.tint = projectiles.burn[i] > 0 ? BURNING_SHOT : projectiles.chill[i] > 0 ? CHILLED_SHOT : SHOT;
+      p.tint = tint(projectiles.burn[i], projectiles.chill[i], projectiles.arc[i]);
     });
 
     this.drawNumbers(elapsed);
@@ -189,13 +219,44 @@ export abstract class ArenaView<A extends Arena = Arena> {
   /** For anything that lies on the floor. */
   protected drawGround(): void {}
 
+  /** Flames that flicker for as long as the ground burns. */
+  private drawPools(): void {
+    for (const { x, y, radius, fuel } of this.arena.effects.pools) {
+      const heat = Math.min(1, fuel / 12);
+      this.ground.circle(x, y, radius).fill({ color: FIRE, alpha: 0.08 + 0.14 * heat });
+      for (let i = 0; i < 7; i++) {
+        const angle = i * 2.4 + x;
+        const out = radius * Math.sqrt((i + 0.5) / 7) * 0.9;
+        const flame = (5 + 6 * heat) * (0.7 + 0.3 * Math.sin(this.time * 11 + i * 2 + y));
+        const [fx, fy] = [x + Math.cos(angle) * out, y + Math.sin(angle) * out];
+        this.ground.poly([fx - flame * 0.5, fy, fx, fy - flame * 1.7, fx + flame * 0.5, fy]).fill({ color: i % 2 ? BURNING_SHOT : 0xffc04d, alpha: 0.35 + 0.5 * heat });
+      }
+    }
+  }
+
   private drawMines(): void {
-    for (const { x, y, damage, age, chill, burn } of this.arena.projectiles.mines) {
-      const color = burn > 0 ? BURNING_SHOT : chill > 0 ? CHILLED_SHOT : SHOT;
+    for (const { x, y, damage, age, chill, burn, arc } of this.arena.projectiles.mines) {
+      const color = tint(burn, chill, arc);
       const size = Math.min(13, 5 + Math.sqrt(damage) * 0.8);
       this.ground.circle(x, y, size).stroke({ width: 2, color });
       // Shrinks to nothing as it runs out of time.
       this.ground.circle(x, y, (size - 3) * Math.max(0, 1 - age / MINE_SECONDS)).fill({ color });
+    }
+  }
+
+  private drawArcs(elapsed: number): void {
+    this.arcLayer.clear();
+    this.arcs = this.arcs.filter((arc) => (arc.age += elapsed) < ARC_SECONDS);
+    for (const { fromX, fromY, toX, toY, burns, age, bends } of this.arcs) {
+      const dx = toX - fromX;
+      const dy = toY - fromY;
+      this.arcLayer.moveTo(fromX, fromY);
+      bends.forEach((bend, i) => {
+        const along = (i + 1) / (bends.length + 1);
+        this.arcLayer.lineTo(fromX + dx * along - dy * bend, fromY + dy * along + dx * bend);
+      });
+      const color = burns ? PLASMA : ARC_COLOR;
+      this.arcLayer.lineTo(toX, toY).stroke({ width: 3, color, alpha: 0.9 * (1 - age / ARC_SECONDS), join: 'round', cap: 'round' });
     }
   }
 

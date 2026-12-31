@@ -107,7 +107,7 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await threat.getByRole('button', { name: 'More Threat' }).tap();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');
   await expect(threat.getByRole('button', { name: 'More Threat' })).toBeDisabled();
-  await expect(map).toContainText('×1.5 health and hit ×1.2 as hard. ×1.4 scrap');
+  await expect(map).toContainText('×1.5 health and hit ×1.2 as hard. ×1.8 scrap');
   // Nothing is beaten at this Threat yet, and all of it is open.
   for (const name of ['Landing', 'The Nests', 'The Hive']) await expect(map.getByRole('button', { name, exact: true })).toBeVisible();
   // The next cluster has yet to be beaten, and only its first level is open.
@@ -224,7 +224,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     await choices.locator('small:first-of-type').evaluateAll((texts, text) => {
       for (const small of texts) small.after(Object.assign(document.createElement('small'), { textContent: text }));
       for (const small of texts) small.textContent = small.textContent!.padEnd(80, ' and more');
-    }, 'Can pair with Embers and Overclock');
+    }, 'For your Superconductor, Thermal shock and Plasma');
     for (const button of await crate.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
     // Presses right after it opens don't count.
     await page.waitForTimeout(400);

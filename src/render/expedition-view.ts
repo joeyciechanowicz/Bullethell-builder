@@ -48,7 +48,6 @@ const PICKUP_SIGHT = 900;
 const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12, cinder: 160, bulwark: 80, stalker: 120 };
 
 export class ExpeditionView extends BattleView<Expedition> {
-  private time = 0;
   private readonly darkness: Darkness | null = null;
 
   static async create(parent: HTMLElement, run: Expedition): Promise<ExpeditionView> {
@@ -65,7 +64,6 @@ export class ExpeditionView extends BattleView<Expedition> {
   }
 
   override draw(ahead: number, elapsed: number): void {
-    this.time += elapsed;
     this.darkness?.draw(this.arena.player, this.lights());
     super.draw(ahead, elapsed);
   }

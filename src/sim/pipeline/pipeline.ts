@@ -14,7 +14,7 @@ import {
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
 import { Battery } from './battery.ts';
-import { plainPacket, scaled } from './packet.ts';
+import { carries, plainPacket, scaled } from './packet.ts';
 import { compileGrid, type GridNode } from './grid.ts';
 import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
 
@@ -96,6 +96,8 @@ export interface ModuleStatus {
   /** 0 to 1 through the current packet. */
   progress: number;
   packets: CarriedPacket[];
+  /** Whether nothing that came through had what it needs. */
+  useless: boolean;
 }
 
 interface Runtime {
@@ -125,6 +127,9 @@ interface Runtime {
   due: number[];
   /** Pulse: damage stored so far. */
   stored: number;
+  /** Packets that came without what it needs, and those it could use. */
+  wasted: number;
+  used: number;
   /** Echo: packets since the last copy. */
   passed: number;
   /** Echo: a copy waiting for the packet it was made from to leave. */
@@ -197,6 +202,8 @@ export class Pipeline {
       queue: [],
       due: [],
       stored: 0,
+      wasted: 0,
+      used: 0,
       passed: 0,
       copy: null,
     }));
@@ -317,6 +324,7 @@ export class Pipeline {
         state: n.work ? 'working' : isEmpty(n) ? 'idle' : 'blocked',
         progress: n.work ? n.progress / n.work.ticks : 0,
         packets: carried(n),
+        useless: n.wasted > 0 && n.used === 0,
       };
     });
   }
@@ -639,6 +647,14 @@ export class Pipeline {
     const { echo, fireproof } = n.grid.def;
     if (echo && !packet.echoed && ++n.passed >= echo.every) this.copy(n, packet);
     const output = Math.max(this.thermal ? efficiency(temperature(n)) : 1, fireproof ? 1 : 0);
+    const { needs } = n.grid.def;
+    if (needs && !needs.every((element) => carries(packet, element))) {
+      n.wasted++;
+      n.work = { ticks: 2, outputs: [packet] };
+      this.observer?.entered(n.grid.placement.id, packet, n.work, output);
+      return;
+    }
+    n.used++;
     n.work = n.grid.def.process!(packet, {
       efficiency: output,
       temperature: temperature(n),
