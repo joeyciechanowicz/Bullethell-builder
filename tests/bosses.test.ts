@@ -411,18 +411,17 @@ describe('bosses', () => {
 
   test('bosses shrug off effects that take a share of health', () => {
     const run = face('hive');
-    run.offer = { choices: [{ boost: 'static', level: 3 }], scrap: 0 };
-    run.choose(0);
     const { body } = run.boss!;
+    // Any swarmer that comes near dies next to it, and spreads its fire.
     let worst = 0;
-    let shocks = 0;
-    watch(run, 20, (_, { arcs, damage }) => {
-      Object.assign(run.player, { x: body.x, y: body.y + body.radius + 20 });
-      if (arcs.length === 0) return;
-      shocks++;
-      for (const d of damage) if (d.target === body) worst = Math.max(worst, d.damage);
+    let deaths = 0;
+    watch(run, 20, (_, { killed }) => {
+      deaths += killed.length;
+      worst = Math.max(worst, body.burning);
+      body.burning = 0;
+      for (const e of run.enemies) if (e !== body) Object.assign(e, { x: body.x + body.radius + 20, y: body.y, health: 0.01, burning: 5, wild: 1 });
     });
-    expect(shocks).toBeGreaterThan(0);
+    expect(deaths).toBeGreaterThan(0);
     expect(worst).toBeGreaterThan(0);
     expect(worst).toBeLessThan(body.maxHealth * 0.06);
   });

@@ -54,7 +54,7 @@ ports until a barrel fires it into the world. It carries:
 
 - **Charge**: how much energy it holds. A raw slug has 4.
 - **Velocity**: a multiplier that starts at 1. It also sets speed and range.
-- **Payloads**: effects such as burn or pierce.
+- **Payloads**: pierce, and the four effects: fire, cold, blast and lightning. See [Effects and mixes](#effects-and-mixes).
 
 **Damage = charge x velocity.**
 
@@ -207,6 +207,39 @@ plates and brutes for absorbers.
 | Deflector plate | 1x2 | Takes 4 off each hit, almost instantly | Barely helps against big hits |
 | Pulse emitter | 2x2 | Stores damage absorbed by modules it touches, and at 40 throws nearby enemies away | Heavy; no use against shooters, and does nothing until full |
 
+### Effects and mixes
+
+Every effect is a module, so it takes space, weight, power and a place in the line. Four modules each put
+one **effect** on the packets that pass:
+
+| Effect | Module | What it does |
+|---|---|---|
+| Fire | Igniter | Burns, for as much as the heat it takes from its neighbours allows. A cold one adds none |
+| Cold | Chiller | Slows |
+| Blast | Warhead | Turns half the direct damage into an explosion |
+| Lightning | Arc coil, 1x2 | Turns 30% of the direct damage into lightning, which ignores armour and jumps to 2 enemies nearby |
+
+**Mixes** only work on packets that already carry what they need. Any other packet passes through unchanged,
+and the module is dead weight. The Results tab and the debugger say so.
+
+| Mix | Needs | What it does |
+|---|---|---|
+| Wildfire, 1x1 | Fire | Burning enemies that die set 3 others on fire, for 35% of their health |
+| Brittle, 1x1 | Cold | Slowed enemies take 35% more damage |
+| Plasma, 1x2 | Fire and lightning | Lightning sets fire to everyone it jumps to, for 2.5 times as much as it hits |
+| Napalm, 1x2 | Fire and blast | Explosions leave the ground burning for 2 seconds |
+| Storm, 1x2 | Blast and lightning | Every explosion throws lightning at 3 enemies around it |
+| Shatter, 1x2 | Cold and blast | Explosions hurt slowed enemies twice as much |
+| Superconductor, 1x2 | Cold and lightning | Lightning jumps on from one slowed enemy to the next, up to 5 more times |
+| Thermal shock, 1x2 | Fire and cold | Hitting a slowed enemy deals all its burn at once, and half as much again |
+
+- **Order counts**: a mix has to come after what it needs. In a loop it can sit anywhere after the first round.
+- **Lines can be mixed**: a compressor fuses packets, and the result carries everything they did.
+- **A second one adds nothing.** Upgrades make a mix stronger.
+- A loop that builds big shots first gains the most. In a simulated horde, a loop took 77 seconds alone, 67 with
+  fire, 56 with lightning too and 51 with plasma as well.
+- They only work in guns.
+
 Decided for later:
 
 - Blocked hits charge the battery only through a **legendary** module, the siphon.
@@ -326,7 +359,8 @@ tests with both mouse and emulated touch.
 | 19. The Furnaces | Three levels about heat | Its levels play differently from the Rim |
 | 20. The Ironworks | Three levels about armour | The same |
 | 21. The Deep | Three levels of cold and dark, and the last boss | The old map is gone, and every module has a level of its own |
-| 22. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
+| 22. Effect modules | Every effect and mix is a module, and crates strengthen what the gun has | Each mix beats the same gun without it, and all levels are as hard as before |
+| 23. Pacing | Simulated runs, and a balance search with upgraded modules | The costs in section 7 are checked against real runs |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -381,17 +415,17 @@ Twelve levels in four clusters, one after another.
 | Cluster | Level | Design | Boss | Modules |
 |---|---|---|---|---|
 | The Rim, swarms | Landing | Open ground | The Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
-| | The Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | The Broodmother | Generator, igniter, mine layer |
+| | The Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | The Broodmother | Generator, igniter, mine layer, arc coil |
 | | The Hive | Narrow and crowded, with carriers that burst into swarmers | The Hive | Collector, absorber, deflector plate, reflector |
 | The Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | The Bellows | Radiator, coolant pump, heat pipe, heat sink |
-| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | The Governor | Accelerator, merger, gate |
-| | The Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | The Kiln | Heat feeder, furnace accelerator |
+| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | The Governor | Accelerator, merger, gate, plasma |
+| | The Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | The Kiln | Heat feeder, furnace accelerator, wildfire |
 | The Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | The Crane | Heavy feeder, compressor |
-| | The Line | Moving belts carry you, enemies and loot to a press at one end | The Foreman | Crossover, overflow valve |
-| | The Ram | Carts charge through wherever you are, and through whoever is in the way | The Ram | Rail barrel, warhead |
-| The Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Snow around crates and exits gives grip. Guns cool half as fast again | The Glacier | Chiller, nova ring |
-| | Blackout | You only see what is near or lit, and the gun only aims at that | The Lantern | Delay coil, pulse emitter |
-| | The Heart | Each beat sends a wave down the level, with one gap | The Heart | Resonator, heat engine |
+| | The Line | Moving belts carry you, enemies and loot to a press at one end | The Foreman | Crossover, overflow valve, warhead |
+| | The Ram | Carts charge through wherever you are, and through whoever is in the way | The Ram | Rail barrel, napalm, storm |
+| The Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Snow around crates and exits gives grip. Guns cool half as fast again | The Glacier | Chiller, nova ring, brittle, thermal shock |
+| | Blackout | You only see what is near or lit, and the gun only aims at that | The Lantern | Delay coil, pulse emitter, superconductor |
+| | The Heart | Each beat sends a wave down the level, with one gap | The Heart | Resonator, heat engine, shatter |
 
 **Threat.** Once every level of a cluster is beaten, all of it opens at Threat 2. Beating all of it there opens
 Threat 3, and so on **without end**. The buttons are beside the level's name on the star map, and any Threat you have
@@ -434,39 +468,25 @@ opened can be played again. Each step, on top of the last:
 - **Stalkers**, the new enemy of the Deep, swell up and then leap at where you were. Stepping aside is enough.
 - None of it counts against bosses for more than it would against a brute, and none of it reaches a crate or an exit.
 
-In 64 simulated runs of the Rim in the first suit, with a few stars and boosts:
+In simulated runs with ready-made guns and shields, 8 or 16 for each gun, with boosts:
 
-| Level | Beaten and home | Scrap brought home |
-|---|---|---|
-| Landing | 16 of 16 | About 400 |
-| The Nests | 18 of 24 | About 1,000 |
-| The Hive | 16 of 24 | About 2,700 |
+| Level | Suit and modules | Beaten and home | Scrap brought home |
+|---|---|---|---|
+| Landing | First, common 2 stars | 16 of 16 | About 350 |
+| The Nests | First, common 4 stars | 16 of 16 | About 800 |
+| The Hive | First, common 5 stars | 10 of 24 | About 1,900 |
+| Ash Fields | Middle, common 5 stars | 25 of 32 | About 2,800 |
+| Pipeworks | Middle, rare 2 stars | 19 of 32 | About 5,200 |
+| The Kiln | Middle, rare 4 stars | 20 of 32 | About 6,300 |
+| Scrapyard | Middle, rare 5 stars | 15 of 16 | About 4,100 |
+| The Line | Best, epic 1 star | 15 of 16 | About 5,000 |
+| The Ram | Best, epic 2 stars | 8 of 16 | About 6,200 |
+| Frozen Sea | Best, epic 2 stars | 12 of 16 | About 5,900 |
+| Blackout | Best, epic 3 stars | 15 of 16 | About 6,000 |
+| The Heart | Best, epic 3 stars | 11 of 16 | About 7,700 |
 
-In 48 simulated runs of the Furnaces, 8 for each of two guns, mostly in the middle suit, with modules at 5 stars on Ash
-Fields and up to rare 4 stars at the Kiln:
-
-| Level | Beaten and home | Scrap brought home |
-|---|---|---|
-| Ash Fields | 15 of 16 | About 2,800 |
-| Pipeworks | 7 of 16 | About 3,200 |
-| The Kiln | 7 of 16 | About 7,300 |
-
-In 48 simulated runs of the Ironworks, 8 for each of two guns, in the middle suit and then the best one, with modules
-from rare 5 stars to epic 2 stars:
-
-| Level | Beaten and home | Scrap brought home |
-|---|---|---|
-| Scrapyard | 15 of 16 | About 3,300 |
-| The Line | 11 of 16 | About 4,300 |
-| The Ram | 6 of 16 | About 6,400 |
-
-In 48 simulated runs of the Deep, 8 for each of two guns, in the best suit, with modules at epic 2 or 3 stars:
-
-| Level | Beaten and home | Scrap brought home |
-|---|---|---|
-| Frozen Sea | 12 of 16 | About 5,400 |
-| Blackout | 14 of 16 | About 5,400 |
-| The Heart | 11 of 16 | About 10,300 |
+From Pipeworks on these are guns with a loop. The simulated player rarely gets past Pipeworks or the Kiln with one
+straight line of common parts, whatever its effects.
 
 Most of the others got home without facing the boss. The bot goes straight from crate to crate, and meets the boss
 after 3 to 7 minutes. Players should take longer.
@@ -480,56 +500,33 @@ A line or two shows before a level and after beating it, and never has to be wai
 Stand on a crate, and choose 1 of 3 boosts, or some scrap instead. Each has 3 levels, and choosing
 it again raises it. Each stretch has 5 or 6 crates, the first near the start.
 
-| Boost | For each level |
-|---|---|
-| Overclock | The whole gun runs 20% faster, cooling included |
-| Heavy rounds | Shots deal 25% more damage |
-| Twin shot | A second shot beside the first, with 30% of its damage |
-| Drill | Shots go through one more enemy |
-| Embers | Shots add 30% of their damage as burn |
-| Wildfire | Burning enemies that die set 3 others on fire |
-| Cold rounds | Shots slow enemies |
-| Brittle | Slowed enemies take 25% more damage |
-| Volatile | Enemies explode when they die, for 15% of their health |
-| Arc | 25% of each hit jumps to 2 enemies nearby, and armour doesn't stop it |
-| Static | Being near enemies builds up a shock that takes 10% of the health of all of them |
-| Coolant | The gun sheds heat 40% faster |
-| Plating | Hits hurt 20% less |
-| Light feet | You move 12% faster |
-| Patch up | Restores 40 health, once |
+| Boost | For each level | Offered |
+|---|---|---|
+| Overclock | The whole gun runs 20% faster, cooling included | Always |
+| Heavy rounds | Shots deal 25% more damage, burn included | Always |
+| Twin shot | A second shot beside the first, with 30% of its damage | Always |
+| Drill | Shots go through one more enemy | If shots fly |
+| Coolant | The gun sheds heat 40% faster | If the gun gets warm |
+| Plating | Hits hurt 20% less | Always |
+| Light feet | You move 12% faster | Always |
+| Patch up | Restores 40 health, once | If hurt |
+| Stoke | Fire burns 70% hotter | If the gun makes fire |
+| Deep freeze | Shots are 50% colder, so enemies stay slow for longer | If it makes cold |
+| Wide blasts | Explosions reach 20% further | If it makes explosions |
+| Chain | Lightning jumps to one more enemy | If it makes lightning |
+| Catalyst | Every mix is 50% stronger | If it has a mix |
 
+- **Crates never add an effect**, only strengthen those you built. The grid decides what your gun does.
+- **If your gun has effects, one of the 3 is for them** until those are all at their highest level. The crate says which
+  module it helps.
 - **No boost has a catch**, and none makes a gun overheat or jam more for each shot, as you can't
   rebuild it out there.
-- **None is ever useless.** Drill needs shots that fly, Coolant a gun that gets warm, Wildfire
-  something that burns and Brittle something that slows. One of the 3 suits your gun or adds to what
-  you have, whenever there is one.
+- **None is ever useless.**
 - **Deeper crates are better**: some boosts there go up two levels at once.
 - Effects are a share of the damage, never a chance for each hit, so fast and slow guns gain alike.
-
-Some boosts make a **pair**. Once you have both, every crate from the second stretch on offers it until you
-take it. A pair has one level, and does something new:
-
-| Pair | From | What it does |
-|---|---|---|
-| Plasma | Arc and Embers | Arcs set enemies on fire, for as much as they hit |
-| Shatter | Cold rounds and Volatile | Slowed enemies explode twice as hard |
-| Storm | Arc and Overclock | Every tenth shot also strikes everything near you, with half its damage |
-
-A crate says when a boost can pair with one you have, so you can plan for it. Boosts also feed each
-other: arcs jump from explosions as well as from shots.
-
-**Balance**, on the old map, from 48 simulated runs of each kind with four starter guns, upgraded a little:
-
-| Getting home from | With boosts | Without |
-|---|---|---|
-| The Foundry | 45 of 48 | 31 of 48 |
-| The core | 33 to 35 of 48 | 13 of 48 |
-
-- At level 3, alone, each boost to damage gives 1.3 to 2.5 times the damage. Volatile is the
-  strongest, just ahead of Static and Arc. Pairs, and boosts that feed each other, go further.
-- Volatile, Wildfire and Static grow with the health of enemies, so tougher enemies alone would never
-  outgrow them. That is why danger also makes enemies hit harder, by half as much as it toughens them.
-  With all the boosts a map can give, staying ends within about 10 minutes.
+- Wildfire grows with the health of enemies, so tougher enemies alone would never outgrow it. That is why danger also
+  makes enemies hit harder, by half as much as it toughens them. With all the plain boosts a map can give, staying ends
+  within about 15 minutes.
 
 ### Bosses
 

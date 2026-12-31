@@ -71,17 +71,17 @@ export interface LevelDef {
 const several = (kind: EnemyKind, count: number): EnemyKind[] => Array<EnemyKind>(count).fill(kind);
 
 const PLAIN: readonly ModuleId[] = ['feeder', 'scatter-muzzle', 'splitter', 'long-barrel'];
-const NESTS: readonly ModuleId[] = ['generator', 'igniter', 'mine-layer'];
+const NESTS: readonly ModuleId[] = ['generator', 'igniter', 'mine-layer', 'arc-coil'];
 const SWARM: readonly ModuleId[] = ['collector', 'absorber', 'deflector', 'reflector'];
 const ASH: readonly ModuleId[] = ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink'];
-const PIPES: readonly ModuleId[] = ['accelerator', 'merger', 'gate'];
-const FORGE: readonly ModuleId[] = ['heat-feeder', 'furnace-accelerator'];
+const PIPES: readonly ModuleId[] = ['accelerator', 'merger', 'gate', 'plasma'];
+const FORGE: readonly ModuleId[] = ['heat-feeder', 'furnace-accelerator', 'wildfire'];
 const YARD: readonly ModuleId[] = ['heavy-feeder', 'compressor'];
-const BELTS: readonly ModuleId[] = ['crossover', 'overflow-valve'];
-const PRESS: readonly ModuleId[] = ['rail-barrel', 'warhead'];
-const ICE: readonly ModuleId[] = ['chiller', 'nova-ring'];
-const DARK: readonly ModuleId[] = ['delay-coil', 'pulse-emitter'];
-const HEART: readonly ModuleId[] = ['resonator', 'heat-engine'];
+const BELTS: readonly ModuleId[] = ['crossover', 'overflow-valve', 'warhead'];
+const PRESS: readonly ModuleId[] = ['rail-barrel', 'napalm', 'storm'];
+const ICE: readonly ModuleId[] = ['chiller', 'nova-ring', 'brittle', 'thermal-shock'];
+const DARK: readonly ModuleId[] = ['delay-coil', 'pulse-emitter', 'superconductor'];
+const HEART: readonly ModuleId[] = ['resonator', 'heat-engine', 'shatter'];
 
 export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   plain: {
@@ -117,9 +117,9 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     width: 1000,
     length: 5000,
     stretches: [
-      { toughness: 1.8, enemies: { swarmer: 0.95, carrier: 0.05 }, most: 34, rate: 1.7, crates: 5, guards: [...several('swarmer', 9), 'carrier'], scrap: 0.9, core: 0, modules: SWARM, tiers: { rare: 0.06, epic: 0 } },
-      { toughness: 2.4, enemies: { swarmer: 0.88, shooter: 0.05, carrier: 0.07 }, most: 44, rate: 2.2, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'carrier'], scrap: 1, core: 0, modules: SWARM, tiers: { rare: 0.11, epic: 0 } },
-      { toughness: 3.1, enemies: { swarmer: 0.85, shooter: 0.06, carrier: 0.09 }, most: 54, rate: 2.7, crates: 5, guards: [...several('swarmer', 10), 'shooter', 'carrier', 'carrier'], scrap: 1.1, core: 0.15, modules: SWARM, tiers: { rare: 0.16, epic: 0.01 } },
+      { toughness: 1.7, enemies: { swarmer: 0.95, carrier: 0.05 }, most: 34, rate: 1.7, crates: 5, guards: [...several('swarmer', 9), 'carrier'], scrap: 0.9, core: 0, modules: SWARM, tiers: { rare: 0.06, epic: 0 } },
+      { toughness: 2.2, enemies: { swarmer: 0.88, shooter: 0.05, carrier: 0.07 }, most: 44, rate: 2.2, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'carrier'], scrap: 1, core: 0, modules: SWARM, tiers: { rare: 0.11, epic: 0 } },
+      { toughness: 2.9, enemies: { swarmer: 0.85, shooter: 0.06, carrier: 0.09 }, most: 54, rate: 2.7, crates: 5, guards: [...several('swarmer', 10), 'shooter', 'carrier', 'carrier'], scrap: 1.1, core: 0.15, modules: SWARM, tiers: { rare: 0.16, epic: 0.01 } },
     ],
     boss: 'hive',
     bossLoot: { scrap: 80, cores: 2, modules: ['rare', 'rare', 'rare'] },
@@ -130,9 +130,9 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     width: 1400,
     length: 5600,
     stretches: [
-      { toughness: 2.6, enemies: { swarmer: 0.86, shooter: 0.06, cinder: 0.08 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 8), 'cinder', 'cinder'], scrap: 1.7, core: 0, modules: ASH, tiers: { rare: 0.1, epic: 0 } },
-      { toughness: 3.3, enemies: { swarmer: 0.81, shooter: 0.08, cinder: 0.1, brute: 0.01 }, most: 44, rate: 2.5, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'cinder', 'cinder'], scrap: 1.8, core: 0.05, modules: ASH, tiers: { rare: 0.13, epic: 0.004 } },
-      { toughness: 4, enemies: { swarmer: 0.77, shooter: 0.09, cinder: 0.12, brute: 0.02 }, most: 52, rate: 3, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'shooter', ...several('cinder', 3)], scrap: 1.9, core: 0.1, modules: ASH, tiers: { rare: 0.16, epic: 0.008 } },
+      { toughness: 2.5, enemies: { swarmer: 0.86, shooter: 0.06, cinder: 0.08 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 8), 'cinder', 'cinder'], scrap: 1.7, core: 0, modules: ASH, tiers: { rare: 0.1, epic: 0 } },
+      { toughness: 3, enemies: { swarmer: 0.81, shooter: 0.08, cinder: 0.1, brute: 0.01 }, most: 44, rate: 2.5, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'cinder', 'cinder'], scrap: 1.8, core: 0.05, modules: ASH, tiers: { rare: 0.13, epic: 0.004 } },
+      { toughness: 3.5, enemies: { swarmer: 0.77, shooter: 0.09, cinder: 0.12, brute: 0.02 }, most: 52, rate: 3, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'shooter', ...several('cinder', 3)], scrap: 1.9, core: 0.1, modules: ASH, tiers: { rare: 0.16, epic: 0.008 } },
     ],
     boss: 'bellows',
     bossLoot: { scrap: 90, cores: 2, modules: ['rare', 'rare'] },
@@ -145,9 +145,9 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     width: 950,
     length: 5000,
     stretches: [
-      { toughness: 3, enemies: { swarmer: 0.82, shooter: 0.08, cinder: 0.09, brute: 0.01 }, most: 34, rate: 1.8, crates: 5, guards: [...several('swarmer', 8), 'shooter', 'cinder', 'cinder'], scrap: 1.9, core: 0.05, modules: PIPES, tiers: { rare: 0.12, epic: 0.004 } },
-      { toughness: 3.6, enemies: { swarmer: 0.77, shooter: 0.1, cinder: 0.11, brute: 0.02 }, most: 40, rate: 2.2, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'cinder', 'cinder'], scrap: 2, core: 0.1, modules: PIPES, tiers: { rare: 0.15, epic: 0.008 } },
-      { toughness: 4.3, enemies: { swarmer: 0.74, shooter: 0.11, cinder: 0.12, brute: 0.03 }, most: 46, rate: 2.6, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', 'cinder', 'cinder'], scrap: 2.1, core: 0.15, modules: PIPES, tiers: { rare: 0.18, epic: 0.012 } },
+      { toughness: 2.7, enemies: { swarmer: 0.82, shooter: 0.08, cinder: 0.09, brute: 0.01 }, most: 34, rate: 1.8, crates: 5, guards: [...several('swarmer', 8), 'shooter', 'cinder', 'cinder'], scrap: 1.9, core: 0.05, modules: PIPES, tiers: { rare: 0.12, epic: 0.004 } },
+      { toughness: 3.2, enemies: { swarmer: 0.77, shooter: 0.1, cinder: 0.11, brute: 0.02 }, most: 40, rate: 2.2, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'cinder', 'cinder'], scrap: 2, core: 0.1, modules: PIPES, tiers: { rare: 0.15, epic: 0.008 } },
+      { toughness: 3.8, enemies: { swarmer: 0.74, shooter: 0.11, cinder: 0.12, brute: 0.03 }, most: 46, rate: 2.6, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', 'cinder', 'cinder'], scrap: 2.1, core: 0.15, modules: PIPES, tiers: { rare: 0.18, epic: 0.012 } },
     ],
     boss: 'governor',
     bossLoot: { scrap: 100, cores: 2, modules: ['rare', 'rare', 'rare'] },
@@ -159,9 +159,9 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     width: 1200,
     length: 5200,
     stretches: [
-      { toughness: 3.4, enemies: { swarmer: 0.74, shooter: 0.08, cinder: 0.16, brute: 0.02 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 7), 'shooter', ...several('cinder', 3)], scrap: 1.3, core: 0.1, modules: FORGE, tiers: { rare: 0.15, epic: 0.008 } },
-      { toughness: 4.1, enemies: { swarmer: 0.69, shooter: 0.1, cinder: 0.18, brute: 0.03 }, most: 44, rate: 2.4, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'brute', ...several('cinder', 3)], scrap: 1.4, core: 0.15, modules: FORGE, tiers: { rare: 0.18, epic: 0.014 } },
-      { toughness: 5, enemies: { swarmer: 0.65, shooter: 0.11, cinder: 0.2, brute: 0.04 }, most: 52, rate: 2.8, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', ...several('cinder', 3)], scrap: 1.5, core: 0.25, modules: FORGE, tiers: { rare: 0.22, epic: 0.02 } },
+      { toughness: 3.1, enemies: { swarmer: 0.74, shooter: 0.08, cinder: 0.16, brute: 0.02 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 7), 'shooter', ...several('cinder', 3)], scrap: 1.3, core: 0.1, modules: FORGE, tiers: { rare: 0.15, epic: 0.008 } },
+      { toughness: 3.7, enemies: { swarmer: 0.69, shooter: 0.1, cinder: 0.18, brute: 0.03 }, most: 44, rate: 2.4, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'brute', ...several('cinder', 3)], scrap: 1.4, core: 0.15, modules: FORGE, tiers: { rare: 0.18, epic: 0.014 } },
+      { toughness: 4.5, enemies: { swarmer: 0.65, shooter: 0.11, cinder: 0.2, brute: 0.04 }, most: 52, rate: 2.8, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', ...several('cinder', 3)], scrap: 1.5, core: 0.25, modules: FORGE, tiers: { rare: 0.22, epic: 0.02 } },
     ],
     boss: 'kiln',
     bossLoot: { scrap: 110, cores: 3, modules: ['rare', 'rare', 'rare'] },
@@ -202,9 +202,9 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     width: 1400,
     length: 5400,
     stretches: [
-      { toughness: 4.7, enemies: { swarmer: 0.905, shooter: 0.05, brute: 0.015, bulwark: 0.03 }, most: 30, rate: 1.7, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'bulwark'], scrap: 1.6, core: 0.18, modules: PRESS, tiers: { rare: 0.2, epic: 0.018 } },
-      { toughness: 5.5, enemies: { swarmer: 0.885, shooter: 0.06, brute: 0.02, bulwark: 0.035 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'brute', 'bulwark'], scrap: 1.7, core: 0.24, modules: PRESS, tiers: { rare: 0.23, epic: 0.025 } },
-      { toughness: 6.4, enemies: { swarmer: 0.865, shooter: 0.07, brute: 0.025, bulwark: 0.04 }, most: 43, rate: 2.3, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'shooter', 'brute', 'bulwark'], scrap: 1.8, core: 0.32, modules: PRESS, tiers: { rare: 0.26, epic: 0.032 } },
+      { toughness: 4.4, enemies: { swarmer: 0.905, shooter: 0.05, brute: 0.015, bulwark: 0.03 }, most: 30, rate: 1.7, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'bulwark'], scrap: 1.6, core: 0.18, modules: PRESS, tiers: { rare: 0.2, epic: 0.018 } },
+      { toughness: 5, enemies: { swarmer: 0.885, shooter: 0.06, brute: 0.02, bulwark: 0.035 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'brute', 'bulwark'], scrap: 1.7, core: 0.24, modules: PRESS, tiers: { rare: 0.23, epic: 0.025 } },
+      { toughness: 5.7, enemies: { swarmer: 0.865, shooter: 0.07, brute: 0.025, bulwark: 0.04 }, most: 43, rate: 2.3, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'shooter', 'brute', 'bulwark'], scrap: 1.8, core: 0.32, modules: PRESS, tiers: { rare: 0.26, epic: 0.032 } },
     ],
     boss: 'ram',
     bossLoot: { scrap: 130, cores: 4, modules: ['rare', 'rare', 'epic'] },
@@ -245,9 +245,9 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     width: 1300,
     length: 5600,
     stretches: [
-      { toughness: 6.8, enemies: { swarmer: 0.86, shooter: 0.03, brute: 0.01, stalker: 0.06, carrier: 0.04 }, most: 28, rate: 1.5, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'carrier', 'stalker'], scrap: 2, core: 0.3, modules: HEART, tiers: { rare: 0.27, epic: 0.04 } },
-      { toughness: 7.8, enemies: { swarmer: 0.805, shooter: 0.04, brute: 0.015, stalker: 0.07, carrier: 0.05, bulwark: 0.02 }, most: 33, rate: 1.8, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'carrier', 'stalker', 'bulwark'], scrap: 2.1, core: 0.36, modules: HEART, tiers: { rare: 0.3, epic: 0.05 } },
-      { toughness: 9, enemies: { swarmer: 0.77, shooter: 0.05, brute: 0.02, stalker: 0.08, carrier: 0.05, bulwark: 0.03 }, most: 39, rate: 2.1, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', 'stalker', 'stalker', 'bulwark'], scrap: 2.2, core: 0.42, modules: HEART, tiers: { rare: 0.34, epic: 0.06 } },
+      { toughness: 5, enemies: { swarmer: 0.86, shooter: 0.03, brute: 0.01, stalker: 0.06, carrier: 0.04 }, most: 28, rate: 1.5, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'carrier', 'stalker'], scrap: 2, core: 0.3, modules: HEART, tiers: { rare: 0.27, epic: 0.04 } },
+      { toughness: 5.7, enemies: { swarmer: 0.805, shooter: 0.04, brute: 0.015, stalker: 0.07, carrier: 0.05, bulwark: 0.02 }, most: 33, rate: 1.8, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'carrier', 'stalker', 'bulwark'], scrap: 2.1, core: 0.36, modules: HEART, tiers: { rare: 0.3, epic: 0.05 } },
+      { toughness: 6.5, enemies: { swarmer: 0.77, shooter: 0.05, brute: 0.02, stalker: 0.08, carrier: 0.05, bulwark: 0.03 }, most: 39, rate: 2.1, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', 'stalker', 'stalker', 'bulwark'], scrap: 2.2, core: 0.42, modules: HEART, tiers: { rare: 0.34, epic: 0.06 } },
     ],
     boss: 'heart',
     bossLoot: { scrap: 200, cores: 6, modules: ['epic', 'epic', 'epic'] },

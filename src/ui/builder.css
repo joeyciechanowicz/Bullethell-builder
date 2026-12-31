@@ -1278,7 +1278,7 @@ dialog:has(.star-map) {
   --family: #ff9a4d;
 }
 
-.family-frost {
+.family-cold {
   --family: #7fd4ff;
 }
 
@@ -1294,11 +1294,11 @@ dialog:has(.star-map) {
   --family: var(--good);
 }
 
-.family-pair {
+.family-mix {
   --family: #ffffff;
 }
 
-.choice.family-pair {
+.choice.family-mix {
   border-color: var(--family);
 }
 

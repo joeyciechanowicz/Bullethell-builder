@@ -1,4 +1,5 @@
 import { BOOST } from '../content/boosts.ts';
+import { EFFECT } from '../content/effects.ts';
 import { type BossKind, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
@@ -43,7 +44,6 @@ const CLEAR = 25;
 const SNOW = { count: 7, smallest: 80, biggest: 150 };
 const MOST_ENEMIES = 400;
 /** Chilled enough to show, and to count as slowed. */
-const SLOWED = 0.5;
 
 export interface Haul {
   /** Where it is from, and how hard that was. */
@@ -194,11 +194,6 @@ export class Expedition extends Battle {
   private arriving = 0;
   /** With the fractions that danger adds, which would otherwise be lost. */
   private scrapFound = 0;
-  /** Built up by Static, from 0 to `staticFull`. */
-  private charge = 0;
-  private shots = 0;
-  /** Damage of each strike of a storm that is due. */
-  private storms: number[] = [];
   /** The crate each living guard belongs to. The last of them carries its loot. */
   private readonly posts = new Map<Enemy, Crate>();
 
@@ -471,7 +466,6 @@ export class Expedition extends Battle {
     for (const enemy of result.killed) {
       if (isBoss(enemy.kind)) this.dropFromBoss(enemy);
       else this.drop(enemy);
-      this.fall(enemy);
     }
     this.defend(result);
     if (this.health === 0) {
@@ -495,6 +489,9 @@ export class Expedition extends Battle {
       boosts.take(choice);
       this.gunSpeed = boosts.gunSpeed;
       this.hurtShare = boosts.hurt;
+      this.effects.jumps = EFFECT.jumps + boosts.jumps;
+      this.effects.strength = boosts.catalyst;
+      this.projectiles.blastReach = boosts.blastReach;
       this.gun.cooling = this.cooling;
       this.forecast.recheck();
       this.updateSpeed();
@@ -535,61 +532,11 @@ export class Expedition extends Battle {
     const twin = this.boosts.twin(boosted);
     // To either side in turn, by which way the shot count goes.
     if (twin) this.shoot(twin, this.gun.totals.shots % 2 ? BOOST.twinAngle : -BOOST.twinAngle);
-    this.shots++;
-    if (this.boosts.level('storm') > 0 && this.shots % BOOST.stormEvery === 0) this.storms.push(boosted.damage * BOOST.storm);
-  }
-
-  protected override weakness(enemy: Enemy): number {
-    return enemy.chilled > SLOWED ? 1 + BOOST.brittle * this.boosts.level('brittle') : 1;
-  }
-
-  protected override follow(enemy: Enemy, damage: number, result: BattleStep): void {
-    const arc = damage * BOOST.arc * this.boosts.level('arc');
-    if (arc === 0) return;
-    for (const other of this.neighbours(enemy, BOOST.arcReach, BOOST.arcTargets)) this.zap(enemy, other, arc, this.fire(arc), result);
   }
 
   protected override discharge(result: BattleStep): void {
     this.runCarts(result);
     this.runWaves(result);
-    const { boosts, storms } = this;
-    this.storms = [];
-    for (const damage of storms) for (const enemy of this.around(BOOST.stormReach)) this.zap(this.player, enemy, damage, this.fire(damage), result);
-
-    const share = BOOST.static * boosts.level('static');
-    if (share === 0) return;
-    const near = this.around(BOOST.staticReach);
-    this.charge += Math.min(near.length, BOOST.staticMost) * DT;
-    if (this.charge < BOOST.staticFull) return;
-    this.charge = 0;
-    for (const enemy of near) this.zap(this.player, enemy, healthForShares(enemy.kind, enemy.maxHealth) * share, 0, result);
-  }
-
-  /** Burn that comes with an arc. */
-  private fire(damage: number): number {
-    return damage * BOOST.plasma * this.boosts.level('plasma');
-  }
-
-  private around(reach: number): Enemy[] {
-    const { x, y } = this.player;
-    return this.enemies.filter((e) => !e.gone && Math.hypot(e.x - x, e.y - y) - e.radius <= reach);
-  }
-
-  /** What boosts do when an enemy dies. */
-  private fall({ x, y, kind, maxHealth: most, burning, chilled }: Enemy): void {
-    const { boosts } = this;
-    const maxHealth = healthForShares(kind, most);
-    const shatter = chilled > SLOWED && boosts.level('shatter') > 0 ? BOOST.shatter : 1;
-    const blast = maxHealth * BOOST.volatile * boosts.level('volatile') * shatter;
-    if (blast > 0) this.projectiles.burst({ damage: blast, burn: 0, chill: 0 }, x, y, BOOST.volatileReach);
-    const fire = burning > 0 ? maxHealth * BOOST.wildfire * boosts.level('wildfire') : 0;
-    if (fire === 0) return;
-    this.enemies
-      .map((e) => ({ e, gap: Math.hypot(e.x - x, e.y - y) - e.radius }))
-      .filter(({ gap }) => gap <= BOOST.wildfireReach)
-      .sort((a, b) => a.gap - b.gap)
-      .slice(0, BOOST.wildfireTargets)
-      .forEach(({ e }) => (e.burning += fire));
   }
 
   /** A boss shows up as you come near its lair, and fights while you are in it. */

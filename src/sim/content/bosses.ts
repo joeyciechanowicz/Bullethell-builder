@@ -60,7 +60,7 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     hint: 'It hardly moves, and fires slow rings and fans. Slip through the gaps',
     radius: 42,
     speed: 30,
-    health: 1500,
+    health: 2000,
     armour: 0,
     touchDamage: 15,
     attacks: [

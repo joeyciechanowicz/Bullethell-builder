@@ -1,5 +1,5 @@
 import { type Application, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
-import { AIM_SECONDS, type Arc, type Battle, type BattleStep, type Enemy, ENEMY_SHOT_RADIUS } from '../sim/combat/battle.ts';
+import { AIM_SECONDS, type Battle, type BattleStep, type Enemy, ENEMY_SHOT_RADIUS } from '../sim/combat/battle.ts';
 import { BOSS_KINDS, type FoeKind, FOES, isBoss } from '../sim/content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ArenaView, CHILLED, OFFSCREEN, polygon } from './arena-view.ts';
@@ -59,11 +59,6 @@ const POP_SECONDS = 0.3;
 /** Seconds an enemy takes to fade in, so none appears out of nowhere. */
 const FADE_IN = 0.5;
 
-const MOST_ARCS = 80;
-const ARC_SECONDS = 0.16;
-const ARC_COLOR = 0xa8b8ff;
-/** How far to the side an arc strays, as a share of its length. */
-const ARC_STRAY = 0.16;
 
 const MARKER_INSET = 18;
 
@@ -91,8 +86,6 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
   private readonly struck = new Map<Enemy, number>();
   private readonly popLayer = new Graphics();
   private pops: Pop[] = [];
-  private readonly arcLayer = new Graphics();
-  private arcs: (Arc & { age: number; bends: number[] })[] = [];
   private readonly healthBar = new Graphics();
   /** The shield, which fades as it runs out of room and lights up as it catches a hit. */
   private readonly bubble = new Graphics();
@@ -111,7 +104,7 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     }
     this.enemyShots = this.pool(this.keep(glowDot(ENEMY_SHOT, ENEMY_SHOT_RADIUS * 2)), MAX_ENEMY_SHOTS);
     this.targets.addChild(this.popLayer);
-    this.world.addChild(this.arcLayer, this.bubble, this.healthBar);
+    this.world.addChild(this.bubble, this.healthBar);
     this.hurtTint.tint = HURT_COLOR;
     app.stage.addChild(this.hurtTint, this.markers);
   }
@@ -123,10 +116,6 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       this.struck.delete(enemy);
       const { x, y, radius, kind } = enemy;
       if (this.pops.length < MAX_POPS) this.pops.push({ x, y, radius, color: LOOKS[kind].color, age: 0 });
-    }
-    for (const arc of result.arcs) {
-      if (this.arcs.length >= MOST_ARCS) break;
-      this.arcs.push({ ...arc, age: 0, bends: [0, 1, 2].map(() => (Math.random() * 2 - 1) * ARC_STRAY) });
     }
     for (const mark of result.landed) this.addWave(mark.radius, mark.damage === 0 ? STEAM : mark.share ? SHARED_DANGER : DANGER, mark);
     for (const radius of result.pulses) this.addWave(radius, BUBBLE_COLOR);
@@ -165,7 +154,6 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     });
 
     this.drawPops(elapsed);
-    this.drawArcs(elapsed);
     this.drawBubble(elapsed);
     this.drawHealth();
     this.markers.clear();
@@ -275,22 +263,6 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     for (const { x, y, radius, color, age } of this.pops) {
       const share = age / POP_SECONDS;
       this.popLayer.circle(x, y, radius * (0.8 + share * 1.2)).stroke({ width: 3 * (1 - share) + 0.5, color, alpha: 1 - share });
-    }
-  }
-
-  private drawArcs(elapsed: number): void {
-    this.arcLayer.clear();
-    this.arcs = this.arcs.filter((arc) => (arc.age += elapsed) < ARC_SECONDS);
-    for (const { fromX, fromY, toX, toY, burns, age, bends } of this.arcs) {
-      const dx = toX - fromX;
-      const dy = toY - fromY;
-      this.arcLayer.moveTo(fromX, fromY);
-      bends.forEach((bend, i) => {
-        const along = (i + 1) / (bends.length + 1);
-        this.arcLayer.lineTo(fromX + dx * along - dy * bend, fromY + dy * along + dx * bend);
-      });
-      const color = burns ? BURNING : ARC_COLOR;
-      this.arcLayer.lineTo(toX, toY).stroke({ width: 3, color, alpha: 0.9 * (1 - age / ARC_SECONDS), join: 'round', cap: 'round' });
     }
   }
 

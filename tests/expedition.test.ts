@@ -176,7 +176,7 @@ describe('expedition', () => {
   test.each([1, 2, 3])('nobody can stay forever, however good their boosts (%i)', (seed) => {
     const run = setOut(seed);
     // About as many levels as every crate on the map gives, spent as well as they can be.
-    const boosts = { volatile: 3, arc: 3, static: 3, plating: 3, 'heavy-rounds': 3, 'cold-rounds': 1, shatter: 1 };
+    const boosts = { overclock: 3, 'heavy-rounds': 3, 'twin-shot': 3, drill: 3, plating: 3, 'light-feet': 3 };
     for (const [boost, level] of Object.entries(boosts)) {
       run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
       run.choose(0);
@@ -632,7 +632,7 @@ describe('the Furnaces and the Ironworks', () => {
       Object.assign(bulwark, { x: spot.x + gap, y: spot.y, health: 900, wait: 9 });
       run.enemies = [soft, bulwark];
       Object.assign(run, { health: 100 });
-      run.projectiles.burst({ damage: 10, burn: 0, chill: 0 }, target.x, target.y, 5);
+      run.projectiles.burst({ damage: 10, burn: 0, chill: 0, arc: 0 }, target.x, target.y, 5);
       return run.step(STILL).damage.find((d) => d.target === target)!.damage;
     };
     expect(hit(soft, 100)).toBeCloseTo(10 - ENEMIES.bulwark.guards!.armour, 1);
@@ -728,7 +728,7 @@ describe('the Deep', () => {
     expect(aimed(DARK.sight + 60)).toBeNull();
     expect(aimed(DARK.sight + 60, { burning: 50 })).toBe(enemy);
     expect(aimed(DARK.sight + 60, { seen: DARK.lit })).toBe(enemy);
-    run.projectiles.burst({ damage: 1, burn: 0, chill: 0 }, enemy.x, enemy.y, 5);
+    run.projectiles.burst({ damage: 1, burn: 0, chill: 0, arc: 0 }, enemy.x, enemy.y, 5);
     run.enemies = [enemy];
     enemy.seen = 0;
     run.step(STILL);

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { BENCH_SECONDS, type BenchResult, type ShieldBenchResult } from '../sim/bench.ts';
 import { DEFAULT_GATE_THRESHOLD, isLegendary, MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { ELEMENT_NAMES } from '../sim/content/effects.ts';
 import { moduleDef, placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
 import { countTraits, gainText, Grade, TierName, traitText } from './grades.tsx';
@@ -92,9 +93,15 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
         )}
       </dl>
       <p class="quiet bench-note">Trigger held for {BENCH_SECONDS} seconds</p>
-      <Warnings warnings={warnings} onSelect={onSelect} />
+      <Warnings warnings={[...warnings, ...bench.useless.map((id) => ({ placementId: id, message: uselessText(build, id) }))]} onSelect={onSelect} />
     </section>
   );
+}
+
+/** Why a module that needs an effect or two did nothing. */
+function uselessText(build: Build, id: string): string {
+  const { name, needs = [] } = moduleDef(MODULES, build.placements.find((p) => p.id === id)!);
+  return `${name} does nothing: packets need ${needs.map((n) => ELEMENT_NAMES[n]).join(' and ')} before they reach it`;
 }
 
 function Link({ onPress, children }: { onPress(): void; children: ComponentChildren }) {

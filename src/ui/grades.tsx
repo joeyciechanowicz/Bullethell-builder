@@ -28,6 +28,7 @@ export function gainText(module: ModuleId, grade: number): string {
   const gain = `${Math.round(gainAt(grade) * 100)}%`;
   const { gains, idlePower } = MODULES[module];
   if (gains === 'damage') return `${gain} more damage`;
+  if (gains === 'effect') return `${gain} stronger effect`;
   if (gains === 'blocking') return `blocks ${gain} more`;
   return idlePower > 0 ? `${gain} less weight and power` : `${gain} lighter`;
 }

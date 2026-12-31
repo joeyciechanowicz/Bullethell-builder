@@ -1,3 +1,5 @@
+import type { Element, Trick } from '../content/effects.ts';
+
 /** Directions in clockwise order, so rotating a module adds to the direction. */
 export const N = 0;
 export const E = 1;
@@ -16,6 +18,9 @@ export interface Port extends Cell {
   dir: Dir;
 }
 
+/** What a packet does with its elements, and how strongly. 1 is what a new module gives. */
+export type Tricks = Readonly<Partial<Record<Trick, number>>>;
+
 /** What travels through the pipeline. Velocity is momentum / charge; damage is momentum. */
 export interface Packet {
   charge: number;
@@ -26,6 +31,10 @@ export interface Packet {
   blast: number;
   /** Slows whatever it hits. */
   chill: number;
+  /** How much of its damage is lightning, which jumps from whoever it hits. */
+  arc: number;
+  /** Never changed once made, as packets share them. */
+  tricks?: Tricks;
   /** Set once an echo chamber has copied it, as that only works once. */
   echoed?: boolean;
 }
@@ -45,6 +54,9 @@ export interface Shot {
   /** Part of the damage, not on top of it. */
   blast: number;
   chill: number;
+  /** Also part of the damage. */
+  arc: number;
+  tricks?: Tricks;
   pellets: number;
   /** Total spread in radians. */
   spread: number;
@@ -146,9 +158,11 @@ export interface ModuleDef {
   /** Tries its other output each time a packet has waited this many steps. */
   overflowTicks?: number;
   /** What stars and tiers improve. Without one, they make it lighter and use less power. */
-  gains?: 'damage' | 'blocking';
+  gains?: 'damage' | 'blocking' | 'effect';
   /** How much better than new it is at that. Only upgraded modules have one. */
   bonus?: number;
+  /** Passes packets on unchanged unless they already carry all of these. */
+  needs?: readonly Element[];
   /** Handles one arriving packet. */
   process?(packet: Packet, ctx: WorkContext): Work;
 }

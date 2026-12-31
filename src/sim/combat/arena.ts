@@ -5,6 +5,7 @@ import { ShotForecast } from '../pipeline/shot-forecast.ts';
 import type { Build, ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { AutoAim } from './auto-aim.ts';
+import type { Effects, Victim } from './effects.ts';
 import { Projectiles, type Target } from './projectiles.ts';
 import { Shield } from './shield.ts';
 
@@ -64,6 +65,8 @@ export abstract class Arena {
   /** What the player is really doing, in units per second. On firm ground, just what they want. */
   readonly moving = { x: 0, y: 0 };
   readonly projectiles: Projectiles;
+  /** What shots do besides their damage. */
+  abstract readonly effects: Pick<Effects<Victim>, 'arcs' | 'pools'>;
   readonly gun: Pipeline;
   readonly shield: Shield;
   /** When the gun will next fire. */

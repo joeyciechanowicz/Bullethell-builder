@@ -224,7 +224,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     await choices.locator('small:first-of-type').evaluateAll((texts, text) => {
       for (const small of texts) small.after(Object.assign(document.createElement('small'), { textContent: text }));
       for (const small of texts) small.textContent = small.textContent!.padEnd(80, ' and more');
-    }, 'Can pair with Embers and Overclock');
+    }, 'For your Superconductor, Thermal shock and Plasma');
     for (const button of await crate.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
     // Presses right after it opens don't count.
     await page.waitForTimeout(400);

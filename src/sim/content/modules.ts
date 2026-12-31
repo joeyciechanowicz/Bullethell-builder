@@ -1,6 +1,7 @@
+import { EFFECT, ELEMENT_NAMES, type Element, type Trick } from './effects.ts';
 import { HEAT_PER_DAMAGE } from './tuning.ts';
-import { scaled, sum } from '../pipeline/packet.ts';
-import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot, type Work } from '../pipeline/types.ts';
+import { combined, direct, scaled, sum } from '../pipeline/packet.ts';
+import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot, type Work, type WorkContext } from '../pipeline/types.ts';
 
 /** Reads a shape drawn with '#' for filled cells. */
 function shape(...rows: string[]): Cell[] {
@@ -22,6 +23,10 @@ const COMPRESSOR_PACKETS = 3;
 const IGNITER_HEAT = 5;
 const WARHEAD_SHARE = 0.5;
 const WARHEAD_HEAT = 0.15;
+const ARC_SHARE = 0.3;
+const ARC_HEAT = 0.2;
+/** Heat from each packet that a trick is added to. */
+const TRICK_HEAT = 1;
 const CHILLER_CHILL = 6;
 const CHILLER_HEAT = 2.5;
 const MINE_SHARE = 0.65;
@@ -297,7 +302,7 @@ const defs = [
     heatCapacity: 50,
     venting: 5,
     process: (p) => {
-      const turned = (p.momentum - p.blast) * WARHEAD_SHARE;
+      const turned = direct(p) * WARHEAD_SHARE;
       return { ticks: 8, heat: turned * WARHEAD_HEAT, outputs: [{ ...p, blast: p.blast + turned }] };
     },
   },
@@ -314,6 +319,32 @@ const defs = [
     venting: 3,
     process: (p) => ({ ticks: 6, outputs: [{ ...p, chill: p.chill + CHILLER_CHILL }], pushHeat: CHILLER_HEAT }),
   },
+  {
+    id: 'arc-coil',
+    name: 'Arc coil',
+    description: `Turns 30% of the direct damage into lightning. It ignores armour, and jumps to ${EFFECT.jumps} enemies nearby`,
+    cells: shape('#', '#'),
+    inputs: [{ x: 0, y: 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 6,
+    idlePower: 4,
+    heatCapacity: 50,
+    venting: 5,
+    gains: 'effect',
+    process: (p, { bonus }) => {
+      const turned = direct(p) * Math.min(1, ARC_SHARE * bonus);
+      // Like every module, no hotter for being upgraded.
+      return { ticks: 8, heat: direct(p) * ARC_SHARE * ARC_HEAT, outputs: [{ ...p, arc: p.arc + turned }] };
+    },
+  },
+  trick('wildfire', 'wildfire', 'Wildfire', ['fire'], `Burning enemies that die set ${EFFECT.wildfireTargets} others on fire`),
+  trick('brittle', 'brittle', 'Brittle', ['cold'], `Slowed enemies take ${100 * EFFECT.brittle}% more damage`),
+  trick('plasma', 'plasma', 'Plasma', ['fire', 'shock'], 'Lightning sets fire to everyone it jumps to'),
+  trick('napalm', 'napalm', 'Napalm', ['fire', 'blast'], 'Explosions leave burning ground behind'),
+  trick('storm', 'storm', 'Storm', ['shock', 'blast'], `Every explosion throws lightning at ${EFFECT.stormArcs} enemies`),
+  trick('shatter', 'shatter', 'Shatter', ['cold', 'blast'], 'Explosions hurt slowed enemies twice as much'),
+  trick('superconductor', 'superconductor', 'Superconductor', ['cold', 'shock'], 'Lightning also slows, and jumps on from one slowed enemy to the next'),
+  trick('thermal-shock', 'thermal', 'Thermal shock', ['fire', 'cold'], 'Hitting a slowed enemy deals all of its burn at once, and half as much again'),
   {
     id: 'long-barrel',
     name: 'Long barrel',
@@ -651,6 +682,27 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
   } satisfies ModuleDef;
 }
 
+/** Does something with what a packet already carries. One is enough, as several on a line are as good as the best of them. */
+function trick<Id extends string>(id: Id, does: Trick, name: string, needs: readonly Element[], effect: string) {
+  // Those that need two elements are bigger.
+  const size = needs.length;
+  return {
+    id,
+    name,
+    description: `Needs ${needs.map((n) => ELEMENT_NAMES[n]).join(' and ')}. ${effect}`,
+    cells: size === 1 ? shape('#') : shape('#', '#'),
+    inputs: [{ x: 0, y: size - 1, dir: S }],
+    outputs: [{ x: 0, y: 0, dir: N }],
+    weight: 2 + 2 * size,
+    idlePower: 2 + size,
+    heatCapacity: 40 + 10 * size,
+    venting: 7,
+    gains: 'effect',
+    needs,
+    process: (p: Packet, { bonus }: WorkContext): Work => ({ ticks: 4, heat: TRICK_HEAT, outputs: [{ ...p, tricks: combined(p.tricks, { [does]: bonus }) }] }),
+  } satisfies ModuleDef;
+}
+
 /** Takes up to `most` charge out of a packet for good. */
 function absorb(p: Packet, most: number, bonus: number, ticks: number, heatPerDamage: number): Work {
   const absorbed = Math.min(p.charge, most * bonus);
@@ -664,9 +716,9 @@ type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'p
 
 /** `share` is how much of the packet's damage the barrel gets out of it. */
 function shot(packet: Packet, share: number, barrel: Barrel): Shot {
-  const { charge, momentum, burn, blast, chill } = scaled(packet, share);
+  const { charge, momentum, burn, blast, chill, arc, tricks } = scaled(packet, share);
   const velocity = momentum / charge;
-  return { damage: momentum, charge, velocity, burn, blast, chill, pierce: 0, mine: false, pulse: 0, pull: 0, ...barrel };
+  return { damage: momentum, charge, velocity, burn, blast, chill, arc, tricks, pierce: 0, mine: false, pulse: 0, pull: 0, ...barrel };
 }
 
 export type ModuleId = (typeof defs)[number]['id'];
@@ -684,6 +736,15 @@ const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'igniter',
   'warhead',
   'chiller',
+  'arc-coil',
+  'wildfire',
+  'brittle',
+  'plasma',
+  'napalm',
+  'storm',
+  'shatter',
+  'superconductor',
+  'thermal-shock',
   'long-barrel',
   'scatter-muzzle',
   'rail-barrel',

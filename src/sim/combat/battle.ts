@@ -6,7 +6,8 @@ import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
 import { DARK, healthForShares } from '../content/expedition.ts';
 import { Boss, type BossActs, type Mark as BossMark } from './boss.ts';
-import type { Hit, Pull, Target, Wall } from './projectiles.ts';
+import type { Pull, Wall } from './projectiles.ts';
+import { Effects, type Victim } from './effects.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -33,15 +34,12 @@ const MOST_DROPPED = 7;
 /** Wrecks further from the player than this can be left out of everything. */
 const WRECK_SIGHT = 1100;
 
-export interface Enemy extends Target {
+export interface Enemy extends Victim {
   readonly kind: FoeKind;
   readonly maxHealth: number;
   health: number;
   vx: number;
   vy: number;
-  burning: number;
-  /** Slows it down until it wears off. */
-  chilled: number;
   /** Speed it is being thrown at, which soon fades. */
   thrownX: number;
   thrownY: number;
@@ -84,28 +82,18 @@ export interface Wreck extends Wall {
   dropped: boolean;
 }
 
-/** Electricity, jumping from one place to another. */
-export interface Arc {
-  fromX: number;
-  fromY: number;
-  toX: number;
-  toY: number;
-  burns: boolean;
-}
-
 export interface BattleStep extends StepResult {
   /** Damage that got past the shield. */
   hurt: number;
   killed: Enemy[];
   /** How far each pulse from the shield reached. */
   pulses: number[];
-  arcs: Arc[];
   /** Marks that went off. */
   landed: Mark[];
 }
 
 /** A step in which nothing happens. */
-export const quietStep = (): BattleStep => ({ fired: false, damage: [], hurt: 0, killed: [], pulses: [], arcs: [], landed: [] });
+export const quietStep = (): BattleStep => ({ fired: false, damage: [], hurt: 0, killed: [], pulses: [], landed: [] });
 
 /** Whether it never moves, whatever pushes it. */
 const isFixed = ({ kind }: Enemy): boolean => FOES[kind].speed === 0;
@@ -127,6 +115,28 @@ export abstract class Battle extends Arena {
   /** Damage beyond what was needed to kill, and burn left on the dead. */
   overkill = 0;
   stoppedByArmour = 0;
+
+  /** The step being worked out. */
+  private now = quietStep();
+  /** Only while the gun and its shots have their turn, as it looks up where enemies are. */
+  readonly effects = new Effects<Enemy>({
+    near: ({ x, y }, reach, most) => {
+      const found: { enemy: Enemy; gap: number }[] = [];
+      this.grid.near(x, y, reach + this.biggest, (i) => {
+        const enemy = this.enemies[i];
+        const gap = Math.hypot(enemy.x - x, enemy.y - y) - enemy.radius;
+        if (!enemy.gone && gap <= reach) found.push({ enemy, gap });
+      });
+      if (most < found.length) found.sort((a, b) => a.gap - b.gap).length = most;
+      return found.map(({ enemy }) => enemy);
+    },
+    hit: (enemy, damage) => {
+      const stopped = Math.min(this.armourOf(enemy), damage * ARMOUR_LIMIT);
+      this.stoppedByArmour += stopped;
+      this.wound(enemy, damage - stopped, false, this.now);
+    },
+    wound: (enemy, damage, burn) => this.wound(enemy, damage, burn, this.now),
+  });
 
   protected readonly random: () => number;
   protected tick = 0;
@@ -190,12 +200,14 @@ export abstract class Battle extends Arena {
   /** Damage sent out so far, by the gun and by the shield. Counts again for each extra enemy one shot hit. */
   get fired(): number {
     const { damageFired, burnFired } = this.gun.totals;
-    return damageFired + burnFired + this.shield.pipeline.totals.damageFired + this.projectiles.extra;
+    return damageFired + burnFired + this.shield.pipeline.totals.damageFired + this.projectiles.extra + this.effects.extra;
   }
 
   /** The player's half of a step: moving, and shooting whatever is there. */
   protected attack(commands: Commands, arrive: () => void): BattleStep {
     const result = quietStep();
+    this.now = result;
+    this.effects.arcs = [];
     // Whoever stays put is in the way.
     const { x, y } = this.player;
     this.projectiles.walls = this.wrecks.filter((w) => Math.hypot(w.x - x, w.y - y) < WRECK_SIGHT);
@@ -204,7 +216,8 @@ export abstract class Battle extends Arena {
     this.moveEnemies();
     this.guardians = this.enemies.filter((e) => FOES[e.kind].guards);
     result.fired = this.runGun(this.sight === Infinity ? this.enemies : this.inSight());
-    this.projectiles.step(this.enemies, (hit) => this.strike(hit, result));
+    this.projectiles.step(this.enemies, (hit) => this.effects.strike(hit));
+    this.effects.settle(this.projectiles.blasts);
     for (const pull of this.projectiles.pulls) this.drag(pull);
     for (const enemy of this.enemies) {
       if (enemy.burning === 0 || enemy.gone) continue;
@@ -212,6 +225,7 @@ export abstract class Battle extends Arena {
     }
     this.discharge(result);
     this.setOff(result);
+    for (const enemy of result.killed) this.effects.spread(enemy, healthForShares(enemy.kind, enemy.maxHealth));
     // Everything around falls along with a boss.
     const over = this.boss?.body.gone ?? false;
     if (over) {
@@ -277,7 +291,7 @@ export abstract class Battle extends Arena {
     const health = def.health * toughness;
     keepInside(at, def.radius, this.size);
     const enemy: Enemy = {
-      ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, thrownX: 0, thrownY: 0, age: 0,
+      ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, wild: 0, thrownX: 0, thrownY: 0, age: 0,
       // Spread out, so a group of shooters doesn't fire as one.
       wait: def.gun ? def.gun.seconds * this.random() : 0,
       rest: def.leaps ? def.leaps.seconds * this.random() : 0,
@@ -397,46 +411,14 @@ export abstract class Battle extends Arena {
     return distance < gun.range * 0.75 ? [-0.8, 0.4 * turn] : [0, 0.6 * turn];
   }
 
-  /** Multiplies the damage of hits on an enemy. */
-  protected weakness(_enemy: Enemy): number {
-    return 1;
-  }
-
-  /** What follows from a hit on an enemy, with its damage before armour. */
-  protected follow(_enemy: Enemy, _damage: number, _result: BattleStep): void {}
-
   /** Anything else that hurts enemies in this step. */
   protected discharge(_result: BattleStep): void {}
 
-  /** The nearest enemies to one of them. Only while the gun and its shots have their turn. */
-  protected neighbours(of: Enemy, reach: number, count: number): Enemy[] {
-    const near: { enemy: Enemy; gap: number }[] = [];
-    this.grid.near(of.x, of.y, reach + this.biggest, (i) => {
-      const enemy = this.enemies[i];
-      const gap = Math.hypot(enemy.x - of.x, enemy.y - of.y) - enemy.radius;
-      if (enemy !== of && !enemy.gone && gap <= reach) near.push({ enemy, gap });
-    });
-    return near.sort((a, b) => a.gap - b.gap).slice(0, count).map(({ enemy }) => enemy);
-  }
-
-  /** Strikes an enemy with electricity, which armour doesn't stop. */
-  protected zap(from: { x: number; y: number }, enemy: Enemy, damage: number, burn: number, result: BattleStep): void {
-    result.arcs.push({ fromX: from.x, fromY: from.y, toX: enemy.x, toY: enemy.y, burns: burn > 0 });
-    enemy.burning += burn;
-    this.wound(enemy, damage, false, result);
-  }
-
-  private strike({ target: enemy, damage: sent, burn, chill }: Hit<Enemy>, result: BattleStep): void {
-    const damage = sent * this.weakness(enemy);
-    const stopped = Math.min(this.armourOf(enemy), damage * ARMOUR_LIMIT);
-    this.stoppedByArmour += stopped;
-    enemy.burning += burn;
-    enemy.chilled += chill;
-    this.wound(enemy, damage - stopped, false, result);
-    this.follow(enemy, damage, result);
-  }
-
   protected wound(enemy: Enemy, damage: number, burn: boolean, result: BattleStep): void {
+    if (enemy.gone) {
+      this.overkill += damage;
+      return;
+    }
     const dealt = Math.min(enemy.health, damage);
     enemy.seen = DARK.lit;
     enemy.health -= dealt;

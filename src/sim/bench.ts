@@ -21,6 +21,8 @@ export interface BenchResult {
   hottest: { placementId: string; temperature: number } | null;
   /** The module that spent the most time occupied, as a share of the test. */
   busiest: { placementId: string; share: number } | null;
+  /** Modules that never got a packet with the effects they need. */
+  useless: string[];
   /** Highest temperature each module reached. */
   peaks: Map<string, number>;
 }
@@ -57,6 +59,7 @@ export function benchTest(build: Build, catalog: ModuleCatalog, suit: Suit): Ben
     jams: totals.bursts,
     hottest: hottest && { placementId: hottest[0], temperature: hottest[1] },
     busiest: busiest && { placementId: busiest[0], share: busiest[1] / ticks },
+    useless: sim.status().filter((s) => s.useless).map((s) => s.placementId),
     peaks,
   };
 }

@@ -5,7 +5,7 @@ import { bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, own
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
-import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
+import { BOOST_LEVELS, type BoostDef, BOOSTS } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { CLUSTERS, LEVEL_IDS, LOOT_MODULES } from '../sim/content/levels.ts';
 import { gradeOf, type Prize, TIERS } from '../sim/content/loot.ts';
@@ -317,30 +317,25 @@ function CrateChoice({ offer, boosts, onChoose }: CrateChoiceProps) {
   );
 }
 
-const both = (ids: readonly BoostId[]) => ids.map((id) => BOOSTS[id].name).join(' and ');
-
 function Choice({ choice: { boost, level }, boosts, onPick }: { choice: BoostChoice; boosts: Boosts; onPick(): void }) {
   const { name, text, family, once }: BoostDef = BOOSTS[boost];
-  const pair = halves(boost);
   const had = boosts.level(boost);
-  const partners = boosts.partners(boost);
-  const levels = !once && !pair;
+  const strengthens = boosts.strengthens(boost).map((module) => MODULES[module].name);
   return (
-    <button type="button" class={`choice family-${family}`} aria-label={!levels ? name : `${name}, level ${level}`} {...usePress(onPick)}>
+    <button type="button" class={`choice family-${family}`} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
       <BoostIcon boost={boost} />
       <span>
         {name}
-        {levels && (
+        {!once && (
           <b class="level">
             {' '}
             {'◆'.repeat(level)}
-            {'◇'.repeat(mostLevels(boost) - level)}
+            {'◇'.repeat(BOOST_LEVELS - level)}
           </b>
         )}
         <small>{text(level)}</small>
-        {pair && <small>From {both(pair)}</small>}
+        {strengthens.length > 0 && <small>For your {strengthens.join(', ')}</small>}
         {had > 0 && <small>You have level {had}</small>}
-        {had === 0 && partners.length > 0 && <small>Can pair with {both(partners)}</small>}
       </span>
     </button>
   );
@@ -352,7 +347,7 @@ function BoostList({ boosts }: { boosts: readonly BoostChoice[] }) {
     <ul class="found-list boost-list" aria-label="Your boosts">
       {boosts.map(({ boost, level }) => (
         <li key={boost}>
-          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {!halves(boost) && level}
+          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {level}
         </li>
       ))}
     </ul>
