@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_IDS, LOOT_MODULES } from '../src/sim/content/levels.ts';
 import { LEGENDARIES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
-import { encodeBuild } from '../src/ui/build-code.ts';
+import { encodeBuild } from '../src/storage/build-code.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 

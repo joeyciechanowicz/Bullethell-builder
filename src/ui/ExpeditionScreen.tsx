@@ -17,7 +17,7 @@ import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLim
 import { BoostIcon } from './BoostIcon.tsx';
 import { TierName } from './grades.tsx';
 import { StarMap } from './StarMap.tsx';
-import { loadPlace, savePlace } from './storage.ts';
+import { loadPlace, savePlace } from '../storage/saves.ts';
 import { usePress } from './Tool.tsx';
 
 /** Lets the last moment play out before the result covers it. */

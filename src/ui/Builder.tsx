@@ -24,7 +24,7 @@ import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
 import { Shaper } from './Shaper.tsx';
 import { SuitShop } from './SuitShop.tsx';
-import { type Builds, loadLabGrade, loadLabTraits, loadGear, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLabTraits, saveLoot, saveWork } from './storage.ts';
+import { type Builds, loadLabGrade, loadLabTraits, loadGear, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLabTraits, saveLoot, saveWork } from '../storage/saves.ts';
 import { Tool, usePress } from './Tool.tsx';
 import { Workshop } from './Workshop.tsx';
 

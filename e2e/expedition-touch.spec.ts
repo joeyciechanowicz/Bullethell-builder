@@ -3,7 +3,7 @@ import { Expedition } from '../src/sim/combat/expedition.ts';
 import { BOOSTS } from '../src/sim/content/boosts.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
-import { encodeBuild } from '../src/ui/build-code.ts';
+import { encodeBuild } from '../src/storage/build-code.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { Fingers } from './fingers.ts';
 import { load, openGrid, playerAt, showInPalette } from './helpers.ts';

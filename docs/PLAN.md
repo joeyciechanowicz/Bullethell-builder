@@ -308,12 +308,15 @@ src/
     combat/     Player, enemies, projectiles, collisions
     content/    Modules, enemies, levels and loot, defined as data
   render/     PixiJS combat view
-  ui/         Builder, debugger, menus and saves (Preact, with an SVG grid)
+  ui/         Builder, debugger and menus (Preact, with an SVG grid)
+  storage/    Saves, and the one place that knows where they are kept
   app/        Game loop, input
 ```
 
 - **Simulation is separate from graphics.** It can run in tests, in the bench test and
   in automated balance checks.
+- **Saves go through one small interface**, `Store` in `src/storage/store.ts`. For now it is the browser's local
+  storage. Keeping them anywhere else takes another `Store`, and no changes to the game.
 - **Fixed 60 steps per second, with seeded randomness.** The same build and inputs
   always give the same result.
 - **Two-phase updates.** Every module decides its action, then all actions apply

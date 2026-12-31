@@ -11,48 +11,32 @@ import { resizeGrid } from '../sim/pipeline/arrange.ts';
 import { buildLoad } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Suit, Trait } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild } from './build-code.ts';
+import { LocalStore } from './local-store.ts';
+import type { Store } from './store.ts';
 
 /** Where you build: with what you own, or in the test lab, where everything is unlocked. */
 export type Mode = 'gear' | 'lab';
 
-const MODE_KEY = 'gun-builder.mode';
+const MODE_KEY = 'mode';
 /** The lab came first, so its key is the plain one. */
-const WORK_KEYS: Readonly<Record<Mode, string>> = { gear: 'gun-builder.gear', lab: 'gun-builder.work' };
-const LAB_GRADE_KEY = 'gun-builder.lab-grade';
-const LAB_TRAITS_KEY = 'gun-builder.lab-traits';
-const SAVED_KEY = 'gun-builder.saved';
-const HORDE_KEY = 'gun-builder.horde';
-const LOOT_KEY = 'gun-builder.loot';
-const LEVEL_KEY = 'gun-builder.level';
+const WORK_KEYS: Readonly<Record<Mode, string>> = { gear: 'gear', lab: 'work' };
+const LAB_GRADE_KEY = 'lab-grade';
+const LAB_TRAITS_KEY = 'lab-traits';
+const SAVED_KEY = 'saved';
+const HORDE_KEY = 'horde';
+const LOOT_KEY = 'loot';
+const LEVEL_KEY = 'level';
 
 export interface SavedBuild {
   name: string;
   code: string;
 }
 
-/** What could not be stored, so that it lasts at least until the page is closed. */
-const unsaved = new Map<string, unknown>();
+let store: Store = new LocalStore('gun-builder.');
 
-/** Storage can be blocked or hold anything, so reads fall back. */
-function read(key: string): unknown {
-  if (unsaved.has(key)) return unsaved.get(key);
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? 'null');
-  } catch {
-    return null;
-  }
-}
-
-/** Returns whether it will still be there next time. */
-function write(key: string, value: unknown): boolean {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    unsaved.delete(key);
-    return true;
-  } catch {
-    unsaved.set(key, value);
-    return false;
-  }
+/** Keeps saves somewhere else from now on. Call it before anything is loaded. */
+export function keepSavesIn(other: Store): void {
+  store = other;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -64,31 +48,31 @@ const KINDS: readonly GridKind[] = ['gun', 'shield'];
 
 export const NO_SHIELD: Build = { ...SHIELD_GRIDS[0], placements: [] };
 
-export const loadMode = (): Mode => (read(MODE_KEY) === 'lab' ? 'lab' : 'gear');
+export const loadMode = (): Mode => (store.get(MODE_KEY) === 'lab' ? 'lab' : 'gear');
 
 export function saveMode(mode: Mode): void {
-  write(MODE_KEY, mode);
+  store.set(MODE_KEY, mode);
 }
 
 /** How upgraded everything in the lab is. */
 export function loadLabGrade(): number {
-  const grade = count(read(LAB_GRADE_KEY));
+  const grade = count(store.get(LAB_GRADE_KEY));
   return grade <= BEST_GRADE ? grade : 0;
 }
 
 /** The upgrades of each legendary in the lab. */
-export const loadLabTraits = (): Loot['traits'] => readTraits(read(LAB_TRAITS_KEY), LEGENDARIES);
+export const loadLabTraits = (): Loot['traits'] => readTraits(store.get(LAB_TRAITS_KEY), LEGENDARIES);
 
 export function saveLabTraits(traits: Loot['traits']): void {
-  write(LAB_TRAITS_KEY, traits);
+  store.set(LAB_TRAITS_KEY, traits);
 }
 
 export function saveLabGrade(grade: number): void {
-  write(LAB_GRADE_KEY, grade);
+  store.set(LAB_GRADE_KEY, grade);
 }
 
 export function loadWork(mode: Mode): { builds: Builds; suit: Suit } | null {
-  const data = read(WORK_KEYS[mode]);
+  const data = store.get(WORK_KEYS[mode]);
   if (!isRecord(data) || typeof data.code !== 'string') return null;
   // Work saved before grids could be upgraded was always in the second size.
   const gun = readBuild('gun', data.code, data.grid ?? 1);
@@ -118,7 +102,7 @@ function readSuit(data: unknown): Suit {
 export function saveWork(mode: Mode, { gun, shield }: Builds, suit: Suit): void {
   const level = (kind: GridKind, build: Build) =>
     GRID_SIZES[kind].findIndex((g) => g.width === build.width && g.height === build.height);
-  write(WORK_KEYS[mode], {
+  store.set(WORK_KEYS[mode], {
     code: encodeBuild(gun),
     suit,
     grid: level('gun', gun),
@@ -128,7 +112,7 @@ export function saveWork(mode: Mode, { gun, shield }: Builds, suit: Suit): void 
 }
 
 export function loadSaved(): SavedBuild[] {
-  const data = read(SAVED_KEY);
+  const data = store.get(SAVED_KEY);
   if (!Array.isArray(data)) return [];
   return data.filter(
     (s): s is SavedBuild => isRecord(s) && typeof s.name === 'string' && typeof s.code === 'string',
@@ -136,12 +120,12 @@ export function loadSaved(): SavedBuild[] {
 }
 
 export function storeSaved(saved: readonly SavedBuild[]): boolean {
-  return write(SAVED_KEY, saved);
+  return store.set(SAVED_KEY, saved);
 }
 
 export function loadHorde(): HordeSetup {
   const setup: HordeSetup = { ...HORDES[0].setup };
-  const data = read(HORDE_KEY);
+  const data = store.get(HORDE_KEY);
   if (!isRecord(data)) return setup;
   const take = (key: keyof HordeSetup, min: number, max: number) => {
     const value = data[key];
@@ -154,7 +138,7 @@ export function loadHorde(): HordeSetup {
 }
 
 export function saveHorde(setup: HordeSetup): void {
-  write(HORDE_KEY, setup);
+  store.set(HORDE_KEY, setup);
 }
 
 const isLoot = (id: unknown): id is ModuleId => typeof id === 'string' && Object.hasOwn(MODULES, id) && isLootModule(id as ModuleId);
@@ -199,7 +183,7 @@ function readBeaten(data: unknown): Loot['beaten'] {
 }
 
 export function loadLoot(): Loot {
-  const data = read(LOOT_KEY);
+  const data = store.get(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
   const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {} };
   loot.scrap = count(data.scrap);
@@ -218,12 +202,12 @@ export function loadLoot(): Loot {
 }
 
 export function saveLoot(loot: Loot): boolean {
-  return write(LOOT_KEY, { ...loot, started: true });
+  return store.set(LOOT_KEY, { ...loot, started: true });
 }
 
 /** Where you last went, to show first on the star map. */
 export function loadPlace(): Place | null {
-  const data = read(LEVEL_KEY);
+  const data = store.get(LEVEL_KEY);
   // Before there was Threat, this was only the level.
   const { level, threat } = isRecord(data) ? data : { level: data, threat: 1 };
   const known = LEVEL_IDS.find((id) => id === level);
@@ -231,7 +215,7 @@ export function loadPlace(): Place | null {
 }
 
 export function savePlace(place: Place): void {
-  write(LEVEL_KEY, place);
+  store.set(LEVEL_KEY, place);
 }
 
 /** What everyone wears the first time. The starting set has all it needs. */
@@ -243,7 +227,7 @@ const FIRST_BUILDS: Builds = { gun: STARTERS[0].build, shield: STARTER_SHIELDS[0
  */
 export function loadGear(loot: Loot): { builds: Builds; replaced: GridKind[] } {
   const last = loadWork('gear')?.builds ?? FIRST_BUILDS;
-  const data = read(LOOT_KEY);
+  const data = store.get(LOOT_KEY);
   const paid = isRecord(data) && isRecord(data.suit);
   const suit = suitAt(loot.suit);
   // From now on it counts as paid for, so nothing is ever moved twice.

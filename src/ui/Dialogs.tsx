@@ -6,9 +6,9 @@ import { gradeOf, STARS } from '../sim/content/loot.ts';
 import { BEST_GRADE, GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
-import { decodeBuild, encodeBuild, kindOfCode } from './build-code.ts';
+import { decodeBuild, encodeBuild, kindOfCode } from '../storage/build-code.ts';
 import { gradeName } from './grades.tsx';
-import { type Builds, loadSaved, type Mode, storeSaved } from './storage.ts';
+import { type Builds, loadSaved, type Mode, storeSaved } from '../storage/saves.ts';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
