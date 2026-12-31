@@ -3,7 +3,7 @@ import { type BossKind, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
   BELT, BIGGEST_CROWD, BOSS_QUIET, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
-  FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, VALVE, VENT, WRECK,
+  DARK, FIERCER, GUARD_DISTANCE, healthForShares, ICE, LAIR_HEIGHT, MODULE_REACH, PULSE, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, VALVE, VENT, WRECK,
 } from '../content/expedition.ts';
 import { atThreat, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
@@ -12,7 +12,7 @@ import { moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts
 import { buildLoad } from '../pipeline/grid.ts';
 import type { ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
-import { type Commands, keepApart, keepInside, type Loadout } from './arena.ts';
+import { type Commands, FIRM, type Footing, keepApart, keepInside, type Loadout } from './arena.ts';
 import { Battle, type BattleStep, type Enemy, quietStep } from './battle.ts';
 import { type BoostChoice, Boosts } from './boosts.ts';
 
@@ -39,6 +39,8 @@ const CRATE_MARGIN = 160;
 const LOCK_MARGIN = 330;
 /** Vents and channels never reach anywhere you have to wait. */
 const CLEAR = 25;
+/** Snow that lies around for no reason, in each stretch. */
+const SNOW = { count: 7, smallest: 80, biggest: 150 };
 const MOST_ENEMIES = 400;
 /** Chilled enough to show, and to count as slowed. */
 const SLOWED = 0.5;
@@ -110,6 +112,23 @@ export interface Cart {
   struck: Set<object>;
 }
 
+/** Runs down the map with one gap in it, `x` being the middle of that. */
+export interface Wave {
+  x: number;
+  y: number;
+  /** How far it still has to go. */
+  way: number;
+  struck: Set<object>;
+}
+
+export interface Snow {
+  x: number;
+  y: number;
+  radius: number;
+}
+
+const SLIPPERY: Readonly<Footing> = { grip: ICE.grip * DT, speed: ICE.speed };
+
 /** How a channel is doing: safe, about to flare up, or hot. */
 export type ChannelState = 'safe' | 'warning' | 'hot';
 export const channelState = ({ clock }: Channel): ChannelState =>
@@ -134,8 +153,6 @@ export interface Trip {
   /** From 1, without end. */
   threat?: number;
   seed?: number;
-  /** Who waits at the end, where bosses take turns. */
-  boss?: BossKind;
   /** Starts just before the boss, with the boosts of a whole run. */
   rehearse?: boolean;
   /** Legendaries you have already, which bosses won't give again. */
@@ -151,8 +168,6 @@ export class Expedition extends Battle {
   readonly exits: Exit[];
   pickups: Pickup[] = [];
   offer: Offer | null = null;
-  /** Who waits at the end. */
-  readonly bossKind: BossKind;
   /** Legendaries you have already, which bosses won't give again. */
   private readonly legendaries: readonly ModuleId[];
   deepest = 0;
@@ -167,6 +182,10 @@ export class Expedition extends Battle {
   readonly belts: Belt[] = [];
   carts: Cart[] = [];
   private nextCart = CART.seconds;
+  /** Where ice is covered. */
+  readonly snow: Snow[] = [];
+  waves: Wave[] = [];
+  private nextWave = PULSE.seconds;
   /** Seconds until a hot channel can hurt you again. */
   private scorched = 0;
   private readonly worn: number;
@@ -185,14 +204,14 @@ export class Expedition extends Battle {
 
   constructor(
     loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number,
-    { level: id, threat = 1, seed = 1, boss, rehearse = false, legendaries = [] }: Trip,
+    { level: id, threat = 1, seed = 1, rehearse = false, legendaries = [] }: Trip,
   ) {
     const level = atThreat(LEVELS[id], threat);
     const size = { width: level.width, height: level.length * level.stretches.length + LAIR_HEIGHT };
     super(loadout, catalog, suit, projectileLimit, { x: size.width / 2, y: size.height - START }, MOST_ENEMIES, seed, size);
     this.level = level;
     this.haul = { level: id, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
-    this.bossKind = boss && level.bosses.includes(boss) ? boss : level.bosses[0];
+    if (level.dark) this.sight = DARK.sight;
     this.legendaries = legendaries;
     this.boosts = new Boosts(loadout);
     this.luck = createRandom(seed ^ 0x5eed);
@@ -264,13 +283,14 @@ export class Expedition extends Battle {
     return this.boosts.cooling * (this.level.cooling ?? 1);
   }
 
-  /** Vents and channels, spread along each stretch and never where you have to wait for something. */
+  /** Everything that lies around, spread along each stretch and never where you have to wait for something. */
   private layHazards(): void {
     const { level, size, luck, vents, channels, belts } = this;
     const waits = [
       ...this.crates.map((s) => ({ ...s, reach: CRATE_REACH })),
       ...this.exits.map((s) => ({ ...s, reach: EXIT_REACH })),
     ];
+    if (level.ice) for (const { x, y, reach } of waits) this.snow.push({ x, y, radius: reach + ICE.snow });
     level.stretches.forEach((_, zone) => {
       const lay = (count: number, clear: (at: { x: number; y: number }) => boolean, put: (at: { x: number; y: number }) => void) => {
         const quiet = zone === 0 ? QUIET_START : 0;
@@ -284,6 +304,7 @@ export class Expedition extends Battle {
           }
         }
       };
+      if (level.ice) lay(SNOW.count, () => true, (at) => this.snow.push({ ...at, radius: SNOW.smallest + luck() * (SNOW.biggest - SNOW.smallest) }));
       lay(level.vents ?? 0, ({ x, y }) => waits.every((s) => Math.hypot(s.x - x, s.y - y) > s.reach + VENT.radius + CLEAR), (at) => vents.push({ ...at, left: luck() * VENT.seconds }));
       const band = (height: number, all: readonly { y: number }[]) => ({ y }: { y: number }) =>
         all.every((b) => Math.abs(b.y - y) > height * 2.2) && y > LAIR_HEIGHT + height && waits.every((s) => Math.abs(s.y - y) > s.reach + height / 2 + CLEAR);
@@ -322,13 +343,56 @@ export class Expedition extends Battle {
     }
   }
 
+  protected override footing({ x, y }: { x: number; y: number }): Readonly<Footing> {
+    if (!this.level.ice || this.snow.some((s) => Math.hypot(s.x - x, s.y - y) < s.radius)) return FIRM;
+    return SLIPPERY;
+  }
+
+  /** Whether you are opening a crate or about to leave. */
+  private get waiting(): boolean {
+    return [...this.crates, ...this.exits].some((s) => s.progress > 0 && !('open' in s && s.open));
+  }
+
+  /** Nothing else is sent at you while you wait, or once the boss has come. */
+  private get busy(): boolean {
+    return this.waiting || this.boss !== null || this.player.y <= LAIR_HEIGHT;
+  }
+
+  /** Every so often a wave comes down the map, with a gap not far from you. */
+  private runWaves(result: BattleStep): void {
+    if (!this.level.pulse) return;
+    const { player, size } = this;
+    this.nextWave -= DT;
+    if (this.nextWave <= 0 && !this.busy) {
+      this.nextWave = PULSE.seconds;
+      const edge = PULSE.gap / 2 + 20;
+      const x = Math.max(edge, Math.min(size.width - edge, player.x + (this.random() * 2 - 1) * PULSE.stray));
+      this.waves.push({ x, y: player.y - PULSE.from, way: PULSE.way, struck: new Set() });
+    }
+    this.waves = this.waves.filter((wave) => {
+      wave.y += PULSE.speed * DT;
+      wave.way -= PULSE.speed * DT;
+      const hits = (body: { x: number; y: number }, radius: number) => {
+        if (wave.struck.has(body) || Math.abs(body.y - wave.y) > PULSE.height / 2 + radius) return false;
+        // The edges of the gap are kind, to you and to them.
+        if (Math.abs(body.x - wave.x) < PULSE.gap / 2) return false;
+        wave.struck.add(body);
+        return true;
+      };
+      if (hits(player, 0) && !this.waiting) this.shield.hit(PULSE.damage * this.fierceness);
+      for (const enemy of this.enemies) {
+        if (!enemy.gone && !isBoss(enemy.kind) && hits(enemy, 0)) this.wound(enemy, enemy.maxHealth * PULSE.share, false, result);
+      }
+      return wave.way > 0 && wave.y < size.height;
+    });
+  }
+
   /** Sends a cart at you every so often, but never while you are waiting for something. */
   private runCarts(result: BattleStep): void {
     if (!this.level.carts) return;
     const { player } = this;
     this.nextCart -= DT;
-    const waiting = [...this.crates, ...this.exits].some((s) => s.progress > 0 && !('open' in s && s.open));
-    if (this.nextCart <= 0 && !waiting && !this.boss && player.y > LAIR_HEIGHT) {
+    if (this.nextCart <= 0 && !this.busy) {
       this.nextCart = CART.seconds;
       const angle = this.random() * Math.PI * 2;
       this.carts.push({ x: player.x - Math.cos(angle) * CART.from, y: player.y - Math.sin(angle) * CART.from, angle, aim: CART.aim, way: CART.way, struck: new Set() });
@@ -487,6 +551,7 @@ export class Expedition extends Battle {
 
   protected override discharge(result: BattleStep): void {
     this.runCarts(result);
+    this.runWaves(result);
     const { boosts, storms } = this;
     this.storms = [];
     for (const damage of storms) for (const enemy of this.around(BOOST.stormReach)) this.zap(this.player, enemy, damage, this.fire(damage), result);
@@ -538,7 +603,7 @@ export class Expedition extends Battle {
       boss.awake = player.y < LAIR_HEIGHT;
       if (boss.body.y > LAIR_HEIGHT - boss.body.radius) boss.body.y = LAIR_HEIGHT - boss.body.radius;
     } else if (!haul.boss && player.y < LAIR_HEIGHT + BOSS_SIGHT) {
-      this.addBoss(this.bossKind, { x: this.size.width / 2, y: LAIR_MIDDLE }, this.last.toughness * danger);
+      this.addBoss(this.level.boss, { x: this.size.width / 2, y: LAIR_MIDDLE }, this.last.toughness * danger);
     }
   }
 
@@ -611,10 +676,10 @@ export class Expedition extends Battle {
     const { danger } = this;
     const { last } = this;
     const zone = this.level.stretches.length - 1;
-    this.haul.boss = this.bossKind;
+    this.haul.boss = this.level.boss;
     this.exits.push({ x, y, zone, progress: 0 });
     const { scrap, cores, modules } = this.level.bossLoot;
-    const legendary = rollLegendary(this.bossKind, this.legendaries, this.luck, this.haul.threat);
+    const legendary = rollLegendary(this.level.boss, this.legendaries, this.luck, this.haul.threat);
     const count = 1 + cores + modules.length + (legendary ? 1 : 0);
     let placed = 0;
     const place = () => {

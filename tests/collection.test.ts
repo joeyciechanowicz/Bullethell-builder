@@ -52,7 +52,7 @@ describe('having modules', () => {
       legendary: null,
       boss: null,
     });
-    expect(after).toMatchObject({ scrap: 30, cores: 1, boss: before.boss });
+    expect(after).toMatchObject({ scrap: 30, cores: 1 });
     expect(after.modules.generator).toEqual({ grade: 0, spare: 1 });
     expect(after.modules.igniter).toEqual({ grade: gradeOf('rare'), spare: 1 });
     // The better one takes over, and what came before goes towards raising it.

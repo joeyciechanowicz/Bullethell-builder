@@ -23,6 +23,7 @@ export const DROPS: Readonly<Record<EnemyKind, { scrap: number; module: number }
   nest: { scrap: 15, module: 1 },
   cinder: { scrap: 2.5, module: 0.04 },
   bulwark: { scrap: 6, module: 0.15 },
+  stalker: { scrap: 4, module: 0.07 },
 };
 
 /** While a boss is fighting, only this share of the usual enemies come. */
@@ -76,6 +77,34 @@ export const CART = {
   way: 1350,
   damage: 24,
   share: 0.8,
+};
+/** Nobody can turn or stop quickly on ice, except in the snow around crates and exits. */
+export const ICE = {
+  /** Share of the difference between how fast you go and how fast you want to go that is made up each second. */
+  grip: 2.4,
+  /** You go this much faster on it. */
+  speed: 1.2,
+  /** How far snow reaches past where you have to wait. */
+  snow: 80,
+};
+/** In the dark you see this far, and the gun only aims at whoever you can see. */
+export const DARK = {
+  sight: 250,
+  /** Seconds you can see someone for after hitting them, or after they fire. Burning gives them away as well. */
+  lit: 1.6,
+};
+/** Waves that run down the map with one gap in them. `share` is how much of their health enemies lose. */
+export const PULSE = {
+  seconds: 7.5,
+  speed: 250,
+  height: 34,
+  gap: 230,
+  /** How far off it starts, how far it goes, and how far from you the gap can be. */
+  from: 640,
+  way: 1500,
+  stray: 210,
+  damage: 22,
+  share: 0.6,
 };
 /** Valves turn for as long as you stay near, and slowly turn back when you leave. */
 export const VALVE = {

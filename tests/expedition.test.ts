@@ -3,13 +3,13 @@ import { bank, isOpen, type Loot, nextPlace, openThreat, startingLoot } from '..
 import type { Loadout } from '../src/sim/combat/arena.ts';
 import { channelState, Expedition } from '../src/sim/combat/expedition.ts';
 import type { BoostId } from '../src/sim/content/boosts.ts';
-import { BELT, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, dangerAfter, EXIT_REACH, EXIT_SECONDS, FIERCER, LAIR_HEIGHT, VALVE, VENT } from '../src/sim/content/expedition.ts';
+import { BELT, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, dangerAfter, DARK, EXIT_REACH, EXIT_SECONDS, FIERCER, ICE, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../src/sim/content/expedition.ts';
 import { atThreat, harshness, homeOf, LEVEL_IDS, type LevelId, LEVELS, LOOT_MODULES, modulesIn, THREAT } from '../src/sim/content/levels.ts';
 import { carriedWeight, rollFound, STARTING_SET } from '../src/sim/content/loot.ts';
 import { ENEMIES } from '../src/sim/content/enemies.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
-import { SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
+import { PLAYER_RADIUS, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
 import { createRandom } from '../src/sim/random.ts';
 import { explore } from './explorer.ts';
@@ -19,8 +19,8 @@ const LOADOUT: Loadout = {
   gun: STARTERS.find((s) => s.name === 'Cooled loop')!.build,
   shield: STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build,
 };
-const ZONES = LEVELS.old.stretches;
-const setOut = (seed = 1, level: LevelId = 'old') => new Expedition(LOADOUT, MODULES, SUITS.mid, 1000, { level, seed });
+const ZONES = LEVELS.plain.stretches;
+const setOut = (seed = 1, level: LevelId = 'plain') => new Expedition(LOADOUT, MODULES, SUITS.mid, 1000, { level, seed });
 
 /** Puts the player somewhere with nobody around, for as long as it takes. */
 function stayAt(run: Expedition, spot: { x: number; y: number }, seconds: number): void {
@@ -46,15 +46,16 @@ describe('loot', () => {
 
   test('gets better in deeper zones', () => {
     const random = createRandom(1);
-    const rolls = ZONES.map((zone) => Array.from({ length: 4000 }, () => rollFound(zone, random)));
+    const stretches = LEVELS.swarm.stretches;
+    const rolls = stretches.map((zone) => Array.from({ length: 4000 }, () => rollFound(zone, random)));
     rolls.forEach((found, zone) => {
-      expect(new Set(found.map((f) => f.module))).toEqual(new Set(ZONES[zone].modules));
+      expect(new Set(found.map((f) => f.module))).toEqual(new Set(stretches[zone].modules));
     });
     const share = (zone: number, tier: string) => rolls[zone].filter((f) => f.tier === tier).length / 4000;
-    expect(share(0, 'common')).toBe(1);
+    expect(share(1, 'rare')).toBeGreaterThan(share(0, 'rare'));
     expect(share(1, 'epic')).toBe(0);
     expect(share(2, 'rare')).toBeGreaterThan(share(1, 'rare'));
-    expect(share(2, 'epic')).toBeGreaterThan(0.025);
+    expect(share(2, 'epic')).toBeGreaterThan(0.004);
   });
 
   test('has a home level for every module, and only a few in each', () => {
@@ -159,7 +160,7 @@ describe('expedition', () => {
   test('enemies hit harder as it gets more dangerous, but by less than they toughen', () => {
     /** What one touch does this long into a run, without a shield. */
     const touchAfter = (minutes: number) => {
-      const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, { level: 'old' });
+      const run = new Expedition({ gun: LOADOUT.gun }, MODULES, SUITS.mid, 1000, { level: 'plain' });
       while (run.enemies.length === 0) run.step(STILL);
       setMinutes(run, minutes);
       const [enemy] = run.enemies;
@@ -363,7 +364,7 @@ describe('the Furnaces and the Ironworks', () => {
         for (const s of forge.exits) expect(Math.abs(c.y - s.y)).toBeGreaterThan(CHANNEL.height / 2 + EXIT_REACH);
       }
     }
-    for (const level of ['plain', 'nests', 'swarm', 'old'] as const) expect(setOut(1, level)).toMatchObject({ vents: [], channels: [], valves: [] });
+    for (const level of ['plain', 'nests', 'swarm'] as const) expect(setOut(1, level)).toMatchObject({ vents: [], channels: [], valves: [] });
   });
 
   test('guns cool more slowly where it is hot, on top of any boost', () => {
@@ -662,15 +663,153 @@ describe('the Furnaces and the Ironworks', () => {
   });
 });
 
+describe('the Deep', () => {
+  const unarmed = (level: LevelId, seed = 1) =>
+    new Expedition({ gun: { width: 1, height: 1, placements: [] } }, MODULES, SUITS.mid, 1000, { level, seed });
+  const alone = (run: Expedition, commands = STILL) => {
+    run.enemies = [];
+    run.health = 100;
+    return run.step(commands);
+  };
+
+  test('you slide on ice, faster than you walk, and stand firm in the snow around crates and exits', () => {
+    const run = unarmed('ice');
+    run.snow.length = 0;
+    const start = run.player.x;
+    for (let i = 0; i < 2 * TICKS_PER_SECOND; i++) alone(run, { moveX: 1, moveY: 0 });
+    expect(run.moving.x).toBeGreaterThan(run.speed * 1.1);
+    expect(run.moving.x).toBeLessThan(run.speed * ICE.speed + 1);
+    const released = run.player.x;
+    for (let i = 0; i < 2 * TICKS_PER_SECOND; i++) alone(run);
+    expect(run.player.x - released).toBeGreaterThan(40);
+    expect(run.player.x).toBeGreaterThan(start);
+    expect(Math.abs(run.moving.x)).toBeLessThan(5);
+
+    for (let seed = 1; seed <= 20; seed++) {
+      const { snow, crates, exits } = setOut(seed, 'ice');
+      const around = (s: { x: number; y: number }, reach: number) => snow.some((n) => Math.hypot(n.x - s.x, n.y - s.y) + reach < n.radius);
+      for (const s of crates) expect(around(s, CRATE_REACH)).toBe(true);
+      for (const s of exits) expect(around(s, EXIT_REACH)).toBe(true);
+    }
+    const firm = unarmed('ice');
+    Object.assign(firm.player, { x: firm.exits[0].x, y: firm.exits[0].y });
+    alone(firm, { moveX: 1, moveY: 0 });
+    alone(firm);
+    expect(firm.moving.x).toBe(0);
+  });
+
+  test('sliding ends at a wall, and enemies slide too', () => {
+    const run = unarmed('ice');
+    run.snow.length = 0;
+    for (let i = 0; i < 12 * TICKS_PER_SECOND; i++) alone(run, { moveX: 1, moveY: 0 });
+    expect(run.player.x).toBeCloseTo(run.size.width - PLAYER_RADIUS);
+    expect(run.moving.x).toBe(0);
+    while (run.enemies.length === 0) run.step(STILL);
+    const enemy = run.enemies.find((e) => e.kind === 'swarmer')!;
+    Object.assign(enemy, { x: run.player.x - 300, y: run.player.y, wait: 9, slideX: -100, slideY: 0 });
+    run.enemies = [enemy];
+    run.step(STILL);
+    // Still going the wrong way.
+    expect(enemy.vx).toBeLessThan(-80);
+  });
+
+  test('in the dark the gun only aims at whoever is near, on fire, or was just hit', () => {
+    const run = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.mid, 1000, { level: 'dark', seed: 1 });
+    while (run.enemies.length === 0) alone(run) && run.step(STILL);
+    const [enemy] = run.enemies;
+    const aimed = (away: number, over: object = {}) => {
+      Object.assign(enemy, { x: run.player.x + away, y: run.player.y, wait: 9, seen: 0, burning: 0, health: 1e6, ...over });
+      run.enemies = [enemy];
+      run.projectiles.count = 0;
+      run.step(STILL);
+      return run.target;
+    };
+    expect(aimed(DARK.sight - 20)).toBe(enemy);
+    expect(aimed(DARK.sight + 60)).toBeNull();
+    expect(aimed(DARK.sight + 60, { burning: 50 })).toBe(enemy);
+    expect(aimed(DARK.sight + 60, { seen: DARK.lit })).toBe(enemy);
+    run.projectiles.burst({ damage: 1, burn: 0, chill: 0 }, enemy.x, enemy.y, 5);
+    run.enemies = [enemy];
+    enemy.seen = 0;
+    run.step(STILL);
+    expect(enemy.seen).toBeCloseTo(DARK.lit, 1);
+  });
+
+  test('a wave spares whoever is in its gap, hits everyone else once, and lets you open crates', () => {
+    // From the far side of the gap, the slowest build gets there in time.
+    expect((95 * PULSE.from) / PULSE.speed).toBeGreaterThan(PULSE.stray);
+    const pass = (aside: number, waiting = false) => {
+      const run = unarmed('heart');
+      const y = run.player.y - 1500;
+      while (run.waves.length === 0) {
+        Object.assign(run.player, { x: 650, y });
+        alone(run);
+      }
+      const at = { x: run.waves[0].x + aside, y };
+      let hits = 0;
+      while (run.waves.length > 0) {
+        Object.assign(run.player, at);
+        // Never quite open.
+        if (waiting) Object.assign(run.crates[0], { x: at.x, y, open: false, progress: 0.5 });
+        if (alone(run).hurt > 0) hits++;
+      }
+      return hits;
+    };
+    expect(pass(0)).toBe(0);
+    expect(pass(PULSE.gap / 2 - 10)).toBe(0);
+    expect(pass(PULSE.gap)).toBe(1);
+    expect(pass(PULSE.gap, true)).toBe(0);
+  });
+
+  test('a wave hurts enemies as well', () => {
+    const run = unarmed('heart');
+    while (run.enemies.length === 0) run.step(STILL);
+    const [enemy] = run.enemies;
+    run.waves = [{ x: 200, y: 5000, way: 300, struck: new Set() }];
+    Object.assign(run.player, { x: 200, y: 5400 });
+    Object.assign(enemy, { x: 800, y: 5040, wait: 9, health: enemy.maxHealth });
+    for (let i = 0; i < 30; i++) {
+      run.enemies = [enemy];
+      run.step(STILL);
+    }
+    expect(enemy.health / enemy.maxHealth).toBeCloseTo(1 - PULSE.share, 1);
+  });
+
+  test('a stalker stops, then leaps to where you were, so stepping aside is enough', () => {
+    const leap = (dodge: number) => {
+      const run = unarmed('ice');
+      while (!run.enemies.some((e) => e.kind === 'stalker')) {
+        run.health = 100;
+        run.step(STILL);
+      }
+      const stalker = run.enemies.find((e) => e.kind === 'stalker')!;
+      const { x, y } = { x: 700, y: run.player.y };
+      Object.assign(run.player, { x, y });
+      Object.assign(stalker, { x: x - 190, y, wait: 0, rest: 0, aim: null, slideX: 0, slideY: 0, thrownX: 0, thrownY: 0 });
+      let hurt = 0;
+      let aimed = 0;
+      for (let i = 0; i < 0.9 * TICKS_PER_SECOND; i++) {
+        run.enemies = [stalker];
+        run.enemyShots = [];
+        Object.assign(run.player, { x, y: y + Math.min(dodge, (95 * i) / TICKS_PER_SECOND) });
+        hurt += run.step(STILL).hurt;
+        if (stalker.aim !== null) aimed++;
+      }
+      return { hurt, aimed };
+    };
+    expect(leap(0).hurt).toBeGreaterThan(5);
+    expect(leap(0).aimed).toBeGreaterThan(20);
+    expect(leap(60).hurt).toBe(0);
+  });
+});
+
 describe('the star map', () => {
-  const beat = (loot: Loot, level: LevelId, threat = 1) => bank(loot, { level, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: LEVELS[level].bosses[0] });
+  const beat = (loot: Loot, level: LevelId, threat = 1) => bank(loot, { level, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: LEVELS[level].boss });
 
   test('levels open one after another, and only for beating the boss', () => {
     let loot = startingLoot();
     for (const [i, level] of LEVEL_IDS.entries()) {
-      // Wreckage is off to the side, and opens along with the second cluster.
-      const side = loot.beaten.swarm && level !== 'old' ? ['old'] : [];
-      expect(LEVEL_IDS.filter((id) => isOpen(loot, { level: id, threat: 1 }))).toEqual([...LEVEL_IDS.slice(0, i + 1), ...side]);
+      expect(LEVEL_IDS.filter((id) => isOpen(loot, { level: id, threat: 1 }))).toEqual(LEVEL_IDS.slice(0, i + 1));
       expect(nextPlace(loot)).toEqual({ level: nextPlace(loot).level, threat: 1 });
       expect(isOpen(loot, nextPlace(loot))).toBe(true);
       expect(bank(loot, { level, threat: 1, scrap: 5, cores: 0, modules: [], legendary: null, boss: null }).beaten).toEqual(loot.beaten);
@@ -692,7 +831,7 @@ describe('the star map', () => {
       }
     }
     expect(openThreat(loot, 'swarms')).toBe(31);
-    expect(openThreat(loot, 'drift')).toBe(1);
+    expect(openThreat(loot, 'heat')).toBe(1);
     // Beating it again lower down takes nothing away.
     expect(beat(loot, 'plain', 2).beaten.plain).toBe(30);
   });
@@ -723,12 +862,12 @@ describe('the star map', () => {
   });
 });
 
-test.each([['ash', 4], ['pipes', 6], ['forge', 8], ['yard', 9], ['belts', 10], ['press', 11]] as const)('%s can be beaten with what the levels before it leave', (level, grade) => {
+test.each([['ash', 4], ['pipes', 6], ['forge', 8], ['yard', 9], ['belts', 10], ['press', 11], ['ice', 11], ['dark', 12], ['heart', 12]] as const)('%s can be beaten with what the levels before it leave', (level, grade) => {
   const better = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
   const gun = better(STARTERS.find((s) => s.name === 'Cooled loop')!.build);
   const shield = better(STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build);
   const won = [1, 2, 3, 4, 5, 6].some((seed) => {
-    const run = explore(new Expedition({ gun, shield }, MODULES, level === 'press' ? SUITS.late : SUITS.mid, 1000, { level, seed: seed * 37 }), { zones: 3, boss: true });
+    const run = explore(new Expedition({ gun, shield }, MODULES, LEVEL_IDS.indexOf(level) >= LEVEL_IDS.indexOf('press') ? SUITS.late : SUITS.mid, 1000, { level, seed: seed * 37 }), { zones: 3, boss: true });
     return run.haul.boss !== null && run.outcome === 'home';
   });
   expect(won).toBe(true);

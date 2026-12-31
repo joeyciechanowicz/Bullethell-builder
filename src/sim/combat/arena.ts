@@ -33,6 +33,15 @@ export interface Loadout {
   shield?: Build;
 }
 
+/** How the ground treats whoever is on it. */
+export interface Footing {
+  /** Share of the way to the speed you want that is made up in one step. */
+  grip: number;
+  /** Multiplies how fast the player walks. */
+  speed: number;
+}
+export const FIRM: Readonly<Footing> = { grip: 1, speed: 1 };
+
 const NO_SHIELD: Build = { width: 1, height: 1, placements: [] };
 
 export interface DamageEvent {
@@ -52,6 +61,8 @@ export abstract class Arena {
   readonly player: { x: number; y: number; aim: number };
   readonly size: Readonly<ArenaSize>;
   speed: number;
+  /** What the player is really doing, in units per second. On firm ground, just what they want. */
+  readonly moving = { x: 0, y: 0 };
   readonly projectiles: Projectiles;
   readonly gun: Pipeline;
   readonly shield: Shield;
@@ -80,13 +91,27 @@ export abstract class Arena {
     return this.autoAim.target;
   }
 
+  protected footing(_at: { x: number; y: number }): Readonly<Footing> {
+    return FIRM;
+  }
+
   protected movePlayer({ moveX, moveY }: Commands, obstacles: readonly Target[] = []): void {
     const p = this.player;
     const length = Math.max(1, Math.hypot(moveX, moveY));
-    p.x += (moveX / length) * this.speed * DT;
-    p.y += (moveY / length) * this.speed * DT;
+    const { moving } = this;
+    const { grip, speed } = this.footing(p);
+    const [wantX, wantY] = [(moveX / length) * this.speed * speed, (moveY / length) * this.speed * speed];
+    moving.x = grip === 1 ? wantX : moving.x + (wantX - moving.x) * grip;
+    moving.y = grip === 1 ? wantY : moving.y + (wantY - moving.y) * grip;
+    const { x, y } = p;
+    p.x += moving.x * DT;
+    p.y += moving.y * DT;
     for (const o of obstacles) keepApart(p, o, o.radius + PLAYER_RADIUS);
     keepInside(p, PLAYER_RADIUS, this.size);
+    if (grip === 1) return;
+    // Running into something ends a slide.
+    moving.x = (p.x - x) / DT;
+    moving.y = (p.y - y) / DT;
   }
 
   protected shoot(shot: Shot, turn = 0): void {

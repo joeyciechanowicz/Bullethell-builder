@@ -1,8 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { bank, startingLoot } from '../src/sim/collection.ts';
 import { Expedition } from '../src/sim/combat/expedition.ts';
 import { BOSS_KINDS, type BossKind, BOSS_DISTANCE, BOSSES, FURY, GAP_STRAY, isBoss } from '../src/sim/content/bosses.ts';
-import { LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
+import { ICE, LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
 import { LEVEL_IDS, type LevelId, LEVELS } from '../src/sim/content/levels.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
@@ -16,14 +15,16 @@ const GOOD = {
   shield: STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build,
 };
 
-/** Nobody gets as far as the Ironworks with modules fresh from the start. These are at rare 5 stars. */
-const BETTER = {
-  gun: { ...GOOD.gun, placements: GOOD.gun.placements.map((p) => ({ ...p, grade: 9 })) },
-  shield: { ...GOOD.shield, placements: GOOD.shield.placements.map((p) => ({ ...p, grade: 9 })) },
-};
+const raised = (grade: number) => ({
+  gun: { ...GOOD.gun, placements: GOOD.gun.placements.map((p) => ({ ...p, grade })) },
+  shield: { ...GOOD.shield, placements: GOOD.shield.placements.map((p) => ({ ...p, grade })) },
+});
+/** Nobody gets as far as the Ironworks with modules fresh from the start, or to the Deep without better ones still. */
+const BETTER = raised(9);
+const BEST = raised(12);
 
-const levelOf = (boss: BossKind): LevelId => LEVEL_IDS.find((id) => LEVELS[id].bosses.includes(boss))!;
-const rehearse = (boss: BossKind, seed = 1) => ({ level: levelOf(boss), boss, seed, rehearse: true });
+const levelOf = (boss: BossKind): LevelId => LEVEL_IDS.find((id) => LEVELS[id].boss === boss)!;
+const rehearse = (boss: BossKind, seed = 1) => ({ level: levelOf(boss), seed, rehearse: true });
 
 /** Unarmed in the lair, with the boss awake. */
 function face(kind: BossKind, seed = 1): Expedition {
@@ -105,7 +106,7 @@ describe('bosses', () => {
   });
 
   test('each has its own way to fight', () => {
-    const [sentry, brood, hive, bellows, governor, kiln, crane, foreman, ram] = BOSS_KINDS.map((kind) => habits(face(kind), 20));
+    const [sentry, brood, hive, bellows, governor, kiln, crane, foreman, ram, glacier, lantern, heart] = BOSS_KINDS.map((kind) => habits(face(kind), 20));
     expect(sentry).toMatchObject({ marks: 0, charges: 0 });
     expect(sentry.called.size).toBe(0);
     expect(brood.called.size).toBeGreaterThanOrEqual(3);
@@ -121,6 +122,10 @@ describe('bosses', () => {
     expect(crane.shots).toBeGreaterThan(40);
     expect(foreman.marks).toBeGreaterThanOrEqual(24);
     expect(ram.charges).toBeGreaterThanOrEqual(2);
+    expect(glacier.marks).toBeGreaterThanOrEqual(11);
+    expect(lantern.shots).toBeGreaterThan(20);
+    expect(heart.shots).toBeGreaterThan(18);
+    expect(heart.marks).toBeGreaterThanOrEqual(24);
     for (const { shots } of [sentry, hive, kiln, ram]) expect(shots).toBeGreaterThan(8);
   });
 
@@ -221,6 +226,79 @@ describe('bosses', () => {
     }
     beat(run);
     expect(run.wrecks).toEqual([]);
+  });
+
+  test('the Glacier leaves safe ground between the middle and its ring, near enough to reach on ice', () => {
+    const cage = BOSSES.glacier.attacks.map((a) => a.strike).find((s) => s.kind === 'cage')!;
+    const inner = cage.out - cage.radius;
+    expect(inner - cage.radius).toBeGreaterThan(50);
+    // From a standstill, with the slowest build.
+    const slowest = 95 * ICE.speed;
+    const run = slowest * (cage.fuse - (1 - Math.exp(-ICE.grip * cage.fuse)) / ICE.grip);
+    expect(run).toBeGreaterThan(cage.radius + 15);
+    // The ring has no holes to slip out by.
+    expect(cage.out * Math.sin(Math.PI / cage.count)).toBeLessThan(cage.radius);
+  });
+
+  test('the Lantern goes around you while its light is out, and only hits give it away', () => {
+    const run = face('lantern');
+    let veiled = 0;
+    let before = 0;
+    let turned = 0;
+    let nearest = Infinity;
+    watch(run, 30, () => {
+      const { boss, player } = run;
+      run.enemies = [boss!.body];
+      const angle = Math.atan2(boss!.body.y - player.y, boss!.body.x - player.x);
+      if (!boss!.veil) return void (before = angle);
+      veiled++;
+      turned = Math.max(turned, Math.abs(Math.atan2(Math.sin(angle - before), Math.cos(angle - before))));
+      nearest = Math.min(nearest, Math.hypot(boss!.body.x - player.x, boss!.body.y - player.y));
+    });
+    expect(veiled).toBeGreaterThan(60);
+    expect(turned).toBeGreaterThan(1.2);
+    // Never through you.
+    expect(nearest).toBeGreaterThan(BOSSES.lantern.radius + PLAYER_RADIUS + 5);
+
+    const armed = new Expedition(GOOD, MODULES, SUITS.mid, 1000, rehearse('lantern'));
+    Object.assign(armed.player, { x: armed.size.width / 2, y: LAIR_HEIGHT - 100 });
+    const look = (burning: number) => {
+      const { body } = armed.boss!;
+      Object.assign(armed.boss!, { veil: { speed: 0, left: 1 } });
+      Object.assign(body, { seen: 0, burning });
+      armed.enemies = [body];
+      armed.projectiles.count = 0;
+      armed.health = 100;
+      armed.step(STILL);
+      return armed.target;
+    };
+    armed.step(STILL);
+    expect(look(0)).toBeNull();
+    expect(look(50)).toBe(armed.boss!.body);
+  });
+
+  test('the Heart never moves, and its beams can be outrun where it likes you to be', () => {
+    const run = face('heart');
+    const { x, y } = run.boss!.body;
+    const ways = new Set<number>();
+    watch(run, 60, () => {
+      if (run.boss!.beams) ways.add(Math.sign(run.boss!.beams.turn));
+      expect([run.boss!.body.x, run.boss!.body.y]).toEqual([x, y]);
+    });
+    expect(ways).toEqual(new Set([1, -1]));
+    const sweep = BOSSES.heart.attacks.map((a) => a.strike).find((s) => s.kind === 'sweep')!;
+    expect(sweep.turn * BOSS_DISTANCE).toBeLessThan(95);
+    // They hurt whoever they pass over, but not while they only show.
+    const hurt = (aim: number) => {
+      const lone = face('heart');
+      const { body } = lone.boss!;
+      lone.boss!.beams = { angle: Math.PI / 2, arms: 1, turn: 0, aim, left: 5, width: 30, damage: 15 };
+      Object.assign(lone.player, { x: body.x, y: body.y + 200 });
+      lone.enemies = [body];
+      return lone.step(STILL).hurt;
+    };
+    expect(hurt(1)).toBe(0);
+    expect(hurt(0)).toBeGreaterThan(5);
   });
 
   test('the Foreman calls bulwarks one at a time, and never has more than two', () => {
@@ -349,21 +427,9 @@ describe('bosses', () => {
     expect(worst).toBeLessThan(body.maxHealth * 0.06);
   });
 
-  test('where bosses take turns, the same one waits until you beat it and get home', () => {
-    const loot = startingLoot();
-    const haul = { level: 'old' as LevelId, threat: 1, scrap: 0, cores: 0, modules: [], legendary: null };
-    expect(LEVELS.old.bosses).toContain(loot.boss);
-    expect(bank(loot, { ...haul, boss: null }).boss).toBe(loot.boss);
-    const after = bank(loot, { ...haul, boss: loot.boss });
-    expect(after.boss).not.toBe(loot.boss);
-    expect(bank(after, { ...haul, boss: after.boss }).boss).toBe(loot.boss);
-    // Beating someone elsewhere changes nothing here.
-    expect(bank(loot, { ...haul, level: 'swarm', boss: 'hive' }).boss).toBe(loot.boss);
-  });
-
   test.each(BOSS_KINDS)('good gear with boosts can beat %s', (kind) => {
     const wins = [1, 2, 3].filter((seed) => {
-      const gear = LEVELS[levelOf(kind)].cluster === 'iron' ? BETTER : GOOD;
+      const gear = LEVEL_IDS.indexOf(levelOf(kind)) >= LEVEL_IDS.indexOf('ice') ? BEST : LEVELS[levelOf(kind)].cluster === 'iron' ? BETTER : GOOD;
       const run = new Expedition(gear, MODULES, SUITS.mid, 1000, rehearse(kind, seed));
       for (const crate of run.crates) crate.open = true;
       return explore(run, { zones: 3, boss: true, careful: 0 }, 150).haul.boss === kind;

@@ -17,6 +17,7 @@ const LOOKS: Readonly<Record<FoeKind, { color: string; points: [number, number][
   nest: { color: '#ff9a5c', points: star(10, 0.8) },
   cinder: { color: '#ff6a2c', points: [[1.2, 0], [0.1, 0.95], [-0.9, 0.6], [-0.5, 0], [-0.9, -0.6], [0.1, -0.95]] },
   bulwark: { color: '#8fb0d8', points: polygon(8) },
+  stalker: { color: '#5ce0ff', points: [[1.3, 0], [0, 0.5], [-1, 0.95], [-0.45, 0], [-1, -0.95], [0, -0.5]] },
   sentry: { color: '#6fd4ff', points: star(4, 0.7) },
   brood: { color: '#ff9a5c', points: star(6, 0.78) },
   hive: { color: '#ff4f7b', points: star(8, 0.72) },
@@ -26,6 +27,9 @@ const LOOKS: Readonly<Record<FoeKind, { color: string; points: [number, number][
   crane: { color: '#ffd24f', points: star(4, 0.5) },
   foreman: { color: '#8fb0d8', points: star(8, 0.85) },
   ram: { color: '#c9b8ff', points: [[1.15, 0], [0.45, 0.6], [-0.2, 1], [-0.95, 0.7], [-0.6, 0], [-0.95, -0.7], [-0.2, -1], [0.45, -0.6]] },
+  glacier: { color: '#a8e4ff', points: star(6, 0.55) },
+  lantern: { color: '#ffe89a', points: star(9, 0.66) },
+  heart: { color: '#ff5c8a', points: star(3, 0.8) },
 };
 const FOE_KINDS = [...ENEMY_KINDS, ...BOSS_KINDS];
 /** What bosses are about to do to the ground. */
@@ -35,6 +39,8 @@ const SHARED_DANGER = 0xffa03c;
 /** Rings that show which way a boss is breathing. */
 const BREATHS = 4;
 const BREATH_REACH = 420;
+/** Further than any lair. */
+const BEAM_LENGTH = 1800;
 /** Bosses glow this much while furious. */
 const FURIOUS = 0xffa0a0;
 const WRECK = 0x9a8fb0;
@@ -140,13 +146,14 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       const struck = Math.max(0, (this.struck.get(e) ?? 0) - elapsed * 7);
       if (struck > 0) this.struck.set(e, struck);
       else this.struck.delete(e);
-      const aiming = FOES[e.kind].gun !== undefined && e.wait < AIM_SECONDS;
+      const aiming = e.aim !== null || (FOES[e.kind].gun !== undefined && e.wait < AIM_SECONDS);
+      const veiled = boss?.body === e && boss.veil !== null && e.seen === 0;
       p.x = e.x + e.vx * ahead;
       p.y = e.y + e.vy * ahead;
       p.rotation = Math.atan2(player.y - e.y, player.x - e.x);
       p.scaleX = p.scaleY = (1 + struck * (isBoss(e.kind) ? 0.03 : 0.15) + (aiming ? 0.3 : 0)) / TEXTURE_SCALE;
       p.tint = e.burning > 0.5 ? BURNING : e.chilled > 0.5 ? CHILLED : boss?.body === e && boss.furious ? FURIOUS : 0xffffff;
-      p.alpha = Math.min(1, e.age / FADE_IN);
+      p.alpha = veiled ? 0.15 : Math.min(1, e.age / FADE_IN);
     }
     for (const [kind, pool] of this.pools) for (let i = used[kind]; i < pool.length; i++) pool[i].x = OFFSCREEN;
 
@@ -187,6 +194,14 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     }
     if (!boss) return;
     const { x, y, radius } = boss.body;
+    if (boss.beams) {
+      const { angle, arms, aim, width } = boss.beams;
+      for (let i = 0; i < arms; i++) {
+        const way = angle + (i / arms) * Math.PI * 2;
+        g.moveTo(x, y).lineTo(x + Math.cos(way) * BEAM_LENGTH, y + Math.sin(way) * BEAM_LENGTH).stroke({ width, color: DANGER, alpha: aim > 0 ? 0.18 : 0.5 });
+        if (aim <= 0) g.moveTo(x, y).lineTo(x + Math.cos(way) * BEAM_LENGTH, y + Math.sin(way) * BEAM_LENGTH).stroke({ width: width * 0.35, color: 0xffd0d0, alpha: 0.85 });
+      }
+    }
     if (boss.haul) this.drawFlow(boss.haul.speed);
     if (boss.breath) {
       const { pull, left, seconds } = boss.breath;

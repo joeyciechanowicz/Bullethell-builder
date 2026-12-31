@@ -6,7 +6,6 @@ import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
 import { type BoostDef, BOOSTS, type BoostId, halves, mostLevels } from '../sim/content/boosts.ts';
-import type { BossKind } from '../sim/content/bosses.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { CLUSTERS, LEVEL_IDS, LOOT_MODULES } from '../sim/content/levels.ts';
 import { gradeOf, type Prize, TIERS } from '../sim/content/loot.ts';
@@ -48,14 +47,14 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
     const last = loadPlace();
     return last && (practice || isOpen(loot, last)) ? last : nextPlace(loot);
   });
-  /** The boss a practice run starts at, if any. */
-  const [rehearse, setRehearse] = useState<BossKind | null>(null);
+  /** Whether a practice run starts at the boss. */
+  const [rehearse, setRehearse] = useState(false);
 
   const goTo = (next: Place) => {
     setPlace(next);
     savePlace(next);
   };
-  const start = (next: Place, straightTo: BossKind | null) => {
+  const start = (next: Place, straightTo: boolean) => {
     goTo(next);
     setRehearse(straightTo);
     setPlanning(false);
@@ -124,7 +123,7 @@ interface Hud {
 
 interface RunProps extends Omit<ExpeditionScreenProps, 'blocked'> {
   place: Place;
-  rehearse: BossKind | null;
+  rehearse: boolean;
   /** Where to go next, after beating a level for the first time at this Threat. */
   onBeaten(next: Place): void;
   onAgain(): void;
@@ -137,7 +136,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
   const gauges = useRef<HTMLDivElement>(null);
   const [run] = useState(
     () => new Expedition(loadout, MODULES, suit, projectileLimit, {
-      ...place, seed: Math.random() * 2 ** 32, boss: rehearse ?? loot.boss, rehearse: rehearse !== null, legendaries: practice ? [] : loot.legendaries,
+      ...place, seed: Math.random() * 2 ** 32, rehearse, legendaries: practice ? [] : loot.legendaries,
     }),
   );
   const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, valves: run.valvesLeft.length, boss: null });
@@ -225,7 +224,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
           Leave
         </button>
         <div class="where">
-          <strong data-testid="zone">{hud.boss === null ? STORY.levels[run.haul.level].parts[zone] : STORY.bosses[run.bossKind]}</strong>
+          <strong data-testid="zone">{hud.boss === null ? STORY.levels[run.haul.level].parts[zone] : STORY.bosses[run.level.boss]}</strong>
           {hud.boss === null ? (
             <small title="Enemies get tougher and drop more the longer you stay">
               {hud.nests > 0 && `${hud.nests} ${hud.nests === 1 ? 'nest' : 'nests'} left. `}
@@ -233,7 +232,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
               Danger {Math.round(hud.danger * 100)}%
             </small>
           ) : (
-            <div class="boss-health" role="meter" aria-label={STORY.bosses[run.bossKind]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss * 100)}>
+            <div class="boss-health" role="meter" aria-label={STORY.bosses[run.level.boss]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss * 100)}>
               <i style={{ width: `${hud.boss * 100}%` }} />
             </div>
           )}
@@ -406,7 +405,7 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
         </p>
       )}
       {first && before.beaten[haul.level] === undefined && <p class="story">{after}</p>}
-      {home && !practice && !haul.boss && !hasBeaten(before, haul) && <p>To beat {name}, defeat {STORY.bosses[run.bossKind]} too.</p>}
+      {home && !practice && !haul.boss && !hasBeaten(before, haul) && <p>To beat {name}, defeat {STORY.bosses[run.level.boss]} too.</p>}
       {!saved && <p class="bad">This browser won't save your haul, so it lasts until you close the page.</p>}
       <dl aria-label="The expedition">
         <dt>Time</dt>

@@ -56,23 +56,18 @@ export function rollFound({ modules, tiers }: Pick<Stretch, 'modules' | 'tiers'>
 }
 
 /** The bosses that leave legendaries, and which one is theirs. */
-export const OWN_LEGENDARY: Readonly<Partial<Record<BossKind, ModuleId>>> = { hive: 'siphon', kiln: 'sunheart', ram: 'singularity-barrel' };
+export const OWN_LEGENDARY: Readonly<Partial<Record<BossKind, ModuleId>>> = { hive: 'siphon', kiln: 'sunheart', ram: 'singularity-barrel', heart: 'phase-link' };
 /** How often a boss leaves a legendary, once you have one. */
 const LEGENDARY_CHANCE = 1 / 3;
 
 /** Left by any boss, but only from this Threat on. */
 export const FROM_THREAT: Readonly<Partial<Record<ModuleId, number>>> = { 'echo-chamber': 3 };
 
-/** What a boss could still leave: its own first. Those that belong to nobody yet come after that. */
+/** What a boss could still leave: its own first, and then those that come from anyone. */
 export function legendariesFrom(boss: BossKind, have: readonly ModuleId[], threat = 1): ModuleId[] {
   const own = OWN_LEGENDARY[boss];
   if (own && !have.includes(own)) return [own];
-  const taken = Object.values(OWN_LEGENDARY);
-  return LEGENDARIES.filter((module) => {
-    if (taken.includes(module) || have.includes(module)) return false;
-    const from = FROM_THREAT[module];
-    return from === undefined ? own !== undefined : threat >= from;
-  });
+  return LEGENDARIES.filter((module) => !have.includes(module) && threat >= (FROM_THREAT[module] ?? Infinity));
 }
 
 /** What a boss leaves behind. Your first is certain, and none ever turns up twice. */

@@ -4,7 +4,7 @@ import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
-import { healthForShares } from '../content/expedition.ts';
+import { DARK, healthForShares } from '../content/expedition.ts';
 import { Boss, type BossActs, type Mark as BossMark } from './boss.ts';
 import type { Hit, Pull, Target, Wall } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
@@ -49,6 +49,14 @@ export interface Enemy extends Target {
   wait: number;
   /** Seconds since it arrived. */
   age: number;
+  /** What it is really doing on its own feet. Lags behind what it wants on ice. */
+  slideX: number;
+  slideY: number;
+  /** Which way it is about to leap, and seconds until it can again. */
+  aim: number | null;
+  rest: number;
+  /** In the dark, seconds you can still see it for. */
+  seen: number;
   /** Which way it circles: 1 or -1. */
   readonly turn: number;
 }
@@ -124,6 +132,8 @@ export abstract class Battle extends Arena {
   protected tick = 0;
   /** How much of what gets past the shield counts. */
   protected hurtShare = 1;
+  /** How far you can see. */
+  protected sight = Infinity;
   /** Multiplies the damage of everything enemies do. */
   protected fierceness = 1;
   private readonly grid: SpatialGrid;
@@ -150,6 +160,7 @@ export abstract class Battle extends Arena {
       player.y += ((y - player.y) / away) * most;
       keepInside(player, PLAYER_RADIUS, this.size);
     },
+    hurt: (damage) => this.shield.hit(damage * this.fierceness),
     carry: (distance) => {
       for (const body of [this.player, ...this.enemies]) {
         if (body === this.boss?.body) continue;
@@ -192,7 +203,7 @@ export abstract class Battle extends Arena {
     arrive();
     this.moveEnemies();
     this.guardians = this.enemies.filter((e) => FOES[e.kind].guards);
-    result.fired = this.runGun(this.enemies);
+    result.fired = this.runGun(this.sight === Infinity ? this.enemies : this.inSight());
     this.projectiles.step(this.enemies, (hit) => this.strike(hit, result));
     for (const pull of this.projectiles.pulls) this.drag(pull);
     for (const enemy of this.enemies) {
@@ -269,6 +280,8 @@ export abstract class Battle extends Arena {
       ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, thrownX: 0, thrownY: 0, age: 0,
       // Spread out, so a group of shooters doesn't fire as one.
       wait: def.gun ? def.gun.seconds * this.random() : 0,
+      rest: def.leaps ? def.leaps.seconds * this.random() : 0,
+      slideX: 0, slideY: 0, aim: null, seen: 0,
       turn: this.random() < 0.5 ? 1 : -1,
     };
     this.enemies.push(enemy);
@@ -295,8 +308,10 @@ export abstract class Battle extends Arena {
       const distance = Math.hypot(toX, toY) || 1;
       const speed = def.speed * pace(enemy);
       const [ahead, aside] = this.heading(def, enemy, distance);
-      let vx = ((toX * ahead - toY * aside) / distance) * speed;
-      let vy = ((toY * ahead + toX * aside) / distance) * speed;
+      const { grip } = this.footing(enemy);
+      enemy.slideX += (((toX * ahead - toY * aside) / distance) * speed - enemy.slideX) * grip;
+      enemy.slideY += (((toY * ahead + toX * aside) / distance) * speed - enemy.slideY) * grip;
+      let { slideX: vx, slideY: vy } = enemy;
       grid.near(enemy.x, enemy.y, enemy.radius + this.biggest, (j) => {
         const other = enemies[j];
         const dx = enemy.x - other.x;
@@ -323,6 +338,7 @@ export abstract class Battle extends Arena {
       keepInside(enemy, enemy.radius, this.size);
       enemy.age += DT;
       enemy.wait = Math.max(0, enemy.wait - DT * pace(enemy));
+      enemy.rest = Math.max(0, enemy.rest - DT * pace(enemy));
       thaw(enemy);
     }
   }
@@ -361,8 +377,20 @@ export abstract class Battle extends Arena {
     return FOES[enemy.kind].armour + most;
   }
 
+  /** Whoever is near, on fire, or was just hit. A boss with its light out is only seen by the last two. */
+  private inSight(): Enemy[] {
+    const { x, y } = this.player;
+    return this.enemies.filter((e) => {
+      const hidden = e === this.boss?.body && this.boss.veil !== null;
+      const near = !hidden && Math.hypot(e.x - x, e.y - y) - e.radius <= this.sight;
+      e.seen = Math.max(0, e.seen - DT, near || e.burning > 0.5 ? DT : 0);
+      return e.seen > 0;
+    });
+  }
+
   /** How much of its speed an enemy puts towards the player, and into circling. */
-  private heading({ gun }: FoeDef, { turn, wait }: Enemy, distance: number): [ahead: number, aside: number] {
+  private heading({ gun }: FoeDef, { turn, wait, aim }: Enemy, distance: number): [ahead: number, aside: number] {
+    if (aim !== null) return [0, 0];
     if (!gun) return [1, 0];
     if (distance > gun.range) return [1, 0];
     if (wait < AIM_SECONDS) return [0, 0];
@@ -410,6 +438,7 @@ export abstract class Battle extends Arena {
 
   protected wound(enemy: Enemy, damage: number, burn: boolean, result: BattleStep): void {
     const dealt = Math.min(enemy.health, damage);
+    enemy.seen = DARK.lit;
     enemy.health -= dealt;
     this.damageDealt += dealt;
     this.overkill += damage - dealt;
@@ -465,8 +494,19 @@ export abstract class Battle extends Arena {
         const ramming = enemy === this.boss?.body && this.boss.rush !== null;
         this.shield.hit(def.touchDamage * (ramming ? RAMMING : 1) * this.fierceness);
         enemy.wait = STRIKE_SECONDS;
+        enemy.aim = null;
+      } else if (def.leaps && distance <= def.leaps.reach && enemy.aim === null && enemy.rest === 0) {
+        // It goes for where you are now, so there is time to step aside.
+        enemy.aim = Math.atan2(toY, toX);
+        enemy.wait = AIM_SECONDS;
+      } else if (def.leaps && enemy.aim !== null) {
+        enemy.thrownX = Math.cos(enemy.aim) * def.leaps.speed;
+        enemy.thrownY = Math.sin(enemy.aim) * def.leaps.speed;
+        enemy.aim = null;
+        enemy.rest = def.leaps.seconds;
       } else if (def.gun && distance <= def.gun.range * 1.1) {
         enemy.wait = def.gun.seconds;
+        enemy.seen = Math.max(enemy.seen, DARK.lit);
         this.enemyShots.push({
           x: enemy.x,
           y: enemy.y,

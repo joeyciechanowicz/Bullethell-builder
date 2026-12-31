@@ -27,7 +27,7 @@ export const STORY: Story = {
     swarms: 'The Rim',
     heat: 'The Furnaces',
     iron: 'The Ironworks',
-    drift: 'The Drift',
+    deep: 'The Deep',
   },
   levels: {
     plain: {
@@ -84,11 +84,23 @@ export const STORY: Story = {
       before: 'They built this one to stop you. It has been practising on everything else.',
       after: 'Past the wreck the lights end. Something below is keeping count of its wardens.',
     },
-    old: {
-      name: 'Wreckage',
-      parts: ['Outskirts', 'Foundry', 'The core'],
-      before: 'A broken piece of the Works, adrift between clusters. Its wardens never left.',
-      after: 'The wreck will drift on. There is always more to salvage.',
+    ice: {
+      name: 'Frozen Sea',
+      parts: ['Thin ice', 'The shelf', 'Black water'],
+      before: 'Coolant leaked out of the Works for an age, and froze. Something turns under it.',
+      after: 'The ice cracks right through. Far below there is a single light, and it moves.',
+    },
+    dark: {
+      name: 'Blackout',
+      parts: ['The last lamp', 'No light', 'The silence'],
+      before: 'No lamp burns this deep. Whatever you can see can see you.',
+      after: 'The light goes out. In the dark you can hear it now: one slow beat.',
+    },
+    heart: {
+      name: 'The Heart',
+      parts: ['The vein', 'The chamber', 'The pulse'],
+      before: 'Every star the Works took, it took to feed this. It knows you are here.',
+      after: 'The beat stops, and the stars stay lit. Then, far out on the Rim, something starts again.',
     },
   },
   bosses: {
@@ -101,5 +113,8 @@ export const STORY: Story = {
     crane: 'The Crane',
     foreman: 'The Foreman',
     ram: 'The Ram',
+    glacier: 'The Glacier',
+    lantern: 'The Lantern',
+    heart: 'The Heart',
   },
 };

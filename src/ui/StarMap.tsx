@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { gradeIn, hasBeaten, isOpen, type Loot, openThreat, owned, type Place } from '../sim/collection.ts';
-import { BOSSES, type BossKind } from '../sim/content/bosses.ts';
+import { BOSSES } from '../sim/content/bosses.ts';
 import { type ClusterId, CLUSTERS, harshness, levelBefore, LEVEL_IDS, type LevelId, LEVELS, modulesIn, THREAT } from '../sim/content/levels.ts';
 import { legendariesFrom, tierOf } from '../sim/content/loot.ts';
 import { MODULES } from '../sim/content/modules.ts';
@@ -9,11 +9,8 @@ import { STORY } from '../story.ts';
 import { Dialog } from './Dialogs.tsx';
 import { gradeName } from './grades.tsx';
 
-/** Where the levels of a cluster are, in percent of the map, by how many there are. */
-const PLACES: Readonly<Record<number, readonly [x: number, y: number][]>> = {
-  1: [[50, 56]],
-  3: [[17, 66], [50, 42], [83, 66]],
-};
+/** Where the three levels of a cluster are, in percent of the map. */
+const PLACES: readonly [x: number, y: number][] = [[17, 66], [50, 42], [83, 66]];
 
 /** Always the same sky for the same cluster. */
 function sky(seed: number): { x: number; y: number; size: number; alpha: number }[] {
@@ -33,8 +30,8 @@ interface StarMapProps {
   blocked: string;
   /** What to show first. */
   first: Place;
-  /** `straightTo` is the boss to start at, for practice. */
-  onStart(place: Place, straightTo: BossKind | null): void;
+  /** `rehearse` starts at the boss, for practice. */
+  onStart(place: Place, rehearse: boolean): void;
   onClose(): void;
 }
 
@@ -43,7 +40,7 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
   const [level, setLevel] = useState(first.level);
   /** The Threat chosen for each cluster, or else the highest. */
   const [threats, setThreats] = useState<Partial<Record<ClusterId, number>>>({ [LEVELS[first.level].cluster]: first.threat });
-  const [boss, setBoss] = useState<BossKind | null>(null);
+  const [rehearse, setRehearse] = useState(false);
   const pages = useRef<HTMLDivElement>(null);
   const settling = useRef(0);
   const shown = clusterOf(level);
@@ -58,7 +55,7 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
 
   const choose = (id: LevelId) => {
     setLevel(id);
-    setBoss(null);
+    setRehearse(false);
   };
   /** The furthest you can go there. */
   const visit = (cluster: number) => {
@@ -88,13 +85,12 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
         <div class="sky">
           <div class="clusters" ref={pages} onScroll={swiped}>
             {CLUSTERS.map(({ id, levels }, i) => {
-              const places = PLACES[levels.length];
               return (
                 <div key={id} class="cluster" role="group" aria-label={STORY.clusters[id]}>
                   <svg aria-hidden="true">
                     {sky(i).map(({ x, y, size, alpha }, n) => <circle key={n} cx={`${x}%`} cy={`${y}%`} r={size} opacity={alpha} />)}
-                    {places.slice(1).map(([x, y], n) => (
-                      <line key={n} class={open(levels[n + 1]) ? 'open' : ''} x1={`${places[n][0]}%`} y1={`${places[n][1]}%`} x2={`${x}%`} y2={`${y}%`} />
+                    {PLACES.slice(1).map(([x, y], n) => (
+                      <line key={n} class={open(levels[n + 1]) ? 'open' : ''} x1={`${PLACES[n][0]}%`} y1={`${PLACES[n][1]}%`} x2={`${x}%`} y2={`${y}%`} />
                     ))}
                   </svg>
                   {levels.map((id, n) => (
@@ -102,7 +98,7 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
                       key={id}
                       type="button"
                       class={`node ${beaten(id) ? 'done' : open(id) ? 'open' : 'locked'}`}
-                      style={{ left: `${places[n][0]}%`, top: `${places[n][1]}%` }}
+                      style={{ left: `${PLACES[n][0]}%`, top: `${PLACES[n][1]}%` }}
                       aria-pressed={id === level}
                       aria-label={`${STORY.levels[id].name}${beaten(id) ? ', beaten' : open(id) ? '' : ', locked'}`}
                       onClick={() => choose(id)}
@@ -140,14 +136,14 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
               </div>
             )}
           </header>
-          {open(level) ? <Facts loot={loot} practice={practice} place={at(level)} boss={boss} onBoss={setBoss} /> : <Locked level={level} />}
+          {open(level) ? <Facts loot={loot} practice={practice} place={at(level)} rehearse={rehearse} onRehearse={setRehearse} /> : <Locked level={level} />}
           <div class="dialog-action">
             {blocked && (
               <p class="bad" role="alert">
                 {blocked}
               </p>
             )}
-            <button type="button" class="primary" disabled={blocked !== '' || !open(level)} onClick={() => onStart(at(level), boss)}>
+            <button type="button" class="primary" disabled={blocked !== '' || !open(level)} onClick={() => onStart(at(level), rehearse)}>
               Set out
             </button>
           </div>
@@ -173,14 +169,13 @@ interface FactsProps {
   loot: Loot;
   practice: boolean;
   place: Place;
-  boss: BossKind | null;
-  onBoss(boss: BossKind | null): void;
+  rehearse: boolean;
+  onRehearse(rehearse: boolean): void;
 }
 
-function Facts({ loot, practice, place: { level, threat }, boss, onBoss }: FactsProps) {
+function Facts({ loot, practice, place: { level, threat }, rehearse, onRehearse }: FactsProps) {
   const { before } = STORY.levels[level];
-  const { hint, bosses } = LEVELS[level];
-  const waiting = boss ?? (bosses.includes(loot.boss) ? loot.boss : bosses[0]);
+  const { hint, boss: waiting } = LEVELS[level];
   const prize = !practice && legendariesFrom(waiting, loot.legendaries, threat).length > 0;
   return (
     <section aria-label="The level">
@@ -210,13 +205,9 @@ function Facts({ loot, practice, place: { level, threat }, boss, onBoss }: Facts
       {practice && (
         <label class="wanted">
           <span>Start</span>
-          <select value={boss ?? ''} onChange={(e) => onBoss((e.currentTarget.value || null) as BossKind | null)}>
+          <select value={rehearse ? 'boss' : ''} onChange={(e) => onRehearse(e.currentTarget.value !== '')}>
             <option value="">At the beginning</option>
-            {bosses.map((kind) => (
-              <option key={kind} value={kind}>
-                At {STORY.bosses[kind]}, with boosts
-              </option>
-            ))}
+            <option value="boss">At {STORY.bosses[waiting]}, with boosts</option>
           </select>
           <small>A practice run, so nothing you find is kept</small>
         </label>

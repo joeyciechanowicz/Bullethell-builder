@@ -45,7 +45,7 @@ describe('one of a kind', () => {
     expect(LEGENDARIES.filter((id) => owned(loot, id))).toEqual([]);
     expect(missing(loot, layout([['sunheart', 0, 0]]))).toEqual(['sunheart']);
     const random = createRandom(1);
-    const found = Array.from({ length: 3000 }, () => rollFound(LEVELS.old.stretches[2], random, 5).module);
+    const found = Array.from({ length: 3000 }, () => rollFound(LEVELS.heart.stretches[2], random, 5).module);
     expect(found.some((id) => LEGENDARIES.includes(id))).toBe(false);
   });
 });
@@ -53,7 +53,7 @@ describe('one of a kind', () => {
 describe('finding them', () => {
   test('the first is certain, then about one win in three, and none turns up twice', () => {
     const random = createRandom(3);
-    const bosses = ['hive', 'kiln', 'ram'] as const;
+    const bosses = ['hive', 'kiln', 'ram', 'heart'] as const;
     let wins = 0;
     for (let i = 0; i < 300; i++) {
       const have: ModuleId[] = [];
@@ -73,12 +73,12 @@ describe('finding them', () => {
     expect(rollLegendary('hive', LEGENDARIES, random)).toBeNull();
   });
 
-  test('every warden has its own, and gives the ones without a warden only after that', () => {
+  test('every warden has its own, and gives the one without a warden only after that', () => {
     const random = createRandom(4);
     for (const [boss, own] of Object.entries(OWN_LEGENDARY) as ['hive', ModuleId][]) {
       expect(rollLegendary(boss, [], random)).toBe(own);
-      expect(legendariesFrom(boss, [own])).toEqual(['phase-link']);
-      expect(legendariesFrom(boss, [own], 3)).toEqual(['echo-chamber', 'phase-link']);
+      expect(legendariesFrom(boss, [own])).toEqual([]);
+      expect(legendariesFrom(boss, [own], 3)).toEqual(['echo-chamber']);
     }
     // The echo chamber comes from anyone, but only once they are a real threat.
     for (const boss of ['sentry', 'brood'] as const) {
@@ -86,7 +86,7 @@ describe('finding them', () => {
       expect(rollLegendary(boss, [], random, 3)).toBe('echo-chamber');
     }
     // Every one of them can be found somewhere.
-    const all = LEVEL_IDS.flatMap((id) => LEVELS[id].bosses).flatMap((boss) => [...legendariesFrom(boss, []), ...legendariesFrom(boss, Object.values(OWN_LEGENDARY), 3)]);
+    const all = LEVEL_IDS.map((id) => LEVELS[id].boss).flatMap((boss) => [...legendariesFrom(boss, []), ...legendariesFrom(boss, Object.values(OWN_LEGENDARY), 3)]);
     expect(new Set(all)).toEqual(new Set(LEGENDARIES));
   });
 
