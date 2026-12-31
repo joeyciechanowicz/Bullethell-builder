@@ -136,6 +136,8 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
 test('falling loses the haul', async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 375, height: 640 });
+  // Always the same map, on which this takes about 40 seconds. On others it can take three times as long.
+  await page.addInitScript(() => (Math.random = () => 0.87));
   await page.goto('/');
   // Unarmed, so it doesn't take long.
   await load(page, 'Empty grid');

@@ -186,6 +186,8 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
   sideways: { width: 667, height: 330 },
 })) {
   test(`everything fits on a small phone held ${name}`, async ({ page }) => {
+    // It goes through nearly every screen, which takes a slow machine a while.
+    test.setTimeout(90_000);
     await page.setViewportSize(size);
     await reserveEdges(page, edges);
     await page.goto('/');
@@ -269,8 +271,12 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
     await expect(page.getByTestId('overload')).toHaveText(/^\d+ s$/);
     expect(await cutOff(page, '.range-top button, .range-top strong, .overload, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
-    const [clock, haul] = await Promise.all(['.overload', '.haul'].map((part) => page.locator(part).boundingBox()));
-    expect(clock!.x + clock!.width).toBeLessThanOrEqual(haul!.x);
+    // Both at once, as the fight goes on meanwhile.
+    const room = await page.evaluate(() => {
+      const [clock, haul] = ['.overload', '.haul'].map((part) => document.querySelector(part)!.getBoundingClientRect());
+      return haul.left - clock.right;
+    });
+    expect(room).toBeGreaterThanOrEqual(0);
   });
 }
 
