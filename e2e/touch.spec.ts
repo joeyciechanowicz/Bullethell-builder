@@ -246,20 +246,24 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await page.getByRole('button', { name: 'Next cluster' }).tap();
     await expect(page.getByRole('heading', { name: 'The Furnaces' })).toBeVisible();
     await page.getByRole('button', { name: 'Next cluster' }).tap();
-    const start = page.getByRole('combobox', { name: 'Start' });
+    await expect(page.getByRole('heading', { name: 'The Ironworks' })).toBeVisible();
+    await page.getByRole('button', { name: 'Next cluster' }).tap();
+    await expect(page.getByRole('heading', { name: 'The Deep' })).toBeVisible();
     // The one with the most to say.
-    await start.selectOption('ram');
-    await expect(page.locator('.waiting')).toContainText('The Ram waits');
-    await expect(page.getByRole('group', { name: 'The Drift' }).getByRole('button')).toBeInViewport({ ratio: 1 });
+    await page.getByRole('group', { name: 'The Deep' }).getByRole('button', { name: 'The Heart' }).tap();
+    const start = page.getByRole('combobox', { name: 'Start' });
+    await start.selectOption('boss');
+    await expect(page.locator('.waiting')).toContainText('The Heart waits');
+    await expect(page.getByRole('group', { name: 'The Deep' }).getByRole('button', { name: 'The Heart' })).toBeInViewport({ ratio: 1 });
     expect(await cutOff(page, 'dialog h2, .cluster-name *, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
     expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
 
     await page.keyboard.down('KeyW');
-    await expect(page.getByTestId('zone')).toHaveText('The Ram', { timeout: 30_000 });
+    await expect(page.getByTestId('zone')).toHaveText('The Heart', { timeout: 30_000 });
     await page.keyboard.up('KeyW');
-    await expect(page.getByRole('meter', { name: 'The Ram' })).toBeVisible();
+    await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
     expect(await cutOff(page, '.range-top button, .range-top strong, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
   });
 }
@@ -303,7 +307,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await page.getByRole('button', { name: 'Explore' }).tap();
   const map = page.getByRole('dialog', { name: 'Star map' });
   // Everything about every level is in view at once.
-  for (const cluster of ['The Rim', 'The Furnaces', 'The Drift']) {
+  for (const cluster of ['The Rim', 'The Furnaces', 'The Ironworks', 'The Deep']) {
     if (cluster !== 'The Rim') await map.getByRole('button', { name: 'Next cluster' }).tap();
     else while (await map.getByRole('button', { name: 'Previous cluster' }).isEnabled()) await map.getByRole('button', { name: 'Previous cluster' }).tap();
     const nodes = map.getByRole('group', { name: cluster }).getByRole('button');
@@ -311,7 +315,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     for (const node of await nodes.all()) {
       await node.tap();
       await expect(node).toHaveAttribute('aria-pressed', 'true');
-      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *, ${cluster !== 'The Drift' ? '.level-facts p, .level-facts li, ' : ''}.dialog-action button`, edges)).toEqual([]);
+      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *, .level-facts p, .level-facts li, .dialog-action button`, edges)).toEqual([]);
     }
   }
 });

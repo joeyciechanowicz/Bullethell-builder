@@ -16,13 +16,20 @@ const LOOKS: Readonly<Record<FoeKind, { color: string; points: [number, number][
   carrier: { color: '#ffc04f', points: polygon(5) },
   nest: { color: '#ff9a5c', points: star(10, 0.8) },
   cinder: { color: '#ff6a2c', points: [[1.2, 0], [0.1, 0.95], [-0.9, 0.6], [-0.5, 0], [-0.9, -0.6], [0.1, -0.95]] },
+  bulwark: { color: '#8fb0d8', points: polygon(8) },
+  stalker: { color: '#5ce0ff', points: [[1.3, 0], [0, 0.5], [-1, 0.95], [-0.45, 0], [-1, -0.95], [0, -0.5]] },
   sentry: { color: '#6fd4ff', points: star(4, 0.7) },
   brood: { color: '#ff9a5c', points: star(6, 0.78) },
   hive: { color: '#ff4f7b', points: star(8, 0.72) },
   bellows: { color: '#ffb066', points: star(7, 0.6) },
   governor: { color: '#7fe0c8', points: star(12, 0.84) },
   kiln: { color: '#ff7a3c', points: star(5, 0.62) },
+  crane: { color: '#ffd24f', points: star(4, 0.5) },
+  foreman: { color: '#8fb0d8', points: star(8, 0.85) },
   ram: { color: '#c9b8ff', points: [[1.15, 0], [0.45, 0.6], [-0.2, 1], [-0.95, 0.7], [-0.6, 0], [-0.95, -0.7], [-0.2, -1], [0.45, -0.6]] },
+  glacier: { color: '#a8e4ff', points: star(6, 0.55) },
+  lantern: { color: '#ffe89a', points: star(9, 0.66) },
+  heart: { color: '#ff5c8a', points: star(3, 0.8) },
 };
 const FOE_KINDS = [...ENEMY_KINDS, ...BOSS_KINDS];
 /** What bosses are about to do to the ground. */
@@ -32,8 +39,12 @@ const SHARED_DANGER = 0xffa03c;
 /** Rings that show which way a boss is breathing. */
 const BREATHS = 4;
 const BREATH_REACH = 420;
+/** Further than any lair. */
+const BEAM_LENGTH = 1800;
 /** Bosses glow this much while furious. */
 const FURIOUS = 0xffa0a0;
+const WRECK = 0x9a8fb0;
+const GUARDED = 0x8fb0d8;
 const STEAM = 0xd8f4ff;
 const ENEMY_SHOT = '#ff8fd0';
 const MAX_ENEMY_SHOTS = 300;
@@ -135,13 +146,14 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       const struck = Math.max(0, (this.struck.get(e) ?? 0) - elapsed * 7);
       if (struck > 0) this.struck.set(e, struck);
       else this.struck.delete(e);
-      const aiming = FOES[e.kind].gun !== undefined && e.wait < AIM_SECONDS;
+      const aiming = e.aim !== null || (FOES[e.kind].gun !== undefined && e.wait < AIM_SECONDS);
+      const veiled = boss?.body === e && boss.veil !== null && e.seen === 0;
       p.x = e.x + e.vx * ahead;
       p.y = e.y + e.vy * ahead;
       p.rotation = Math.atan2(player.y - e.y, player.x - e.x);
       p.scaleX = p.scaleY = (1 + struck * (isBoss(e.kind) ? 0.03 : 0.15) + (aiming ? 0.3 : 0)) / TEXTURE_SCALE;
       p.tint = e.burning > 0.5 ? BURNING : e.chilled > 0.5 ? CHILLED : boss?.body === e && boss.furious ? FURIOUS : 0xffffff;
-      p.alpha = Math.min(1, e.age / FADE_IN);
+      p.alpha = veiled ? 0.15 : Math.min(1, e.age / FADE_IN);
     }
     for (const [kind, pool] of this.pools) for (let i = used[kind]; i < pool.length; i++) pool[i].x = OFFSCREEN;
 
@@ -167,8 +179,13 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
 
   /** Everything a boss is about to do, on the floor so that it hides nothing. */
   protected override drawGround(): void {
-    const { marks, boss } = this.arena;
+    const { marks, boss, enemies, projectiles } = this.arena;
     const g = this.ground;
+    for (const wreck of projectiles.walls) this.drawWreck(wreck);
+    for (const { kind, x, y } of enemies) {
+      const { guards } = FOES[kind];
+      if (guards) g.circle(x, y, guards.reach).fill({ color: GUARDED, alpha: 0.05 }).stroke({ width: 2, color: GUARDED, alpha: 0.4 });
+    }
     for (const { x, y, radius, fuse, left, share } of marks) {
       const color = share ? SHARED_DANGER : DANGER;
       // Fills up until it goes off.
@@ -177,6 +194,15 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     }
     if (!boss) return;
     const { x, y, radius } = boss.body;
+    if (boss.beams) {
+      const { angle, arms, aim, width } = boss.beams;
+      for (let i = 0; i < arms; i++) {
+        const way = angle + (i / arms) * Math.PI * 2;
+        g.moveTo(x, y).lineTo(x + Math.cos(way) * BEAM_LENGTH, y + Math.sin(way) * BEAM_LENGTH).stroke({ width, color: DANGER, alpha: aim > 0 ? 0.18 : 0.5 });
+        if (aim <= 0) g.moveTo(x, y).lineTo(x + Math.cos(way) * BEAM_LENGTH, y + Math.sin(way) * BEAM_LENGTH).stroke({ width: width * 0.35, color: 0xffd0d0, alpha: 0.85 });
+      }
+    }
+    if (boss.haul) this.drawFlow(boss.haul.speed);
     if (boss.breath) {
       const { pull, left, seconds } = boss.breath;
       for (let i = 0; i < BREATHS; i++) {
@@ -196,6 +222,39 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     }
     // Closes in until the attack starts.
     if (boss.winding > 0) g.circle(x, y, radius * (2.1 - boss.winding)).stroke({ width: 4, color: LOOKS[boss.kind].color, alpha: 0.25 + boss.winding * 0.6 });
+  }
+
+  /** A heap of plates. Its size is what counts, so its outline stays close to a circle. */
+  private drawWreck({ x, y, radius }: { x: number; y: number; radius: number }): void {
+    // Always the same shape in the same place.
+    const seed = Math.abs(Math.round(x * 7 + y * 13));
+    const outline = Array.from({ length: 9 }, (_, i) => {
+      const angle = ((i + (seed % 7) / 7) / 9) * Math.PI * 2;
+      const out = radius * (0.94 + (((seed >> i) & 3) / 3) * 0.12);
+      return [x + Math.cos(angle) * out, y + Math.sin(angle) * out];
+    });
+    const g = this.ground;
+    g.poly(outline.flat()).fill({ color: 0x2a2436 }).stroke({ width: 4, color: WRECK });
+    for (const [from, to] of [[0, 4], [2, 6], [5, 8]]) {
+      const inside = ([atX, atY]: number[]) => [x + (atX - x) * 0.75, y + (atY - y) * 0.75] as const;
+      g.moveTo(...inside(outline[from])).lineTo(...inside(outline[to])).stroke({ width: 3, color: WRECK, alpha: 0.4 });
+    }
+  }
+
+  /** Arrows on the floor around the player, moving the way it does. */
+  private drawFlow(speed: number): void {
+    const { player } = this.arena;
+    const way = Math.sign(speed);
+    const gap = 150;
+    const shift = (performance.now() / 1000) * speed;
+    const left = Math.floor((player.x - 700) / gap) * gap + (((shift % gap) + gap) % gap);
+    for (let x = left; x < player.x + 700; x += gap) {
+      for (let y = Math.floor((player.y - 700) / gap) * gap; y < player.y + 700; y += gap) this.chevron(x, y, way, 14, DANGER, 0.3);
+    }
+  }
+
+  protected chevron(x: number, y: number, way: number, size: number, color: number, alpha: number): void {
+    this.ground.moveTo(x - size * way, y - size).lineTo(x, y).lineTo(x - size * way, y + size).stroke({ width: 4, color, alpha });
   }
 
   private pool(texture: Texture, size: number): Particle[] {

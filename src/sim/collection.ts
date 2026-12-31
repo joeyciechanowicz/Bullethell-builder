@@ -1,5 +1,4 @@
 import type { Haul } from './combat/expedition.ts';
-import type { BossKind } from './content/bosses.ts';
 import { type ClusterId, CLUSTERS, isLootModule, LEVEL_IDS, levelBefore, type LevelId, LEVELS } from './content/levels.ts';
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
@@ -29,12 +28,10 @@ export interface Loot {
   suit: SuitLevels;
   /** The highest Threat at which you beat each level: its boss, and then the way home. */
   beaten: Readonly<Partial<Record<LevelId, number>>>;
-  /** Where bosses take turns, who waits next. Stays until you beat it and get home. */
-  boss: BossKind;
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {}, boss: 'kiln' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {} });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -62,13 +59,7 @@ export function bank(loot: Loot, haul: Haul): Loot {
   }
   const legendaries = haul.legendary && !loot.legendaries.includes(haul.legendary) ? [...loot.legendaries, haul.legendary] : loot.legendaries;
   const beaten = haul.boss && !hasBeaten(loot, haul) ? { ...loot.beaten, [haul.level]: haul.threat } : loot.beaten;
-  return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, beaten, boss: nextBoss(loot.boss, haul) };
-}
-
-/** Bosses only take turns where there are several. */
-function nextBoss(waiting: BossKind, { level, boss }: Haul): BossKind {
-  const { bosses } = LEVELS[level];
-  return boss && bosses.length > 1 ? bosses[(bosses.indexOf(boss) + 1) % bosses.length] : waiting;
+  return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, beaten };
 }
 
 /** A level, and how hard it is made. */

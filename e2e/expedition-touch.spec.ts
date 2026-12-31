@@ -94,7 +94,7 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await page.addInitScript(() => {
     if (localStorage.getItem('gun-builder.loot')) return;
     // Everything beaten once, from before there was Threat, when only the level was remembered.
-    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 0, cores: 0, modules: {}, beaten: ['plain', 'nests', 'swarm', 'old'], legendaries: ['siphon'], started: true }));
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 0, cores: 0, modules: {}, beaten: ['plain', 'nests', 'swarm', 'old'], boss: 'ram', legendaries: ['siphon'], started: true }));
     localStorage.setItem('gun-builder.level', '"swarm"');
   });
   await page.goto('/');
@@ -115,11 +115,14 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await expect(map.getByRole('heading', { name: 'Ash Fields' })).toBeVisible();
   await expect(map.getByRole('button', { name: 'Pipeworks, locked' })).toBeVisible();
   await expect(threat).toHaveCount(0);
-  // Whoever had Wreckage open before there were Furnaces still has it.
   await map.getByRole('button', { name: 'Next cluster' }).tap();
-  await expect(map.getByRole('heading', { name: 'Wreckage' })).toBeVisible();
-  await expect(map.getByRole('button', { name: 'Wreckage', exact: true })).toBeVisible();
-  await expect(threat.getByRole('status')).toHaveText('Threat 2');
+  await expect(map.getByRole('heading', { name: 'The Ironworks' })).toBeVisible();
+  // Whoever had beaten Wreckage, which is gone, has not beaten the Deep.
+  await map.getByRole('button', { name: 'Next cluster' }).tap();
+  await expect(map.getByRole('heading', { name: 'The Deep' })).toBeVisible();
+  await expect(map.getByRole('button', { name: 'Next cluster' })).toBeDisabled();
+  await expect(map.getByRole('button', { name: 'Frozen Sea, locked' })).toBeVisible();
+  await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');

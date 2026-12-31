@@ -4,9 +4,9 @@ import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
-import { healthForShares } from '../content/expedition.ts';
+import { DARK, healthForShares } from '../content/expedition.ts';
 import { Boss, type BossActs, type Mark as BossMark } from './boss.ts';
-import type { Hit, Pull, Target } from './projectiles.ts';
+import type { Hit, Pull, Target, Wall } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -28,6 +28,10 @@ const BOSS_SHOT_SECONDS = 5;
 const RAMMING = 1.4;
 /** Bosses can't drag you nearer than this. */
 const CLOSEST_DRAG = 110;
+/** Wrecks a boss can have lying around. The oldest go first. */
+const MOST_DROPPED = 7;
+/** Wrecks further from the player than this can be left out of everything. */
+const WRECK_SIGHT = 1100;
 
 export interface Enemy extends Target {
   readonly kind: FoeKind;
@@ -45,6 +49,14 @@ export interface Enemy extends Target {
   wait: number;
   /** Seconds since it arrived. */
   age: number;
+  /** What it is really doing on its own feet. Lags behind what it wants on ice. */
+  slideX: number;
+  slideY: number;
+  /** Which way it is about to leap, and seconds until it can again. */
+  aim: number | null;
+  rest: number;
+  /** In the dark, seconds you can still see it for. */
+  seen: number;
   /** Which way it circles: 1 or -1. */
   readonly turn: number;
 }
@@ -62,6 +74,14 @@ export interface EnemyShot {
 export interface Mark extends BossMark {
   /** How much of their health enemies in it lose. Those of bosses only hurt the player. */
   share?: number;
+  /** The size of the wreck it leaves behind, if any. */
+  wreck?: number;
+}
+
+/** Something solid that stops everyone, and every shot. */
+export interface Wreck extends Wall {
+  /** Whether a boss put it there. */
+  dropped: boolean;
 }
 
 /** Electricity, jumping from one place to another. */
@@ -96,6 +116,9 @@ export abstract class Battle extends Arena {
   enemies: Enemy[] = [];
   enemyShots: EnemyShot[] = [];
   marks: Mark[] = [];
+  wrecks: Wreck[] = [];
+  /** Those that armour others, in this step. */
+  private guardians: Enemy[] = [];
   /** Its body is also among the enemies. */
   boss: Boss | null = null;
   kills = 0;
@@ -109,6 +132,8 @@ export abstract class Battle extends Arena {
   protected tick = 0;
   /** How much of what gets past the shield counts. */
   protected hurtShare = 1;
+  /** How far you can see. */
+  protected sight = Infinity;
   /** Multiplies the damage of everything enemies do. */
   protected fierceness = 1;
   private readonly grid: SpatialGrid;
@@ -122,7 +147,7 @@ export abstract class Battle extends Arena {
       this.enemyShots.push({
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: damage * this.fierceness, secondsLeft: BOSS_SHOT_SECONDS,
       }),
-    mark: ({ x, y }, radius, fuse, damage) => this.marks.push({ x, y, radius, damage: damage * this.fierceness, fuse, left: fuse }),
+    mark: ({ x, y }, radius, fuse, damage, wreck) => this.marks.push({ x, y, radius, damage: damage * this.fierceness, fuse, left: fuse, wreck }),
     call: (kind, at, most = Infinity) => {
       if (this.enemies.length < this.mostEnemies && this.enemies.filter((e) => e.kind === kind).length < most) this.add(kind, { ...at }, this.bossToughness);
     },
@@ -134,6 +159,14 @@ export abstract class Battle extends Arena {
       player.x += ((x - player.x) / away) * most;
       player.y += ((y - player.y) / away) * most;
       keepInside(player, PLAYER_RADIUS, this.size);
+    },
+    hurt: (damage) => this.shield.hit(damage * this.fierceness),
+    carry: (distance) => {
+      for (const body of [this.player, ...this.enemies]) {
+        if (body === this.boss?.body) continue;
+        body.x += distance;
+        keepInside(body, PLAYER_RADIUS, this.size);
+      }
     },
     random: () => this.random(),
   };
@@ -164,10 +197,13 @@ export abstract class Battle extends Arena {
   protected attack(commands: Commands, arrive: () => void): BattleStep {
     const result = quietStep();
     // Whoever stays put is in the way.
-    this.movePlayer(commands, this.enemies.filter(isFixed));
+    const { x, y } = this.player;
+    this.projectiles.walls = this.wrecks.filter((w) => Math.hypot(w.x - x, w.y - y) < WRECK_SIGHT);
+    this.movePlayer(commands, [...this.enemies.filter(isFixed), ...this.projectiles.walls]);
     arrive();
     this.moveEnemies();
-    result.fired = this.runGun(this.enemies);
+    this.guardians = this.enemies.filter((e) => FOES[e.kind].guards);
+    result.fired = this.runGun(this.sight === Infinity ? this.enemies : this.inSight());
     this.projectiles.step(this.enemies, (hit) => this.strike(hit, result));
     for (const pull of this.projectiles.pulls) this.drag(pull);
     for (const enemy of this.enemies) {
@@ -182,6 +218,8 @@ export abstract class Battle extends Arena {
       this.boss = null;
       this.enemyShots = [];
       this.marks = [];
+      // Or its loot might end up under one.
+      this.wrecks = this.wrecks.filter((w) => !w.dropped);
       for (const enemy of this.enemies) if (!enemy.gone) this.finish(enemy, result);
     }
     if (result.killed.length > 0) this.enemies = this.enemies.filter((e) => !e.gone);
@@ -242,6 +280,8 @@ export abstract class Battle extends Arena {
       ...at, kind, radius: def.radius, health, maxHealth: health, vx: 0, vy: 0, burning: 0, chilled: 0, thrownX: 0, thrownY: 0, age: 0,
       // Spread out, so a group of shooters doesn't fire as one.
       wait: def.gun ? def.gun.seconds * this.random() : 0,
+      rest: def.leaps ? def.leaps.seconds * this.random() : 0,
+      slideX: 0, slideY: 0, aim: null, seen: 0,
       turn: this.random() < 0.5 ? 1 : -1,
     };
     this.enemies.push(enemy);
@@ -268,8 +308,10 @@ export abstract class Battle extends Arena {
       const distance = Math.hypot(toX, toY) || 1;
       const speed = def.speed * pace(enemy);
       const [ahead, aside] = this.heading(def, enemy, distance);
-      let vx = ((toX * ahead - toY * aside) / distance) * speed;
-      let vy = ((toY * ahead + toX * aside) / distance) * speed;
+      const { grip } = this.footing(enemy);
+      enemy.slideX += (((toX * ahead - toY * aside) / distance) * speed - enemy.slideX) * grip;
+      enemy.slideY += (((toY * ahead + toX * aside) / distance) * speed - enemy.slideY) * grip;
+      let { slideX: vx, slideY: vy } = enemy;
       grid.near(enemy.x, enemy.y, enemy.radius + this.biggest, (j) => {
         const other = enemies[j];
         const dx = enemy.x - other.x;
@@ -292,15 +334,63 @@ export abstract class Battle extends Arena {
       enemy.x += enemy.vx * DT;
       enemy.y += enemy.vy * DT;
       if (!isFixed(enemy)) keepApart(enemy, player, enemy.radius + PLAYER_RADIUS);
+      this.goAround(enemy);
       keepInside(enemy, enemy.radius, this.size);
       enemy.age += DT;
       enemy.wait = Math.max(0, enemy.wait - DT * pace(enemy));
+      enemy.rest = Math.max(0, enemy.rest - DT * pace(enemy));
       thaw(enemy);
     }
   }
 
+  /** Enemies slide around wrecks, and bosses go right through them. */
+  private goAround(enemy: Enemy): void {
+    const { player } = this;
+    if (enemy === this.boss?.body) {
+      this.wrecks = this.wrecks.filter((w) => Math.hypot(w.x - enemy.x, w.y - enemy.y) >= w.radius + enemy.radius);
+      return;
+    }
+    for (const wall of this.projectiles.walls) {
+      const outX = enemy.x - wall.x;
+      const outY = enemy.y - wall.y;
+      const gap = Math.hypot(outX, outY);
+      if (gap >= wall.radius + enemy.radius) continue;
+      keepApart(enemy, wall, wall.radius + enemy.radius);
+      const toX = player.x - enemy.x;
+      const toY = player.y - enemy.y;
+      if (toX * outX + toY * outY >= 0) continue;
+      // Around whichever side is nearer the player.
+      const side = toY * outX - toX * outY || enemy.turn;
+      const step = (Math.sign(side) * FOES[enemy.kind].speed * pace(enemy) * DT * 0.7) / (gap || 1);
+      enemy.x -= outY * step;
+      enemy.y += outX * step;
+    }
+  }
+
+  /** What stops part of each hit, its own and what it gets from others. */
+  private armourOf(enemy: Enemy): number {
+    let most = 0;
+    for (const g of this.guardians) {
+      const { reach, armour } = FOES[g.kind].guards!;
+      if (g !== enemy && !g.gone && Math.hypot(g.x - enemy.x, g.y - enemy.y) <= reach + enemy.radius) most = Math.max(most, armour);
+    }
+    return FOES[enemy.kind].armour + most;
+  }
+
+  /** Whoever is near, on fire, or was just hit. A boss with its light out is only seen by the last two. */
+  private inSight(): Enemy[] {
+    const { x, y } = this.player;
+    return this.enemies.filter((e) => {
+      const hidden = e === this.boss?.body && this.boss.veil !== null;
+      const near = !hidden && Math.hypot(e.x - x, e.y - y) - e.radius <= this.sight;
+      e.seen = Math.max(0, e.seen - DT, near || e.burning > 0.5 ? DT : 0);
+      return e.seen > 0;
+    });
+  }
+
   /** How much of its speed an enemy puts towards the player, and into circling. */
-  private heading({ gun }: FoeDef, { turn, wait }: Enemy, distance: number): [ahead: number, aside: number] {
+  private heading({ gun }: FoeDef, { turn, wait, aim }: Enemy, distance: number): [ahead: number, aside: number] {
+    if (aim !== null) return [0, 0];
     if (!gun) return [1, 0];
     if (distance > gun.range) return [1, 0];
     if (wait < AIM_SECONDS) return [0, 0];
@@ -338,7 +428,7 @@ export abstract class Battle extends Arena {
 
   private strike({ target: enemy, damage: sent, burn, chill }: Hit<Enemy>, result: BattleStep): void {
     const damage = sent * this.weakness(enemy);
-    const stopped = Math.min(FOES[enemy.kind].armour, damage * ARMOUR_LIMIT);
+    const stopped = Math.min(this.armourOf(enemy), damage * ARMOUR_LIMIT);
     this.stoppedByArmour += stopped;
     enemy.burning += burn;
     enemy.chilled += chill;
@@ -346,8 +436,9 @@ export abstract class Battle extends Arena {
     this.follow(enemy, damage, result);
   }
 
-  private wound(enemy: Enemy, damage: number, burn: boolean, result: BattleStep): void {
+  protected wound(enemy: Enemy, damage: number, burn: boolean, result: BattleStep): void {
     const dealt = Math.min(enemy.health, damage);
+    enemy.seen = DARK.lit;
     enemy.health -= dealt;
     this.damageDealt += dealt;
     this.overkill += damage - dealt;
@@ -403,8 +494,19 @@ export abstract class Battle extends Arena {
         const ramming = enemy === this.boss?.body && this.boss.rush !== null;
         this.shield.hit(def.touchDamage * (ramming ? RAMMING : 1) * this.fierceness);
         enemy.wait = STRIKE_SECONDS;
+        enemy.aim = null;
+      } else if (def.leaps && distance <= def.leaps.reach && enemy.aim === null && enemy.rest === 0) {
+        // It goes for where you are now, so there is time to step aside.
+        enemy.aim = Math.atan2(toY, toX);
+        enemy.wait = AIM_SECONDS;
+      } else if (def.leaps && enemy.aim !== null) {
+        enemy.thrownX = Math.cos(enemy.aim) * def.leaps.speed;
+        enemy.thrownY = Math.sin(enemy.aim) * def.leaps.speed;
+        enemy.aim = null;
+        enemy.rest = def.leaps.seconds;
       } else if (def.gun && distance <= def.gun.range * 1.1) {
         enemy.wait = def.gun.seconds;
+        enemy.seen = Math.max(enemy.seen, DARK.lit);
         this.enemyShots.push({
           x: enemy.x,
           y: enemy.y,
@@ -425,6 +527,11 @@ export abstract class Battle extends Arena {
       if (mark.left > 0) return true;
       result.landed.push(mark);
       if (Math.hypot(mark.x - player.x, mark.y - player.y) <= mark.radius && mark.damage > 0) this.shield.hit(mark.damage);
+      if (mark.wreck) {
+        const dropped = this.wrecks.filter((w) => w.dropped);
+        if (dropped.length >= MOST_DROPPED) this.wrecks = this.wrecks.filter((w) => w !== dropped[0]);
+        this.wrecks.push({ x: mark.x, y: mark.y, radius: mark.wreck, dropped: true });
+      }
       if (!mark.share) return false;
       for (const enemy of this.enemies) {
         if (enemy.gone || Math.hypot(mark.x - enemy.x, mark.y - enemy.y) > mark.radius + enemy.radius) continue;
@@ -443,6 +550,7 @@ export abstract class Battle extends Arena {
         this.shield.hit(shot.damage);
         return false;
       }
+      if (this.projectiles.walls.some((w) => Math.hypot(shot.x - w.x, shot.y - w.y) < w.radius)) return false;
       return shot.secondsLeft > 0;
     });
   }

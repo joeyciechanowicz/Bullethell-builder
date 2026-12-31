@@ -1,6 +1,5 @@
 import { type Level, type Loot, type Place, startingLoot, wear, withCopy, withStartingSet } from '../sim/collection.ts';
-import type { BossKind } from '../sim/content/bosses.ts';
-import { isLootModule, LEVEL_IDS, type LevelId, LEVELS } from '../sim/content/levels.ts';
+import { isLootModule, LEVEL_IDS, type LevelId } from '../sim/content/levels.ts';
 import { gradeOf, TIERS, worthOf } from '../sim/content/loot.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { HORDE_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
@@ -202,7 +201,7 @@ function readBeaten(data: unknown): Loot['beaten'] {
 export function loadLoot(): Loot {
   const data = read(LOOT_KEY);
   if (!isRecord(data)) return startingLoot();
-  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {}, boss: 'kiln' };
+  const loot: Loot = { scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {} };
   loot.scrap = count(data.scrap);
   loot.cores = count(data.cores);
   const { legendaries } = data;
@@ -210,8 +209,6 @@ export function loadLoot(): Loot {
   loot.traits = readTraits(data.traits, loot.legendaries);
   if (isRecord(data.suit)) loot.suit = readSuitLevels(data.suit);
   loot.beaten = readBeaten(data.beaten);
-  // One that has moved to a level of its own no longer takes turns.
-  if (LEVELS.old.bosses.includes(data.boss as BossKind)) loot.boss = data.boss as BossKind;
   for (const [id, stored] of Object.entries(isRecord(data.modules) ? data.modules : {})) {
     const level = isLoot(id) && isRecord(stored) ? readLevel(stored) : undefined;
     if (level) loot.modules[id as ModuleId] = level;

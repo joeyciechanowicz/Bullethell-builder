@@ -1,7 +1,7 @@
 import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
 import { channelState, type Expedition } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
-import { CHANNEL, CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, VALVE, VENT } from '../sim/content/expedition.ts';
+import { BELT, CART, CHANNEL, CRATE_REACH, CRATE_SECONDS, DARK, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../sim/content/expedition.ts';
 import type { LevelId } from '../sim/content/levels.ts';
 import type { Prize } from '../sim/content/loot.ts';
 import { createRandom } from '../sim/random.ts';
@@ -9,6 +9,7 @@ import { STORY } from '../story.ts';
 import { createApp } from './app.ts';
 import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
+import { Darkness, type Light } from './darkness.ts';
 
 /** One for each stretch. */
 const COLORS: Readonly<Record<LevelId, readonly [number, number, number]>> = {
@@ -18,12 +19,24 @@ const COLORS: Readonly<Record<LevelId, readonly [number, number, number]>> = {
   ash: [0xb9b2c9, 0xffa07a, 0xff7a4a],
   pipes: [0x7fe0c8, 0x8fc8ff, 0xffb066],
   forge: [0xffb066, 0xff8a3c, 0xff5c3c],
-  old: [0x5cf2d6, 0xffb066, 0xff5c8a],
+  yard: [0xb0a8c8, 0x8fb0d8, 0xc9a08f],
+  belts: [0x8fb0d8, 0xffd24f, 0xff9a5c],
+  press: [0xc9b8ff, 0x9db4ff, 0xff8a9a],
+  ice: [0xbfeaff, 0x8fd0ff, 0x7fa8ff],
+  dark: [0x8f86c8, 0x7a6fb8, 0x6a5aa8],
+  heart: [0xc88aff, 0xff7ab8, 0xff5c8a],
 };
 const LAIR = 0xff4a4a;
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
 const MOLTEN = 0xff6a2c;
+const BELT_COLOR = 0x8fb0d8;
+const CART_COLOR = 0xffd24f;
+const PRESS = 0xffa03c;
+const SNOW = 0xe8f6ff;
+const WAVE = 0xffa03c;
+/** Shots in the air that light up what is around them. More would look no brighter. */
+const MOST_LIGHTS = 90;
 const VALVE_COLOR = 0x8fe8ff;
 const SCRAP = 0xb9b2c9;
 const CORE = 0xff5c8a;
@@ -32,10 +45,11 @@ export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0x
 const CRATE_SIGHT = 1300;
 /** More than any screen shows from the player to its edge. */
 const PICKUP_SIGHT = 900;
-const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12, cinder: 160 };
+const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12, cinder: 160, bulwark: 80, stalker: 120 };
 
 export class ExpeditionView extends BattleView<Expedition> {
   private time = 0;
+  private readonly darkness: Darkness | null = null;
 
   static async create(parent: HTMLElement, run: Expedition): Promise<ExpeditionView> {
     return new ExpeditionView(await createApp(parent, GROUND), run, MOST_ALIVE);
@@ -44,16 +58,46 @@ export class ExpeditionView extends BattleView<Expedition> {
   protected constructor(app: Application, run: Expedition, numbers: Readonly<Partial<Record<EnemyKind, number>>>) {
     super(app, run, numbers);
     this.world.addChildAt(ground(run), 0);
+    if (!run.level.dark) return;
+    this.darkness = new Darkness();
+    // Shots and the player are above it.
+    this.world.addChildAt(this.darkness.sprite, this.world.getChildIndex(this.targets) + 1);
   }
 
   override draw(ahead: number, elapsed: number): void {
     this.time += elapsed;
+    this.darkness?.draw(this.arena.player, this.lights());
     super.draw(ahead, elapsed);
+  }
+
+  override destroy(): void {
+    super.destroy();
+    this.darkness?.destroy();
+  }
+
+  /** Everything that can be seen in the dark: the same as what the gun can aim at, and whatever could hurt you. */
+  private lights(): Light[] {
+    const { player, enemies, enemyShots, marks, crates, exits, pickups, projectiles, boss } = this.arena;
+    const lights: Light[] = [{ x: player.x, y: player.y, radius: DARK.sight * 1.35 }];
+    const add = ({ x, y }: { x: number; y: number }, radius: number) => {
+      if (Math.abs(y - player.y) < PICKUP_SIGHT) lights.push({ x, y, radius });
+    };
+    for (const e of enemies) if (e.seen > 0) add(e, e.radius * 2 + 34);
+    for (const shot of enemyShots) add(shot, 34);
+    for (const mark of marks) add(mark, mark.radius * 1.4);
+    for (const spot of [...crates.filter((c) => !c.open), ...exits]) add(spot, 95);
+    for (const p of pickups) if (p.kind !== 'scrap') add(p, 40);
+    for (const blast of projectiles.blasts) add(blast, blast.radius * 1.5);
+    for (const mine of projectiles.mines) add(mine, 60);
+    if (boss && !boss.veil) add(boss.body, 190);
+    const step = Math.max(1, Math.ceil(projectiles.count / MOST_LIGHTS));
+    for (let i = 0; i < projectiles.count; i += step) add({ x: projectiles.x[i], y: projectiles.y[i] }, 62);
+    return lights;
   }
 
   protected override drawGround(): void {
     super.drawGround();
-    const { crates, exits, pickups, player, size, lairShut, channels, valves } = this.arena;
+    const { crates, exits, pickups, player, size, lairShut, channels, valves, belts, carts, waves } = this.arena;
     const g = this.ground;
     const beat = (Math.sin(this.time * 4) + 1) / 2;
     // The way into the lair, for as long as it is shut.
@@ -73,6 +117,49 @@ export class ExpeditionView extends BattleView<Expedition> {
         const half = (CHANNEL.height / 2) * (channel.clock / CHANNEL.safe);
         g.rect(0, channel.y - half, size.width, half * 2).fill({ color: MOLTEN, alpha: 0.08 });
       }
+    }
+    for (const { y, way } of belts) {
+      if (Math.abs(y - player.y) > PICKUP_SIGHT) continue;
+      const top = y - BELT.height / 2;
+      g.rect(0, top, size.width, BELT.height).fill({ color: BELT_COLOR, alpha: 0.09 });
+      for (const edge of [top, top + BELT.height]) g.moveTo(0, edge).lineTo(size.width, edge).stroke({ width: 4, color: BELT_COLOR, alpha: 0.5 });
+      const shift = (((this.time * BELT.speed * way) % 90) + 90) % 90;
+      for (let x = shift; x < size.width; x += 90) this.chevron(x, y, way, 22, BELT_COLOR, 0.38);
+      // The press, with its jaws.
+      const at = way > 0 ? size.width - BELT.press : BELT.press;
+      g.rect(at - BELT.radius, top, BELT.radius * 2, BELT.height).fill({ color: PRESS, alpha: 0.12 }).stroke({ width: 4, color: PRESS, alpha: 0.8 });
+      for (const side of [-1, 1]) {
+        for (let i = -1; i <= 1; i++) {
+          const x = at + i * 48;
+          g.poly([x - 18, y + side * 74, x + 18, y + side * 74, x, y + side * 48]).fill({ color: PRESS, alpha: 0.6 });
+        }
+      }
+    }
+    for (const { x, y } of waves) {
+      const half = PULSE.height / 2;
+      const [left, right] = [x - PULSE.gap / 2, x + PULSE.gap / 2];
+      for (const [from, to] of [[0, left], [right, size.width]]) {
+        if (to <= from) continue;
+        g.rect(from, y - half, to - from, PULSE.height).fill({ color: WAVE, alpha: 0.4 + beat * 0.1 });
+        g.moveTo(from, y + half).lineTo(to, y + half).stroke({ width: 4, color: WAVE });
+        // What it leaves behind fades.
+        for (let i = 1; i <= 3; i++) g.rect(from, y - half - i * 26, to - from, 26).fill({ color: WAVE, alpha: 0.14 / i });
+      }
+      // Where the gap will pass.
+      g.rect(left, y + half, PULSE.gap, PULSE.from).fill({ color: EXIT, alpha: 0.05 });
+      for (const edge of [left, right]) g.moveTo(edge, y - half).lineTo(edge, y + half + PULSE.from).stroke({ width: 2.5, color: EXIT, alpha: 0.4 });
+    }
+    for (const { x, y, angle, aim, way } of carts) {
+      const [toX, toY] = [Math.cos(angle), Math.sin(angle)];
+      const corner = (ahead: number, aside: number) => [x + toX * ahead - toY * aside, y + toY * ahead + toX * aside];
+      const r = CART.radius;
+      g.poly([...corner(0, r), ...corner(way, r), ...corner(way, -r), ...corner(0, -r)]).fill({ color: CART_COLOR, alpha: 0.05 + 0.1 * (1 - Math.max(0, aim) / CART.aim) }).stroke({ width: 2.5, color: CART_COLOR, alpha: 0.6 });
+      if (aim > 0) {
+        // Arrows run ahead of it.
+        for (let ahead = (this.time * 500) % 160; ahead < way; ahead += 160) g.moveTo(...(corner(ahead - 16, 16) as [number, number])).lineTo(...(corner(ahead, 0) as [number, number])).lineTo(...(corner(ahead - 16, -16) as [number, number])).stroke({ width: 4, color: CART_COLOR, alpha: 0.7 });
+        continue;
+      }
+      g.poly([...corner(r * 1.2, 0), ...corner(r * 0.6, r), ...corner(-r, r), ...corner(-r, -r), ...corner(r * 0.6, -r)]).fill({ color: 0x3a3020 }).stroke({ width: 5, color: CART_COLOR });
     }
     for (const { x, y, open, progress } of valves) {
       const color = open ? 0x4a4159 : VALVE_COLOR;
@@ -120,7 +207,7 @@ export class ExpeditionView extends BattleView<Expedition> {
 
   protected drawMarkers(): void {
     const { crates, exits, pickups, player, zone, boss, nestsLeft, valvesLeft } = this.arena;
-    if (boss) this.pointAtEnemy(boss.body, 1.8);
+    if (boss && !boss.veil) this.pointAtEnemy(boss.body, 1.8);
     const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
     if (nestsLeft.length > 0) this.pointAtEnemy(nestsLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), 1.5);
     if (valvesLeft.length > 0) this.pointAt({ ...valvesLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), radius: 0 }, VALVE_COLOR, 1.5);
@@ -173,7 +260,7 @@ const hexagon = (x: number, y: number, radius: number) =>
   Array.from({ length: 6 }, (_, i) => [x + Math.cos((i * Math.PI) / 3) * radius, y + Math.sin((i * Math.PI) / 3) * radius]).flat();
 
 /** Faint shapes on the floor that make each level look its own. Nothing here gets in anyone's way. */
-function scenery(g: Graphics, { size, haul, nestsLeft, vents, valves }: Expedition, colorAt: (y: number) => number): void {
+function scenery(g: Graphics, { size, haul, nestsLeft, vents, valves, snow }: Expedition, colorAt: (y: number) => number): void {
   const random = createRandom(5);
   switch (haul.level) {
     case 'plain':
@@ -249,6 +336,77 @@ function scenery(g: Graphics, { size, haul, nestsLeft, vents, valves }: Expediti
           g.moveTo(x, y).lineTo(x, y + 150).stroke({ width: 2, color, alpha: 0.18 });
           if (random() < 0.16) g.rect(x + 8, y + 8, 184, 134).fill({ color, alpha: 0.07 });
           for (const [dx, dy] of [[14, 14], [186, 136]]) g.circle(x + dx, y + dy, 4).fill({ color, alpha: 0.25 });
+        }
+      }
+      return;
+    case 'yard':
+      // Scattered plates.
+      for (let y = LAIR_HEIGHT; y < size.height; y += 70) {
+        const [x, w, h] = [random() * size.width, 30 + random() * 90, 14 + random() * 40];
+        g.rect(x, y, w, h).fill({ color: colorAt(y + 1), alpha: 0.05 }).stroke({ width: 2, color: colorAt(y + 1), alpha: 0.2 });
+      }
+      return;
+    case 'belts':
+      // Columns of the hall.
+      for (let y = LAIR_HEIGHT + 80; y < size.height; y += 240) {
+        const color = colorAt(y);
+        for (const share of [0.04, 0.35, 0.65, 0.96]) g.rect(share * size.width - 20, y - 20, 40, 40).fill({ color, alpha: 0.06 }).stroke({ width: 3, color, alpha: 0.24 });
+      }
+      return;
+    case 'press':
+      // Rails, with their sleepers.
+      for (const share of [0.14, 0.38, 0.62, 0.86]) {
+        const x = share * size.width;
+        for (let y = LAIR_HEIGHT; y < size.height; y += 48) {
+          const color = colorAt(y + 1);
+          g.moveTo(x - 34, y).lineTo(x + 34, y).stroke({ width: 6, color, alpha: 0.12 });
+          for (const side of [-22, 22]) g.moveTo(x + side, y).lineTo(x + side, y + 48).stroke({ width: 3, color, alpha: 0.24 });
+        }
+      }
+      return;
+    case 'ice':
+      // Cracks, with snow over them wherever there is grip.
+      for (let y = 60; y < size.height; y += 95) {
+        const color = colorAt(y);
+        let [x, atY] = [random() * size.width, y];
+        g.moveTo(x, atY);
+        for (let i = 0; i < 4; i++) g.lineTo((x += (random() - 0.5) * 220), (atY += (random() - 0.3) * 70));
+        g.stroke({ width: 2, color, alpha: 0.3 });
+        const shine = random() * size.width;
+        for (const aside of [0, 16]) g.moveTo(shine + aside, y + 40).lineTo(shine + aside + 46, y - 6).stroke({ width: 3, color, alpha: 0.1 });
+      }
+      for (const { x, y, radius } of snow) {
+        g.circle(x, y, radius).fill({ color: 0x20293a }).stroke({ width: 3, color: SNOW, alpha: 0.35 });
+        for (let i = 0; i < radius / 7; i++) {
+          const [angle, out] = [random() * Math.PI * 2, Math.sqrt(random()) * (radius - 8)];
+          g.circle(x + Math.cos(angle) * out, y + Math.sin(angle) * out, 2 + random() * 2).fill({ color: SNOW, alpha: 0.4 });
+        }
+      }
+      return;
+    case 'dark':
+      // Dead lamps along both sides of a road.
+      for (let y = LAIR_HEIGHT + 100; y < size.height; y += 210) {
+        const color = colorAt(y);
+        for (const share of [0.14, 0.38, 0.62, 0.86]) {
+          const x = share * size.width;
+          g.circle(x, y, 13).fill({ color: 0x000000, alpha: 0.5 }).stroke({ width: 4, color, alpha: 0.6 });
+          g.moveTo(x, y + 13).lineTo(x, y + 58).stroke({ width: 5, color, alpha: 0.4 });
+        }
+      }
+      return;
+    case 'heart':
+      // Veins, all running up to it.
+      for (const share of [0.08, 0.29, 0.5, 0.71, 0.92]) {
+        let x = share * size.width;
+        for (let y = LAIR_HEIGHT; y < size.height; y += 120) {
+          const color = colorAt(y + 1);
+          const next = share * size.width + (random() - 0.5) * 130;
+          g.moveTo(x, y).bezierCurveTo(x, y + 60, next, y + 60, next, y + 120).stroke({ width: 13, color, alpha: 0.13, cap: 'round' });
+          if (random() < 0.5) {
+            const side = random() < 0.5 ? -1 : 1;
+            g.moveTo(next, y + 120).quadraticCurveTo(next + side * 40, y + 90, next + side * (70 + random() * 60), y + 150).stroke({ width: 6, color, alpha: 0.15, cap: 'round' });
+          }
+          x = next;
         }
       }
       return;

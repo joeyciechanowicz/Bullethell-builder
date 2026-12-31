@@ -14,7 +14,7 @@ const EMPTY: Build = { width: 6, height: 6, placements: [] };
 const FINE: Condition = { health: 100, mostHealth: 100, heat: 0.5 };
 
 function runWith(build: Build, boosts: Partial<Record<BoostId, number>>, shield?: Build): Expedition {
-  const run = new Expedition({ gun: build, shield }, MODULES, SUITS.late, 1000, { level: 'old' });
+  const run = new Expedition({ gun: build, shield }, MODULES, SUITS.late, 1000, { level: 'plain' });
   for (const [boost, level] of Object.entries(boosts)) {
     run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
     run.choose(0);
@@ -81,7 +81,7 @@ describe('boosts', () => {
     const run = runWith(EMPTY, boosts);
     while (run.enemies.length < 6) run.step(STILL);
     const [first, ...others] = run.enemies;
-    run.enemies.forEach((e, i) => Object.assign(e, { x: 200 + (i % 3) * 40, y: 8600 + Math.floor(i / 3) * 40, health: 10, maxHealth: 10, burning: 0 }));
+    run.enemies.forEach((e, i) => Object.assign(e, { x: 200 + (i % 3) * 40, y: run.size.height - 1300 + Math.floor(i / 3) * 40, health: 10, maxHealth: 10, burning: 0 }));
     Object.assign(first, { health: 0.01, burning: 3 });
     run.step(STILL);
     const burning = others.filter((e) => e.burning > 0).length;
@@ -100,8 +100,8 @@ describe('boosts', () => {
       const run = runWith(EMPTY, boosts);
       while (run.enemies.length < 2) run.step(STILL);
       const [first, second] = run.enemies;
-      Object.assign(first, { x: 200, y: 8600, health: 0.01, maxHealth: 100, burning: 3, chilled });
-      Object.assign(second, { x: 230, y: 8600, health: 1e6 });
+      Object.assign(first, { x: 200, y: run.size.height - 1300, health: 0.01, maxHealth: 100, burning: 3, chilled });
+      Object.assign(second, { x: 230, y: run.size.height - 1300, health: 1e6 });
       run.enemies = [first, second];
       run.step(STILL);
       return run.step(STILL).damage.find((d) => d.target === second)!.damage;

@@ -26,7 +26,8 @@ export const STORY: Story = {
   clusters: {
     swarms: 'The Rim',
     heat: 'The Furnaces',
-    drift: 'The Drift',
+    iron: 'The Ironworks',
+    deep: 'The Deep',
   },
   levels: {
     plain: {
@@ -65,11 +66,41 @@ export const STORY: Story = {
       before: 'New wardens are cast here. The first of them never left the fire.',
       after: 'The fire is out. A cold engine wakes in the dark beyond, hungry for plates to press.',
     },
-    old: {
-      name: 'Wreckage',
-      parts: ['Outskirts', 'Foundry', 'The core'],
-      before: 'A broken piece of the Works, adrift between clusters. Its wardens never left.',
-      after: 'The wreck will drift on. There is always more to salvage.',
+    yard: {
+      name: 'Scrapyard',
+      parts: ['Broken hulls', 'The stacks', 'The long shadow'],
+      before: 'Ships that came before yours. The Works keeps what it can use, and buries the rest.',
+      after: 'Under the scrap runs a belt, still moving, still loaded with new plates.',
+    },
+    belts: {
+      name: 'The Line',
+      parts: ['Loading', 'Assembly', 'Inspection'],
+      before: 'The line never stopped. Nobody is left to ask what it is building.',
+      after: 'The line stands still. On the last plate is a drawing of you, with measurements.',
+    },
+    press: {
+      name: 'The Ram',
+      parts: ['Sidings', 'Test track', 'The buffers'],
+      before: 'They built this one to stop you. It has been practising on everything else.',
+      after: 'Past the wreck the lights end. Something below is keeping count of its wardens.',
+    },
+    ice: {
+      name: 'Frozen Sea',
+      parts: ['Thin ice', 'The shelf', 'Black water'],
+      before: 'Coolant leaked out of the Works for an age, and froze. Something turns under it.',
+      after: 'The ice cracks right through. Far below there is a single light, and it moves.',
+    },
+    dark: {
+      name: 'Blackout',
+      parts: ['The last lamp', 'No light', 'The silence'],
+      before: 'No lamp burns this deep. Whatever you can see can see you.',
+      after: 'The light goes out. In the dark you can hear it now: one slow beat.',
+    },
+    heart: {
+      name: 'The Heart',
+      parts: ['The vein', 'The chamber', 'The pulse'],
+      before: 'Every star the Works took, it took to feed this. It knows you are here.',
+      after: 'The beat stops, and the stars stay lit. Then, far out on the Rim, something starts again.',
     },
   },
   bosses: {
@@ -79,6 +110,11 @@ export const STORY: Story = {
     bellows: 'The Bellows',
     governor: 'The Governor',
     kiln: 'The Kiln',
+    crane: 'The Crane',
+    foreman: 'The Foreman',
     ram: 'The Ram',
+    glacier: 'The Glacier',
+    lantern: 'The Lantern',
+    heart: 'The Heart',
   },
 };

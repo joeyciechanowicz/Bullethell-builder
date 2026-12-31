@@ -1,7 +1,7 @@
 import type { Commands } from '../src/sim/combat/arena.ts';
 import { channelState, Expedition } from '../src/sim/combat/expedition.ts';
 import { FOES } from '../src/sim/content/bosses.ts';
-import { CHANNEL, LAIR_HEIGHT, VALVE } from '../src/sim/content/expedition.ts';
+import { CART, CHANNEL, ICE, LAIR_HEIGHT, PULSE, VALVE } from '../src/sim/content/expedition.ts';
 import { TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 
 export interface Plan {
@@ -67,12 +67,35 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
 }
 
 /** Keeps out of whatever is about to blow up, and waits at hot channels. */
-function watchOut({ player, marks, channels, speed }: Expedition, { moveX, moveY }: Commands): Commands {
+function watchOut({ player, marks, channels, carts, wrecks, waves, speed }: Expedition, { moveX, moveY }: Commands): Commands {
   for (const m of marks) {
     const gap = Math.hypot(player.x - m.x, player.y - m.y);
     if (m.damage === 0 || gap > m.radius + 30) continue;
     moveX += ((player.x - m.x) / Math.max(1, gap)) * 3;
     moveY += ((player.y - m.y) / Math.max(1, gap)) * 3;
+  }
+  for (const c of carts) {
+    const ahead = (player.x - c.x) * Math.cos(c.angle) + (player.y - c.y) * Math.sin(c.angle);
+    const aside = (player.y - c.y) * Math.cos(c.angle) - (player.x - c.x) * Math.sin(c.angle);
+    if (ahead < -60 || ahead > c.way + 60 || Math.abs(aside) > CART.radius + 45) continue;
+    const side = aside < 0 ? -1 : 1;
+    moveX += -Math.sin(c.angle) * side * 4;
+    moveY += Math.cos(c.angle) * side * 4;
+  }
+  for (const w of wrecks) {
+    // Around whatever it is about to walk into.
+    const [toX, toY] = [w.x - player.x, w.y - player.y];
+    const gap = Math.hypot(toX, toY);
+    if (gap > w.radius + 40 || toX * moveX + toY * moveY <= 0) continue;
+    const side = moveY * toX - moveX * toY > 0 ? 1 : -1;
+    moveX += (-toY / gap) * side;
+    moveY += (toX / gap) * side;
+  }
+  for (const { x, y } of waves) {
+    // Into the gap before it gets here.
+    if (y > player.y + 30 || Math.abs(player.x - x) < PULSE.gap / 2 - 45) continue;
+    moveX = Math.sign(x - player.x) * 5;
+    moveY = 1;
   }
   for (const c of channels) {
     const gap = c.y - player.y;
@@ -111,14 +134,26 @@ function duel(run: Expedition): Commands {
     let cost = 0;
     const toBody = Math.hypot(body.x - player.x, body.y - player.y) || 1;
     const pull = (boss!.breath?.pull ?? 0) / toBody;
+    // On ice, some of how it was moving is left for a while.
+    const [slideX, slideY] = run.level.ice ? [run.moving.x - moveX * speed, run.moving.y - moveY * speed] : [0, 0];
     for (const t of LOOK_AHEAD) {
-      const x = player.x + (moveX * speed + (body.x - player.x) * pull) * t;
-      const y = player.y + (moveY * speed + (body.y - player.y) * pull) * t;
+      const slid = (1 - Math.exp(-ICE.grip * t)) / ICE.grip;
+      const x = slideX * slid + player.x + (moveX * speed + (body.x - player.x) * pull) * t;
+      const y = slideY * slid + player.y + (moveY * speed + (body.y - player.y) * pull) * t;
       for (const s of near) if (Math.hypot(s.x + s.vx * t - x, s.y + s.vy * t - y) < 32) cost += 3;
       for (const m of marks) if (m.left > t - 0.1 && Math.hypot(m.x - x, m.y - y) < m.radius + 8) cost += 4 / (0.3 + m.left);
       for (const e of crowd) {
         const gap = Math.hypot(e.x + e.vx * t - x, e.y + e.vy * t - y) - e.radius;
         if (gap < 45) cost += (FOES[e.kind].touchDamage / 4) * (1 - gap / 90);
+      }
+      if (boss!.beams) {
+        const { angle: from, arms, turn, aim, width } = boss!.beams;
+        for (let arm = 0; arm < arms; arm++) {
+          const way = from + (arm / arms) * Math.PI * 2 + turn * Math.max(0, t - aim);
+          const ahead = (x - body.x) * Math.cos(way) + (y - body.y) * Math.sin(way);
+          const aside = Math.abs((y - body.y) * Math.cos(way) - (x - body.x) * Math.sin(way));
+          if (ahead > 0 && aside < width / 2 + 60) cost += 5 * (1 - aside / 150);
+        }
       }
       if (boss!.rush) {
         // Beside the way it is about to go.

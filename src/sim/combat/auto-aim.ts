@@ -1,7 +1,7 @@
 import { PROJECTILE_RANGE, PROJECTILE_SPEED, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { Pipeline } from '../pipeline/pipeline.ts';
 import type { Shot } from '../pipeline/types.ts';
-import type { Target } from './projectiles.ts';
+import { firstContact, type Target, type Wall } from './projectiles.ts';
 
 /** How long to wait for a gun's first shot when measuring it. */
 const LONGEST_WARM_UP = 15 * TICKS_PER_SECOND;
@@ -17,6 +17,8 @@ const HOLD_MARGIN = 40;
 const MINE_REACH = 380;
 /** Targets rarely keep going one way for longer than this. */
 const LONGEST_LEAD = 0.8;
+/** Those behind something solid only count when there is nobody else. */
+const HIDDEN = 10_000;
 /** Leading changes the distance, which changes the lead. This settles in a few rounds. */
 const LEAD_ROUNDS = 3;
 
@@ -28,6 +30,9 @@ interface Position {
 /** Aims at the nearest target, and holds the trigger while shots could reach it. */
 export class AutoAim {
   target: Target | null = null;
+  private walls: readonly Wall[] = [];
+  /** Whether all of its shots can be stopped by a wall. */
+  private readonly flying: boolean;
   private firing = false;
   private shotSpeed: number;
   private reach: number;
@@ -35,7 +40,8 @@ export class AutoAim {
   private readonly approach: number;
 
   constructor(gun: Pipeline) {
-    const { reach, shotSpeed, warmUp } = measure(gun.clone());
+    const { reach, shotSpeed, warmUp, flying } = measure(gun.clone());
+    this.flying = flying;
     this.shotSpeed = shotSpeed;
     this.reach = reach;
     this.approach = warmUp * APPROACH_SPEED;
@@ -50,7 +56,8 @@ export class AutoAim {
   }
 
   /** `aim` is null when there is nothing to aim at. */
-  step(from: Position, targets: readonly Target[]): { aim: number | null; fire: boolean } {
+  step(from: Position, targets: readonly Target[], walls: readonly Wall[] = []): { aim: number | null; fire: boolean } {
+    this.walls = walls;
     const target = this.choose(from, targets);
     this.target = target;
     if (!target) return { aim: null, fire: (this.firing = false) };
@@ -63,7 +70,12 @@ export class AutoAim {
       x = target.x + (target.vx ?? 0) * flight;
       y = target.y + (target.vy ?? 0) * flight;
     }
-    return { aim: Math.atan2(y - from.y, x - from.x), fire: this.firing };
+    return { aim: Math.atan2(y - from.y, x - from.x), fire: this.firing && !(this.flying && this.hidden(from, target)) };
+  }
+
+  /** Whether something solid is in between. */
+  private hidden(from: Position, { x, y }: Target): boolean {
+    return this.walls.some((w) => firstContact(w.x - from.x, w.y - from.y, x - from.x, y - from.y, w.radius) < Infinity);
   }
 
   private choose(from: Position, targets: readonly Target[]): Target | null {
@@ -72,7 +84,7 @@ export class AutoAim {
     let currentGap = Infinity;
     for (const t of targets) {
       if (t.gone) continue;
-      const distance = gap(from, t);
+      const distance = gap(from, t) + (this.hidden(from, t) ? HIDDEN : 0);
       if (t === this.target) currentGap = distance;
       if (distance < nearestGap) {
         nearest = t;
@@ -97,14 +109,16 @@ function reachOf({ range, velocity, mine, pulse }: Shot): number {
 }
 
 /** Runs a gun until it fires, to learn how far, how fast and how soon it shoots. */
-function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: number } {
+function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: number; flying: boolean } {
   let reach = 0;
   let shotSpeed = PROJECTILE_SPEED;
   let firstShot = -1;
+  let flying = true;
   for (let tick = 0; tick < (firstShot === -1 ? LONGEST_WARM_UP : firstShot + MEASURE_TICKS); tick++) {
     for (const event of gun.step(true)) {
       if (event.type !== 'shot') continue;
       if (firstShot === -1) firstShot = tick;
+      flying &&= flies(event.shot);
       const distance = reachOf(event.shot);
       if (distance <= reach) continue;
       reach = distance;
@@ -112,6 +126,6 @@ function measure(gun: Pipeline): { reach: number; shotSpeed: number; warmUp: num
     }
   }
   // A gun that never fires still gets its trigger held, so its problems show.
-  if (firstShot === -1) return { reach: PROJECTILE_RANGE, shotSpeed, warmUp: 0 };
-  return { reach, shotSpeed, warmUp: firstShot / TICKS_PER_SECOND };
+  if (firstShot === -1) return { reach: PROJECTILE_RANGE, shotSpeed, warmUp: 0, flying };
+  return { reach, shotSpeed, warmUp: firstShot / TICKS_PER_SECOND, flying };
 }
