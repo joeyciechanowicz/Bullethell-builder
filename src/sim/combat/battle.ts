@@ -4,7 +4,8 @@ import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { Arena, type ArenaSize, burnOff, type Commands, keepApart, keepInside, type Loadout, pace, type StepResult, thaw } from './arena.ts';
-import { Boss, type BossActs, type Mark } from './boss.ts';
+import { healthForShares } from '../content/expedition.ts';
+import { Boss, type BossActs, type Mark as BossMark } from './boss.ts';
 import type { Hit, Pull, Target } from './projectiles.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
@@ -25,6 +26,8 @@ const ENEMY_SHOT_SECONDS = 3;
 const BOSS_SHOT_SECONDS = 5;
 /** A boss that runs into you hits this much harder than by touching you. */
 const RAMMING = 1.4;
+/** Bosses can't drag you nearer than this. */
+const CLOSEST_DRAG = 110;
 
 export interface Enemy extends Target {
   readonly kind: FoeKind;
@@ -53,6 +56,12 @@ export interface EnemyShot {
   vy: number;
   damage: number;
   secondsLeft: number;
+}
+
+/** Ground that is about to blow up. */
+export interface Mark extends BossMark {
+  /** How much of their health enemies in it lose. Those of bosses only hurt the player. */
+  share?: number;
 }
 
 /** Electricity, jumping from one place to another. */
@@ -117,6 +126,15 @@ export abstract class Battle extends Arena {
     call: (kind, at, most = Infinity) => {
       if (this.enemies.length < this.mostEnemies && this.enemies.filter((e) => e.kind === kind).length < most) this.add(kind, { ...at }, this.bossToughness);
     },
+    drag: ({ x, y }, distance) => {
+      const { player } = this;
+      const away = Math.hypot(x - player.x, y - player.y) || 1;
+      // Never all the way in.
+      const most = Math.min(distance, Math.max(0, away - CLOSEST_DRAG));
+      player.x += ((x - player.x) / away) * most;
+      player.y += ((y - player.y) / away) * most;
+      keepInside(player, PLAYER_RADIUS, this.size);
+    },
     random: () => this.random(),
   };
 
@@ -157,6 +175,7 @@ export abstract class Battle extends Arena {
       this.wound(enemy, burnOff(enemy), true, result);
     }
     this.discharge(result);
+    this.setOff(result);
     // Everything around falls along with a boss.
     const over = this.boss?.body.gone ?? false;
     if (over) {
@@ -170,9 +189,10 @@ export abstract class Battle extends Arena {
     return result;
   }
 
-  /** Some turn into others when they die. */
+  /** Some turn into others when they die, and some blow up. */
   private burst({ x, y, kind, maxHealth }: Enemy): void {
-    const { bursts, health, radius } = FOES[kind];
+    const { bursts, blasts, health, radius } = FOES[kind];
+    if (blasts) this.marks.push({ x, y, ...blasts, left: blasts.fuse, damage: blasts.damage * this.fierceness });
     if (!bursts) return;
     for (let i = 0; i < bursts.count && this.enemies.length < this.mostEnemies; i++) {
       const angle = (i / bursts.count) * Math.PI * 2;
@@ -200,7 +220,6 @@ export abstract class Battle extends Arena {
     this.touch();
     this.hatch();
     this.moveEnemyShots();
-    this.setOff(result);
     const { hurt, shots, pulses } = this.shield.step();
     result.hurt = hurt * this.hurtShare;
     result.pulses = pulses;
@@ -398,13 +417,19 @@ export abstract class Battle extends Arena {
     }
   }
 
+  /** Whatever blows up now. Enemies it kills count as yours. */
   private setOff(result: BattleStep): void {
     const { player } = this;
     this.marks = this.marks.filter((mark) => {
       mark.left -= DT;
       if (mark.left > 0) return true;
       result.landed.push(mark);
-      if (Math.hypot(mark.x - player.x, mark.y - player.y) <= mark.radius) this.shield.hit(mark.damage);
+      if (Math.hypot(mark.x - player.x, mark.y - player.y) <= mark.radius && mark.damage > 0) this.shield.hit(mark.damage);
+      if (!mark.share) return false;
+      for (const enemy of this.enemies) {
+        if (enemy.gone || Math.hypot(mark.x - enemy.x, mark.y - enemy.y) > mark.radius + enemy.radius) continue;
+        this.wound(enemy, healthForShares(enemy.kind, enemy.maxHealth) * mark.share, false, result);
+      }
       return false;
     });
   }

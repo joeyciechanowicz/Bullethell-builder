@@ -83,7 +83,7 @@ test('the star map remembers what you beat, and where you last went', async ({ p
 
   // A swipe goes to the next cluster, which is still shut.
   await map.locator('.clusters').evaluate((all) => all.scrollTo({ left: all.clientWidth }));
-  await expect(map.getByRole('heading', { name: 'The Drift' })).toBeVisible();
+  await expect(map.getByRole('heading', { name: 'The Furnaces' })).toBeVisible();
   await expect(map).toContainText('Beat The Hive and get home to open this level');
   await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await expect(map.getByRole('button', { name: 'The Hive' })).toHaveAttribute('aria-pressed', 'true');
@@ -94,7 +94,7 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await page.addInitScript(() => {
     if (localStorage.getItem('gun-builder.loot')) return;
     // Everything beaten once, from before there was Threat, when only the level was remembered.
-    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 0, cores: 0, modules: {}, beaten: ['plain', 'nests', 'swarm'], legendaries: ['siphon'], started: true }));
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 0, cores: 0, modules: {}, beaten: ['plain', 'nests', 'swarm', 'old'], legendaries: ['siphon'], started: true }));
     localStorage.setItem('gun-builder.level', '"swarm"');
   });
   await page.goto('/');
@@ -110,9 +110,17 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await expect(map).toContainText('×1.5 health and hit ×1.2 as hard. ×1.4 scrap');
   // Nothing is beaten at this Threat yet, and all of it is open.
   for (const name of ['Landing', 'The Nests', 'The Hive']) await expect(map.getByRole('button', { name, exact: true })).toBeVisible();
+  // The next cluster has yet to be beaten, and only its first level is open.
+  await map.getByRole('button', { name: 'Next cluster' }).tap();
+  await expect(map.getByRole('heading', { name: 'Ash Fields' })).toBeVisible();
+  await expect(map.getByRole('button', { name: 'Pipeworks, locked' })).toBeVisible();
+  await expect(threat).toHaveCount(0);
+  // Whoever had Wreckage open before there were Furnaces still has it.
   await map.getByRole('button', { name: 'Next cluster' }).tap();
   await expect(map.getByRole('heading', { name: 'Wreckage' })).toBeVisible();
-  await expect(threat).toHaveCount(0);
+  await expect(map.getByRole('button', { name: 'Wreckage', exact: true })).toBeVisible();
+  await expect(threat.getByRole('status')).toHaveText('Threat 2');
+  await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');
   await map.getByRole('button', { name: 'Set out' }).tap();

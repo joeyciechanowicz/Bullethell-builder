@@ -4,8 +4,8 @@ import type { Tier } from './loot.ts';
 import type { ModuleId } from './modules.ts';
 
 /** Neutral ids, as saves remember them. Everything players read is in `src/story.ts`. */
-export type LevelId = 'plain' | 'nests' | 'swarm' | 'old';
-export type ClusterId = 'swarms' | 'drift';
+export type LevelId = 'plain' | 'nests' | 'swarm' | 'ash' | 'pipes' | 'forge' | 'old';
+export type ClusterId = 'swarms' | 'heat' | 'drift';
 
 /** A third of a level. You set out from the bottom of the map, and each stretch further up is worse. */
 export interface Stretch {
@@ -49,8 +49,15 @@ export interface LevelDef {
   /** Who waits at the end. Where there are several, they take turns. */
   bosses: readonly BossKind[];
   bossLoot: BossLoot;
-  /** A nest in every stretch, and the lair stays shut until all of them are gone. */
-  nests?: boolean;
+  /** One of these in every stretch, and the lair stays shut until all of them are dealt with. */
+  lock?: 'nests' | 'valves';
+  /** How many vents and molten channels each stretch has. */
+  vents?: number;
+  channels?: number;
+  /** Multiplies the heat the gun sheds. */
+  cooling?: number;
+  /** Opens once this one is beaten, instead of the one before it. */
+  after?: LevelId;
 }
 
 const several = (kind: EnemyKind, count: number): EnemyKind[] => Array<EnemyKind>(count).fill(kind);
@@ -58,6 +65,9 @@ const several = (kind: EnemyKind, count: number): EnemyKind[] => Array<EnemyKind
 const PLAIN: readonly ModuleId[] = ['feeder', 'scatter-muzzle', 'splitter', 'long-barrel'];
 const NESTS: readonly ModuleId[] = ['generator', 'igniter', 'mine-layer'];
 const SWARM: readonly ModuleId[] = ['collector', 'absorber', 'deflector', 'reflector'];
+const ASH: readonly ModuleId[] = ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink'];
+const PIPES: readonly ModuleId[] = ['accelerator', 'merger', 'gate'];
+const FORGE: readonly ModuleId[] = ['heat-feeder', 'furnace-accelerator'];
 
 export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   plain: {
@@ -85,7 +95,7 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     ],
     bosses: ['brood'],
     bossLoot: { scrap: 90, cores: 1, modules: ['rare', 'rare'] },
-    nests: true,
+    lock: 'nests',
   },
   swarm: {
     cluster: 'swarms',
@@ -100,6 +110,50 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     bosses: ['hive'],
     bossLoot: { scrap: 80, cores: 2, modules: ['rare', 'rare', 'rare'] },
   },
+  ash: {
+    cluster: 'heat',
+    hint: 'Vents erupt under anyone, enemies too. Guns cool a third slower in this heat',
+    width: 1400,
+    length: 5600,
+    stretches: [
+      { toughness: 2.6, enemies: { swarmer: 0.86, shooter: 0.06, cinder: 0.08 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 8), 'cinder', 'cinder'], scrap: 1.7, core: 0, modules: ASH, tiers: { rare: 0.1, epic: 0 } },
+      { toughness: 3.3, enemies: { swarmer: 0.81, shooter: 0.08, cinder: 0.1, brute: 0.01 }, most: 44, rate: 2.5, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'cinder', 'cinder'], scrap: 1.8, core: 0.05, modules: ASH, tiers: { rare: 0.13, epic: 0.004 } },
+      { toughness: 4, enemies: { swarmer: 0.77, shooter: 0.09, cinder: 0.12, brute: 0.02 }, most: 52, rate: 3, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'shooter', ...several('cinder', 3)], scrap: 1.9, core: 0.1, modules: ASH, tiers: { rare: 0.16, epic: 0.008 } },
+    ],
+    bosses: ['bellows'],
+    bossLoot: { scrap: 90, cores: 2, modules: ['rare', 'rare'] },
+    vents: 14,
+    cooling: 0.67,
+  },
+  pipes: {
+    cluster: 'heat',
+    hint: 'Narrow. Stand by three valves until they open, and expect company. The lair stays shut until then',
+    width: 950,
+    length: 5000,
+    stretches: [
+      { toughness: 3, enemies: { swarmer: 0.82, shooter: 0.08, cinder: 0.09, brute: 0.01 }, most: 34, rate: 1.8, crates: 5, guards: [...several('swarmer', 8), 'shooter', 'cinder', 'cinder'], scrap: 1.9, core: 0.05, modules: PIPES, tiers: { rare: 0.12, epic: 0.004 } },
+      { toughness: 3.6, enemies: { swarmer: 0.77, shooter: 0.1, cinder: 0.11, brute: 0.02 }, most: 40, rate: 2.2, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'cinder', 'cinder'], scrap: 2, core: 0.1, modules: PIPES, tiers: { rare: 0.15, epic: 0.008 } },
+      { toughness: 4.3, enemies: { swarmer: 0.74, shooter: 0.11, cinder: 0.12, brute: 0.03 }, most: 46, rate: 2.6, crates: 5, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', 'cinder', 'cinder'], scrap: 2.1, core: 0.15, modules: PIPES, tiers: { rare: 0.18, epic: 0.012 } },
+    ],
+    bosses: ['governor'],
+    bossLoot: { scrap: 100, cores: 2, modules: ['rare', 'rare', 'rare'] },
+    lock: 'valves',
+  },
+  forge: {
+    cluster: 'heat',
+    hint: 'Molten channels cross the way and flare up by turns. They burn enemies too. Guns cool a third slower',
+    width: 1200,
+    length: 5200,
+    stretches: [
+      { toughness: 3.4, enemies: { swarmer: 0.74, shooter: 0.08, cinder: 0.16, brute: 0.02 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 7), 'shooter', ...several('cinder', 3)], scrap: 1.3, core: 0.1, modules: FORGE, tiers: { rare: 0.15, epic: 0.008 } },
+      { toughness: 4.1, enemies: { swarmer: 0.69, shooter: 0.1, cinder: 0.18, brute: 0.03 }, most: 44, rate: 2.4, crates: 6, guards: [...several('swarmer', 8), 'shooter', 'brute', ...several('cinder', 3)], scrap: 1.4, core: 0.15, modules: FORGE, tiers: { rare: 0.18, epic: 0.014 } },
+      { toughness: 5, enemies: { swarmer: 0.65, shooter: 0.11, cinder: 0.2, brute: 0.04 }, most: 52, rate: 2.8, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'brute', ...several('cinder', 3)], scrap: 1.5, core: 0.25, modules: FORGE, tiers: { rare: 0.22, epic: 0.02 } },
+    ],
+    bosses: ['kiln'],
+    bossLoot: { scrap: 110, cores: 3, modules: ['rare', 'rare', 'rare'] },
+    channels: 5,
+    cooling: 0.67,
+  },
   /** The only map there used to be. It holds every module whose own level is yet to come. */
   old: {
     cluster: 'drift',
@@ -109,19 +163,20 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     stretches: [
       {
         toughness: 1, enemies: { swarmer: 0.92, shooter: 0.08 }, most: 22, rate: 1.1, crates: 5, guards: [...several('swarmer', 8), 'shooter'], scrap: 1, core: 0,
-        modules: ['accelerator', 'radiator', 'merger', 'gate', 'heat-pipe', 'coolant-pump', 'heat-feeder'], tiers: { rare: 0, epic: 0 },
+        modules: ['heavy-feeder', 'compressor', 'crossover', 'overflow-valve'], tiers: { rare: 0, epic: 0 },
       },
       {
         toughness: 2.1, enemies: { swarmer: 0.84, shooter: 0.13, brute: 0.03 }, most: 38, rate: 1.9, crates: 5, guards: [...several('swarmer', 10), 'shooter', 'shooter', 'brute'], scrap: 1.5, core: 0,
-        modules: ['heavy-feeder', 'chiller', 'compressor', 'crossover', 'overflow-valve', 'heat-sink', 'delay-coil'], tiers: { rare: 0.12, epic: 0 },
+        modules: ['chiller', 'delay-coil', 'nova-ring', 'pulse-emitter'], tiers: { rare: 0.12, epic: 0 },
       },
       {
         toughness: 5, enemies: { swarmer: 0.8, shooter: 0.15, brute: 0.05 }, most: 70, rate: 3.5, crates: 5, guards: [...several('swarmer', 14), ...several('shooter', 3), 'brute', 'brute'], scrap: 2, core: 0.5,
-        modules: ['rail-barrel', 'nova-ring', 'warhead', 'resonator', 'furnace-accelerator', 'heat-engine', 'pulse-emitter'], tiers: { rare: 0.24, epic: 0.045 },
+        modules: ['rail-barrel', 'warhead', 'resonator', 'heat-engine'], tiers: { rare: 0.24, epic: 0.045 },
       },
     ],
     bosses: ['kiln', 'ram'],
     bossLoot: { scrap: 80, cores: 2, modules: ['rare', 'rare', 'rare'] },
+    after: 'swarm',
   },
 };
 
@@ -163,8 +218,10 @@ export function atThreat(level: LevelDef, threat: number): LevelDef {
   };
 }
 
-/** In the order they open: each one once the one before it is beaten. */
+/** In the order they are meant to be played. */
 export const LEVEL_IDS = Object.keys(LEVELS) as LevelId[];
+/** The level you have to beat to open this one. */
+export const levelBefore = (level: LevelId): LevelId | undefined => LEVELS[level].after ?? LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
 export const CLUSTERS: readonly { id: ClusterId; levels: readonly LevelId[] }[] = [...new Set(LEVEL_IDS.map((id) => LEVELS[id].cluster))].map((id) => ({
   id,
   levels: LEVEL_IDS.filter((level) => LEVELS[level].cluster === id),

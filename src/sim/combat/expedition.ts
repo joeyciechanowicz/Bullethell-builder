@@ -2,8 +2,8 @@ import { BOOST } from '../content/boosts.ts';
 import { type BossKind, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
-  BIGGEST_CROWD, BOSS_QUIET, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
-  FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH,
+  BIGGEST_CROWD, BOSS_QUIET, CHANNEL, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
+  FIERCER, GUARD_DISTANCE, healthForShares, LAIR_HEIGHT, MODULE_REACH, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, VALVE, VENT,
 } from '../content/expedition.ts';
 import { atThreat, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
@@ -35,8 +35,10 @@ const BOSS_LOOT_APART = 130;
 const QUIET_START = 450;
 /** Crates and exits keep clear of each other and of the walls. */
 const CRATE_MARGIN = 160;
-/** Nests keep this far from those, so neither is in the way of the other. */
-const NEST_MARGIN = 330;
+/** Nests and valves keep this far from those, so neither is in the way of the other. */
+const LOCK_MARGIN = 330;
+/** Vents and channels never reach anywhere you have to wait. */
+const CLEAR = 25;
 const MOST_ENEMIES = 400;
 /** Chilled enough to show, and to count as slowed. */
 const SLOWED = 0.5;
@@ -67,6 +69,29 @@ export interface Crate extends Spot {
 }
 
 export type Exit = Spot;
+
+export interface Valve extends Spot {
+  open: boolean;
+}
+
+export interface Vent {
+  x: number;
+  y: number;
+  /** Seconds until it next shows that it will erupt. */
+  left: number;
+}
+
+/** A molten band across the whole map, around `y`. */
+export interface Channel {
+  y: number;
+  /** Where it is in its turn, in seconds. */
+  clock: number;
+}
+
+/** How a channel is doing: safe, about to flare up, or hot. */
+export type ChannelState = 'safe' | 'warning' | 'hot';
+export const channelState = ({ clock }: Channel): ChannelState =>
+  clock < CHANNEL.safe - CHANNEL.warning ? 'safe' : clock < CHANNEL.safe ? 'warning' : 'hot';
 
 export type Pickup = { x: number; y: number } & ({ kind: 'scrap'; amount: number } | { kind: 'core' } | { kind: 'module'; found: Prize });
 
@@ -113,6 +138,12 @@ export class Expedition extends Battle {
 
   /** Nests that keep the lair shut. */
   private readonly nests: Enemy[] = [];
+  /** These keep it shut as well, until you have opened them. */
+  readonly valves: Valve[] = [];
+  readonly vents: Vent[] = [];
+  readonly channels: Channel[] = [];
+  /** Seconds until a hot channel can hurt you again. */
+  private scorched = 0;
   private readonly worn: number;
   /** Separate from the enemies' randomness, so changing the loot doesn't change the fights. */
   private readonly luck: () => number;
@@ -159,7 +190,15 @@ export class Expedition extends Battle {
         return { x, y, zone, progress: 0, guarded: false, open: false };
       }),
     );
-    if (level.nests && !rehearse) level.stretches.forEach(({ toughness }, zone) => this.nests.push(this.add('nest', this.nestSpot(zone), toughness)));
+    if (level.lock && !rehearse) {
+      level.stretches.forEach(({ toughness }, zone) => {
+        const at = this.lockSpot(zone);
+        if (level.lock === 'nests') this.nests.push(this.add('nest', at, toughness));
+        else this.valves.push({ ...at, zone, progress: 0, open: false });
+      });
+    }
+    this.layHazards();
+    this.gun.cooling = this.cooling;
     if (rehearse) this.skipToLair();
   }
 
@@ -182,11 +221,80 @@ export class Expedition extends Battle {
     return this.nests.filter((nest) => !nest.gone);
   }
 
+  get valvesLeft(): readonly Valve[] {
+    return this.valves.filter((valve) => !valve.open);
+  }
+
+  get lairShut(): boolean {
+    return this.nestsLeft.length > 0 || this.valvesLeft.length > 0;
+  }
+
+  /** The valve you are turning, if any. */
+  get turning(): Valve | undefined {
+    const { x, y } = this.player;
+    return this.valves.find((v) => !v.open && Math.hypot(v.x - x, v.y - y) <= VALVE.reach);
+  }
+
+  private get cooling(): number {
+    return this.boosts.cooling * (this.level.cooling ?? 1);
+  }
+
+  /** Vents and channels, spread along each stretch and never where you have to wait for something. */
+  private layHazards(): void {
+    const { level, size, luck, vents, channels } = this;
+    const waits = [
+      ...this.crates.map((s) => ({ ...s, reach: CRATE_REACH })),
+      ...this.exits.map((s) => ({ ...s, reach: EXIT_REACH })),
+    ];
+    level.stretches.forEach((_, zone) => {
+      const lay = (count: number, clear: (at: { x: number; y: number }) => boolean, put: (at: { x: number; y: number }) => void) => {
+        const quiet = zone === 0 ? QUIET_START : 0;
+        const slice = (level.length - quiet) / count;
+        for (let n = 0; n < count; n++) {
+          for (let tries = 0; tries < 30; tries++) {
+            const at = { x: VENT.radius + luck() * (size.width - VENT.radius * 2), y: this.zoneBottom(zone) - quiet - slice * (n + 0.1 + luck() * 0.8) };
+            if (!clear(at)) continue;
+            put(at);
+            break;
+          }
+        }
+      };
+      lay(level.vents ?? 0, ({ x, y }) => waits.every((s) => Math.hypot(s.x - x, s.y - y) > s.reach + VENT.radius + CLEAR), (at) => vents.push({ ...at, left: luck() * VENT.seconds }));
+      const half = CHANNEL.height / 2;
+      const apart = (y: number) => channels.every((c) => Math.abs(c.y - y) > CHANNEL.height * 2.5);
+      lay(level.channels ?? 0, ({ y }) => apart(y) && y > LAIR_HEIGHT + CHANNEL.height && waits.every((s) => Math.abs(s.y - y) > s.reach + half + CLEAR), ({ y }) =>
+        channels.push({ y, clock: luck() * (CHANNEL.safe + CHANNEL.hot) }));
+    });
+  }
+
+  /** Vents near you go off in turn, and hot channels burn whoever is in them. */
+  private stoke(): void {
+    const { player, vents, channels, enemies } = this;
+    for (const vent of vents) {
+      vent.left -= DT;
+      if (vent.left > 0) continue;
+      vent.left += VENT.seconds;
+      if (Math.abs(vent.y - player.y) > VENT.sight) continue;
+      const { radius, fuse, damage, share } = VENT;
+      this.marks.push({ x: vent.x, y: vent.y, radius, fuse, left: fuse, damage: damage * this.fierceness, share });
+    }
+    this.scorched = Math.max(0, this.scorched - DT);
+    for (const channel of channels) {
+      channel.clock = (channel.clock + DT) % (CHANNEL.safe + CHANNEL.hot);
+      if (channelState(channel) !== 'hot') continue;
+      const within = ({ y }: { y: number }) => Math.abs(y - channel.y) < CHANNEL.height / 2;
+      for (const enemy of enemies) if (within(enemy)) enemy.burning += healthForShares(enemy.kind, enemy.maxHealth) * CHANNEL.burn * DT;
+      if (!within(player) || this.scorched > 0) continue;
+      this.scorched = CHANNEL.every;
+      this.shield.hit(CHANNEL.damage * this.fierceness);
+    }
+  }
+
   /** Somewhere in the middle of a stretch, clear of its crates and its exit. */
-  private nestSpot(zone: number): { x: number; y: number } {
+  private lockSpot(zone: number): { x: number; y: number } {
     const { level, size, crates, exits, luck } = this;
     let best = { x: 0, y: 0, room: -1 };
-    for (let i = 0; i < 40 && best.room < NEST_MARGIN; i++) {
+    for (let i = 0; i < 40 && best.room < LOCK_MARGIN; i++) {
       const x = CRATE_MARGIN + luck() * (size.width - CRATE_MARGIN * 2);
       const y = this.zoneBottom(zone) - level.length * (0.35 + luck() * 0.5);
       const room = Math.min(...[...crates, ...exits].map((s) => Math.hypot(s.x - x, s.y - y)));
@@ -236,7 +344,7 @@ export class Expedition extends Battle {
       boosts.take(choice);
       this.gunSpeed = boosts.gunSpeed;
       this.hurtShare = boosts.hurt;
-      this.gun.cooling = boosts.cooling;
+      this.gun.cooling = this.cooling;
       this.forecast.recheck();
       this.updateSpeed();
     }
@@ -334,7 +442,7 @@ export class Expedition extends Battle {
   /** A boss shows up as you come near its lair, and fights while you are in it. */
   private stir(): void {
     const { player, boss, haul, danger } = this;
-    if (this.nestsLeft.length > 0) {
+    if (this.lairShut) {
       player.y = Math.max(player.y, LAIR_HEIGHT + PLAYER_RADIUS);
       return;
     }
@@ -349,6 +457,7 @@ export class Expedition extends Battle {
   private arrive(): void {
     const { player } = this;
     this.stir();
+    this.stoke();
     this.enemies = this.enemies.filter((e) => {
       if (Math.hypot(e.x - player.x, e.y - player.y) < FORGOTTEN || this.nests.includes(e)) return true;
       if (e === this.boss?.body) this.boss = null;
@@ -362,8 +471,9 @@ export class Expedition extends Battle {
     const { danger } = this;
     this.fierceness = (1 + (danger - 1) * FIERCER) * harshness(this.haul.threat);
     const quiet = this.boss?.awake ? BOSS_QUIET : 1;
-    this.arriving += zone.rate * danger * quiet * DT;
-    const most = zone.most * Math.min(BIGGEST_CROWD, danger) * quiet;
+    const { turning } = this;
+    this.arriving += zone.rate * danger * quiet * (turning ? VALVE.rate : 1) * DT;
+    const most = zone.most * Math.min(BIGGEST_CROWD, danger) * quiet * (turning ? VALVE.most : 1);
     while (this.arriving >= 1) {
       this.arriving--;
       if (this.enemies.length < most) this.add(this.pickKind(), this.nearby(), zone.toughness * danger);
@@ -491,6 +601,13 @@ export class Expedition extends Battle {
       crate.open = true;
       this.offer = this.fill(crate);
       return;
+    }
+    const { turning } = this;
+    for (const valve of this.valvesLeft) {
+      valve.progress = valve === turning ? valve.progress + DT : Math.max(0, valve.progress - VALVE.slip * DT);
+      if (valve.progress < VALVE.seconds) continue;
+      valve.open = true;
+      this.marks.push({ x: valve.x, y: valve.y, radius: VALVE.steam.radius, share: VALVE.steam.share, damage: 0, fuse: DT, left: DT });
     }
     for (const exit of this.exits) if (stay(exit, EXIT_REACH, EXIT_SECONDS)) this.outcome = 'home';
   }

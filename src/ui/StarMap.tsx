@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { gradeIn, hasBeaten, isOpen, type Loot, openThreat, owned, type Place } from '../sim/collection.ts';
 import { BOSSES, type BossKind } from '../sim/content/bosses.ts';
-import { type ClusterId, CLUSTERS, harshness, LEVEL_IDS, type LevelId, LEVELS, modulesIn, THREAT } from '../sim/content/levels.ts';
+import { type ClusterId, CLUSTERS, harshness, levelBefore, LEVEL_IDS, type LevelId, LEVELS, modulesIn, THREAT } from '../sim/content/levels.ts';
 import { legendariesFrom, tierOf } from '../sim/content/loot.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import { createRandom } from '../sim/random.ts';
@@ -161,7 +161,7 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
 const times = (value: number) => value.toLocaleString('en', { maximumSignificantDigits: value < 100 ? 2 : 3, notation: value < 10_000 ? 'standard' : 'compact' });
 
 function Locked({ level }: { level: LevelId }) {
-  const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
+  const before = levelBefore(level)!;
   return (
     <section aria-label="The level">
       <p class="quiet">Beat {STORY.levels[before].name} and get home to open this level.</p>

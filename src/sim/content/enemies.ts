@@ -16,11 +16,13 @@ export interface EnemyDef {
   spawns?: { kind: EnemyKind; seconds: number; most: number };
   /** Enemies it turns into when it dies. */
   bursts?: { kind: EnemyKind; count: number };
+  /** Blows up a moment after it dies, hurting everyone near. `share` is how much of their health enemies lose. */
+  blasts?: { radius: number; fuse: number; damage: number; share: number };
 }
 
 /** Those you can put in a horde of your own. The others only turn up on expeditions. */
 export type HordeKind = 'swarmer' | 'shooter' | 'brute';
-export type EnemyKind = HordeKind | 'carrier' | 'nest';
+export type EnemyKind = HordeKind | 'carrier' | 'nest' | 'cinder';
 
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   swarmer: {
@@ -70,6 +72,16 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     armour: 0,
     touchDamage: 6,
     spawns: { kind: 'swarmer', seconds: 1.6, most: 9 },
+  },
+  cinder: {
+    name: 'Cinders',
+    hint: 'Blow up when they die, and hurt everyone near',
+    radius: 13,
+    speed: 105,
+    health: 34,
+    armour: 0,
+    touchDamage: 6,
+    blasts: { radius: 80, fuse: 0.6, damage: 13, share: 0.6 },
   },
 };
 

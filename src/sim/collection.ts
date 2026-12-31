@@ -1,6 +1,6 @@
 import type { Haul } from './combat/expedition.ts';
 import type { BossKind } from './content/bosses.ts';
-import { type ClusterId, CLUSTERS, isLootModule, LEVEL_IDS, type LevelId, LEVELS } from './content/levels.ts';
+import { type ClusterId, CLUSTERS, isLootModule, LEVEL_IDS, levelBefore, type LevelId, LEVELS } from './content/levels.ts';
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
@@ -88,7 +88,7 @@ export function openThreat(loot: Loot, cluster: ClusterId): number {
 /** Each level opens once the one before it is beaten. At a higher Threat, all of a cluster opens at once. */
 export function isOpen(loot: Loot, { level, threat }: Place): boolean {
   if (threat > 1) return threat <= openThreat(loot, LEVELS[level].cluster);
-  const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
+  const before = levelBefore(level);
   return !before || loot.beaten[before] !== undefined || loot.beaten[level] !== undefined;
 }
 
