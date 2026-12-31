@@ -72,6 +72,13 @@ const NOTHING: Load = { damage: 0, burn: 0, blast: 0, chill: 0 };
 
 type Strike<T extends Target> = (hit: Hit<T>) => void;
 
+/** Something solid that no shot gets through. */
+export interface Wall {
+  x: number;
+  y: number;
+  radius: number;
+}
+
 /** Every shot in the air, and every mine on the ground. Only entries below `count` are alive. */
 export class Projectiles {
   count = 0;
@@ -93,6 +100,8 @@ export class Projectiles {
   /** Those it already went through. Only kept for shots that pierce. */
   private readonly passed: (Target[] | null)[] = [];
   mines: Mine[] = [];
+  /** Those near enough to matter. */
+  walls: readonly Wall[] = [];
   /** Fired since the last step, which they go off in. */
   private pulses: { load: Omit<Load, 'blast'>; radius: number; x: number; y: number }[] = [];
   /** Everything that went off in the last step. */
@@ -200,11 +209,19 @@ export class Projectiles {
     }
   }
 
+  /** How far along its step a shot runs into a wall. */
+  private wallAlong(i: number, dx: number, dy: number): number {
+    let first = Infinity;
+    for (const w of this.walls) first = Math.min(first, firstContact(w.x - this.x[i], w.y - this.y[i], dx, dy, w.radius));
+    return first;
+  }
+
   /** Hits everything in one shot's way. Returns whether that stopped it. */
   private hitAlong<T extends Target>(
     i: number, dx: number, dy: number, travel: number, targets: readonly T[], strike: Strike<T>,
   ): boolean {
     const passed = this.passed[i];
+    const wall = this.walls.length > 0 ? this.wallAlong(i, dx, dy) : Infinity;
     for (;;) {
       // Check the whole path, as fast shots cover more than a target's width in one step.
       let first = Infinity;
@@ -218,6 +235,11 @@ export class Projectiles {
           struck = t;
         }
       });
+      if (wall < Infinity && wall <= first) {
+        // Whatever it carries still goes off, and can reach around the corner.
+        if (this.blast[i] > 0) this.explode({ damage: this.blast[i], burn: 0, chill: 0 }, this.x[i] + dx * wall, this.y[i] + dy * wall, BLAST_RADIUS, targets, strike);
+        return true;
+      }
       if (!struck) return false;
 
       const x = this.x[i] + dx * first;
@@ -292,7 +314,7 @@ function edgeDistance(target: Target, x: number, y: number): number {
 }
 
 /** How far along a step, from 0 to 1, a point first touches a circle. Infinity if it misses. */
-function firstContact(toX: number, toY: number, dx: number, dy: number, radius: number): number {
+export function firstContact(toX: number, toY: number, dx: number, dy: number, radius: number): number {
   const outside = toX * toX + toY * toY - radius * radius;
   if (outside <= 0) return 0;
   const approach = toX * dx + toY * dy;

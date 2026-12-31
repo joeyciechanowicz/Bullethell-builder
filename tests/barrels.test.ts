@@ -147,3 +147,29 @@ describe('mines', () => {
     expect(p.blasts).toHaveLength(5);
   });
 });
+
+describe('walls', () => {
+  const walled = (over: Parameters<typeof shotWith>[0], targets: Target[]) => {
+    const p = new Projectiles(100);
+    p.walls = [{ x: 200, y: 100, radius: 40 }];
+    p.fire(shotWith(over), 0, 100, 0, middle);
+    return { hits: land(p, targets), p };
+  };
+
+  it('stop shots, even those that go through enemies', () => {
+    const [before, behind] = [target(100), target(300)];
+    expect(walled({}, [behind]).hits).toEqual([]);
+    const { hits, p } = walled({ pierce: 5 }, [before, behind]);
+    expect(hits.map((h) => h.target)).toEqual([before]);
+    expect(p.count).toBe(0);
+  });
+
+  it('set off blasts, which can reach around them', () => {
+    const beside = target(150, 100 + 20);
+    const { hits, p } = walled({ blast: 6 }, [target(150, 100 + 20 + BLAST_RADIUS * 2)]);
+    expect(hits).toEqual([]);
+    expect(p.count).toBe(0);
+    expect(walled({ blast: 6 }, [target(160, 145)]).hits.map((h) => h.damage < 6)).toEqual([true]);
+    expect(beside.gone).toBeUndefined();
+  });
+});

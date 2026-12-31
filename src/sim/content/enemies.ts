@@ -18,11 +18,13 @@ export interface EnemyDef {
   bursts?: { kind: EnemyKind; count: number };
   /** Blows up a moment after it dies, hurting everyone near. `share` is how much of their health enemies lose. */
   blasts?: { radius: number; fuse: number; damage: number; share: number };
+  /** Gives this much more armour to everyone else this near. */
+  guards?: { reach: number; armour: number };
 }
 
 /** Those you can put in a horde of your own. The others only turn up on expeditions. */
 export type HordeKind = 'swarmer' | 'shooter' | 'brute';
-export type EnemyKind = HordeKind | 'carrier' | 'nest' | 'cinder';
+export type EnemyKind = HordeKind | 'carrier' | 'nest' | 'cinder' | 'bulwark';
 
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   swarmer: {
@@ -82,6 +84,16 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
     armour: 0,
     touchDamage: 6,
     blasts: { radius: 80, fuse: 0.6, damage: 13, share: 0.6 },
+  },
+  bulwark: {
+    name: 'Bulwarks',
+    hint: 'Armour everyone near them. Kill them first',
+    radius: 21,
+    speed: 72,
+    health: 150,
+    armour: 4,
+    touchDamage: 14,
+    guards: { reach: 140, armour: 3 },
   },
 };
 

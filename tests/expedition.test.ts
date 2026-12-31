@@ -3,7 +3,7 @@ import { bank, isOpen, type Loot, nextPlace, openThreat, startingLoot } from '..
 import type { Loadout } from '../src/sim/combat/arena.ts';
 import { channelState, Expedition } from '../src/sim/combat/expedition.ts';
 import type { BoostId } from '../src/sim/content/boosts.ts';
-import { CHANNEL, CRATE_CHOICES, CRATE_REACH, dangerAfter, EXIT_REACH, EXIT_SECONDS, FIERCER, LAIR_HEIGHT, VALVE, VENT } from '../src/sim/content/expedition.ts';
+import { BELT, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, dangerAfter, EXIT_REACH, EXIT_SECONDS, FIERCER, LAIR_HEIGHT, VALVE, VENT } from '../src/sim/content/expedition.ts';
 import { atThreat, harshness, homeOf, LEVEL_IDS, type LevelId, LEVELS, LOOT_MODULES, modulesIn, THREAT } from '../src/sim/content/levels.ts';
 import { carriedWeight, rollFound, STARTING_SET } from '../src/sim/content/loot.ts';
 import { ENEMIES } from '../src/sim/content/enemies.ts';
@@ -329,7 +329,7 @@ test('a carrier turns into swarmers when it dies, just as tough for their size',
   for (const e of young) expect(e.maxHealth / ENEMIES.swarmer.health).toBeCloseTo(toughness);
 });
 
-describe('the Furnaces', () => {
+describe('the Furnaces and the Ironworks', () => {
   /** Keeps the player alive, at this spot, with only these enemies. */
   const hold = (run: Expedition, seconds: number, at: { x: number; y: number }, see: (hurt: number) => void = () => {}) => {
     for (let i = 0; i < seconds * TICKS_PER_SECOND; i++) {
@@ -469,6 +469,176 @@ describe('the Furnaces', () => {
     expect(arrivals(true)).toBeGreaterThan(arrivals(false) * 2);
   });
 
+  test('wrecks and belts keep clear of wherever you have to wait, and leave room to get through', () => {
+    for (let seed = 1; seed <= 40; seed++) {
+      const { wrecks, crates, exits } = setOut(seed, 'yard');
+      expect(wrecks.length).toBeGreaterThan(30);
+      for (const w of wrecks) {
+        expect(w.y).toBeGreaterThan(LAIR_HEIGHT);
+        for (const s of crates) expect(Math.hypot(w.x - s.x, w.y - s.y)).toBeGreaterThan(w.radius + CRATE_REACH);
+        for (const s of exits) expect(Math.hypot(w.x - s.x, w.y - s.y)).toBeGreaterThan(w.radius + EXIT_REACH);
+        for (const o of wrecks) if (o !== w) expect(Math.hypot(w.x - o.x, w.y - o.y) - w.radius - o.radius).toBeGreaterThan(ENEMIES.brute.radius * 2);
+      }
+      const line = setOut(seed, 'belts');
+      expect(line.belts.length).toBeGreaterThanOrEqual(8);
+      for (const b of line.belts) {
+        expect(b.y - BELT.height / 2).toBeGreaterThan(LAIR_HEIGHT);
+        for (const s of line.crates) expect(Math.abs(b.y - s.y)).toBeGreaterThan(BELT.height / 2 + CRATE_REACH);
+        for (const s of line.exits) expect(Math.abs(b.y - s.y)).toBeGreaterThan(BELT.height / 2 + EXIT_REACH);
+      }
+    }
+  });
+
+  test('nobody walks through a wreck, but enemies find their way around', () => {
+    const run = unarmed('yard');
+    while (run.enemies.length === 0) hold(run, 0.1, run.player);
+    const enemy = run.enemies.find((e) => e.kind === 'swarmer')!;
+    const [wreck] = run.wrecks;
+    run.wrecks = [wreck];
+    // Straight behind it, the worst place to be.
+    Object.assign(enemy, { x: wreck.x, y: wreck.y - wreck.radius - 60, wait: 9 });
+    const you = { x: wreck.x, y: wreck.y + wreck.radius + 60 };
+    let nearest = Infinity;
+    for (let i = 0; i < 6 * TICKS_PER_SECOND; i++) {
+      run.enemies = [enemy];
+      hold(run, 1 / TICKS_PER_SECOND, you);
+      expect(Math.hypot(enemy.x - wreck.x, enemy.y - wreck.y)).toBeGreaterThan(wreck.radius + enemy.radius - 3);
+      nearest = Math.min(nearest, Math.hypot(enemy.x - you.x, enemy.y - you.y));
+    }
+    expect(nearest).toBeLessThan(40);
+
+    Object.assign(run.player, you);
+    for (let i = 0; i < 3 * TICKS_PER_SECOND; i++) {
+      run.enemies = [];
+      Object.assign(run, { health: 100 });
+      run.step({ moveX: 0, moveY: -1 });
+      expect(Math.hypot(run.player.x - wreck.x, run.player.y - wreck.y)).toBeGreaterThan(wreck.radius);
+    }
+  });
+
+  test('the gun leaves whoever is behind a wreck for someone it can hit', () => {
+    // Nothing goes around inside this gun, so it stops as soon as it is told to.
+    const run = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.mid, 1000, { level: 'yard', seed: 1 });
+    while (run.enemies.length < 2) hold(run, 0.1, run.player);
+    const [wreck] = run.wrecks;
+    run.wrecks = [wreck];
+    const you = { x: wreck.x, y: wreck.y + wreck.radius + 40 };
+    const [behind, open] = run.enemies;
+    const put = () => {
+      Object.assign(behind, { x: wreck.x, y: wreck.y - wreck.radius - 30, wait: 9, health: behind.maxHealth, burning: 0 });
+      Object.assign(open, { x: you.x, y: you.y + 250, wait: 9, health: open.maxHealth, burning: 0 });
+    };
+    put();
+    run.enemies = [behind, open];
+    hold(run, 0.05, you);
+    expect(run.target).toBe(open);
+    // With nobody else about, it aims there but saves its shots.
+    let fired = false;
+    for (let i = 0; i < 4 * TICKS_PER_SECOND; i++) {
+      put();
+      run.enemies = [behind];
+      Object.assign(run.player, you);
+      const step = run.step(STILL);
+      if (i > TICKS_PER_SECOND) fired ||= step.fired;
+      expect(behind.health).toBe(behind.maxHealth);
+    }
+    expect(run.target).toBe(behind);
+    expect(fired).toBe(false);
+  });
+
+  test('belts carry you, enemies and loot to a press, and loot stops short of it', () => {
+    const run = unarmed('belts');
+    while (run.enemies.length === 0) hold(run, 0.1, run.player);
+    const enemy = run.enemies[0];
+    const [belt] = run.belts;
+    belt.way = 1;
+    const { width } = run.size;
+    const start = { x: width / 2, y: belt.y };
+    Object.assign(run.player, start);
+    run.pickups = [{ ...start, x: 300, kind: 'module', found: { module: 'crossover', tier: 'common' } }];
+    run.enemies = [];
+    for (let i = 0; i < TICKS_PER_SECOND; i++) {
+      run.enemies = [];
+      run.step(STILL);
+    }
+    expect(run.player.x - start.x).toBeCloseTo(BELT.speed, 0);
+    expect(run.pickups[0].x - 300).toBeCloseTo(BELT.speed, 0);
+
+    // Under the press, an enemy gets crushed. Clear of the belt, you don't.
+    Object.assign(enemy, { health: enemy.maxHealth });
+    let landed = 0;
+    for (let i = 0; i < 20 * TICKS_PER_SECOND; i++) {
+      run.enemies = enemy.gone ? [] : [enemy];
+      Object.assign(run, { health: 100 });
+      Object.assign(run.player, { x: 300, y: belt.y + 200 });
+      if (!enemy.gone) Object.assign(enemy, { x: width - BELT.press, y: belt.y, wait: 9 });
+      landed += run.step(STILL).landed.length;
+    }
+    expect(landed).toBeGreaterThan(4);
+    expect(enemy.gone).toBe(true);
+    const [loot] = run.pickups.filter((p) => p.kind === 'module');
+    expect(loot.x).toBeCloseTo(width - BELT.loot, 0);
+    expect(BELT.loot - BELT.press).toBeGreaterThan(BELT.radius + 30);
+    expect(95).toBeGreaterThan(BELT.speed);
+  });
+
+  test('a cart shows its way, hits whoever is in it once, and leaves you alone at a crate', () => {
+    expect(95 * CART.aim).toBeGreaterThan(CART.radius + 14);
+    const trip = (aside: number) => {
+      const run = unarmed('press');
+      const you = { ...run.player };
+      while (run.carts.length === 0) {
+        run.enemies = [];
+        hold(run, 1 / TICKS_PER_SECOND, you);
+      }
+      const { angle } = run.carts[0];
+      const at = { x: you.x - Math.sin(angle) * aside, y: you.y + Math.cos(angle) * aside };
+      let hurt = 0;
+      let hits = 0;
+      while (run.carts.length > 0) {
+        run.enemies = [];
+        hold(run, 1 / TICKS_PER_SECOND, at, (now) => {
+          hurt += now;
+          if (now > 0) hits++;
+        });
+      }
+      return { hurt, hits };
+    };
+    expect(trip(0).hits).toBe(1);
+    expect(trip(0).hurt).toBeGreaterThan(CART.damage * 0.9);
+    expect(trip(70).hits).toBe(0);
+
+    const run = unarmed('press');
+    for (let i = 0; i < 20 * TICKS_PER_SECOND; i++) {
+      run.enemies = [];
+      const crate = run.crates[0];
+      crate.progress = Math.min(crate.progress, 0.5);
+      hold(run, 1 / TICKS_PER_SECOND, crate);
+      expect(run.carts).toEqual([]);
+    }
+  });
+
+  test('a bulwark armours others near it, but not itself, and only while it lives', () => {
+    const run = unarmed('yard');
+    while (run.enemies.length < 2) hold(run, 0.1, run.player);
+    run.wrecks = [];
+    const soft = run.enemies.find((e) => e.kind === 'swarmer')!;
+    const other = run.enemies.find((e) => e !== soft)!;
+    const bulwark = Object.assign(other, { kind: 'bulwark', radius: ENEMIES.bulwark.radius, maxHealth: 900, health: 900 });
+    const hit = (target: typeof soft, gap: number) => {
+      const spot = { x: run.player.x, y: run.player.y - 500 };
+      Object.assign(soft, { ...spot, health: soft.maxHealth, wait: 9 });
+      Object.assign(bulwark, { x: spot.x + gap, y: spot.y, health: 900, wait: 9 });
+      run.enemies = [soft, bulwark];
+      Object.assign(run, { health: 100 });
+      run.projectiles.burst({ damage: 10, burn: 0, chill: 0 }, target.x, target.y, 5);
+      return run.step(STILL).damage.find((d) => d.target === target)!.damage;
+    };
+    expect(hit(soft, 100)).toBeCloseTo(10 - ENEMIES.bulwark.guards!.armour, 1);
+    expect(hit(soft, 300)).toBeCloseTo(10, 1);
+    expect(hit(bulwark, 100)).toBeCloseTo(10 - ENEMIES.bulwark.armour, 1);
+  });
+
   test('a cinder blows up a moment after it dies, and can take others with it', () => {
     const run = unarmed('forge');
     while (!run.enemies.some((e) => e.kind === 'cinder') || run.enemies.length < 3) hold(run, 0.1, run.player);
@@ -531,7 +701,7 @@ describe('the star map', () => {
     let loot = beat(startingLoot(), 'plain');
     expect(nextPlace(loot, { level: 'plain', threat: 1 })).toEqual({ level: 'nests', threat: 1 });
     loot = beat(beat(loot, 'nests'), 'swarm');
-    for (const level of ['ash', 'pipes', 'forge', 'old'] as const) {
+    for (const level of LEVEL_IDS.slice(3)) {
       expect(nextPlace(loot, { level: 'swarm', threat: 1 })).toEqual({ level, threat: 1 });
       loot = beat(loot, level);
     }
@@ -553,12 +723,12 @@ describe('the star map', () => {
   });
 });
 
-test.each([['ash', 4], ['pipes', 6], ['forge', 8]] as const)('%s can be beaten with what the levels before it leave', (level, grade) => {
+test.each([['ash', 4], ['pipes', 6], ['forge', 8], ['yard', 9], ['belts', 10], ['press', 11]] as const)('%s can be beaten with what the levels before it leave', (level, grade) => {
   const better = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
   const gun = better(STARTERS.find((s) => s.name === 'Cooled loop')!.build);
   const shield = better(STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build);
   const won = [1, 2, 3, 4, 5, 6].some((seed) => {
-    const run = explore(new Expedition({ gun, shield }, MODULES, SUITS.mid, 1000, { level, seed: seed * 37 }), { zones: 3, boss: true });
+    const run = explore(new Expedition({ gun, shield }, MODULES, level === 'press' ? SUITS.late : SUITS.mid, 1000, { level, seed: seed * 37 }), { zones: 3, boss: true });
     return run.haul.boss !== null && run.outcome === 'home';
   });
   expect(won).toBe(true);

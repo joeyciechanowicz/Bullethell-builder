@@ -115,11 +115,14 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await expect(map.getByRole('heading', { name: 'Ash Fields' })).toBeVisible();
   await expect(map.getByRole('button', { name: 'Pipeworks, locked' })).toBeVisible();
   await expect(threat).toHaveCount(0);
+  await map.getByRole('button', { name: 'Next cluster' }).tap();
+  await expect(map.getByRole('heading', { name: 'The Ironworks' })).toBeVisible();
   // Whoever had Wreckage open before there were Furnaces still has it.
   await map.getByRole('button', { name: 'Next cluster' }).tap();
   await expect(map.getByRole('heading', { name: 'Wreckage' })).toBeVisible();
   await expect(map.getByRole('button', { name: 'Wreckage', exact: true })).toBeVisible();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');
+  await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await map.getByRole('button', { name: 'Previous cluster' }).tap();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');

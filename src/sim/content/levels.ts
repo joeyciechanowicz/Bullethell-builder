@@ -4,8 +4,8 @@ import type { Tier } from './loot.ts';
 import type { ModuleId } from './modules.ts';
 
 /** Neutral ids, as saves remember them. Everything players read is in `src/story.ts`. */
-export type LevelId = 'plain' | 'nests' | 'swarm' | 'ash' | 'pipes' | 'forge' | 'old';
-export type ClusterId = 'swarms' | 'heat' | 'drift';
+export type LevelId = 'plain' | 'nests' | 'swarm' | 'ash' | 'pipes' | 'forge' | 'yard' | 'belts' | 'press' | 'old';
+export type ClusterId = 'swarms' | 'heat' | 'iron' | 'drift';
 
 /** A third of a level. You set out from the bottom of the map, and each stretch further up is worse. */
 export interface Stretch {
@@ -51,9 +51,13 @@ export interface LevelDef {
   bossLoot: BossLoot;
   /** One of these in every stretch, and the lair stays shut until all of them are dealt with. */
   lock?: 'nests' | 'valves';
-  /** How many vents and molten channels each stretch has. */
+  /** How many of each there are in every stretch. */
   vents?: number;
   channels?: number;
+  wrecks?: number;
+  belts?: number;
+  /** Carts charge through every so often. */
+  carts?: boolean;
   /** Multiplies the heat the gun sheds. */
   cooling?: number;
   /** Opens once this one is beaten, instead of the one before it. */
@@ -68,6 +72,9 @@ const SWARM: readonly ModuleId[] = ['collector', 'absorber', 'deflector', 'refle
 const ASH: readonly ModuleId[] = ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink'];
 const PIPES: readonly ModuleId[] = ['accelerator', 'merger', 'gate'];
 const FORGE: readonly ModuleId[] = ['heat-feeder', 'furnace-accelerator'];
+const YARD: readonly ModuleId[] = ['heavy-feeder', 'compressor'];
+const BELTS: readonly ModuleId[] = ['crossover', 'overflow-valve'];
+const PRESS: readonly ModuleId[] = ['rail-barrel', 'warhead'];
 
 export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   plain: {
@@ -154,6 +161,48 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     channels: 5,
     cooling: 0.67,
   },
+  yard: {
+    cluster: 'iron',
+    hint: 'Wrecks stop every shot, yours and theirs. Bulwarks armour everyone near them, so kill those first',
+    width: 1300,
+    length: 5400,
+    stretches: [
+      { toughness: 3.8, enemies: { swarmer: 0.89, shooter: 0.08, brute: 0.005, bulwark: 0.025 }, most: 30, rate: 1.7, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'bulwark'], scrap: 2, core: 0.1, modules: YARD, tiers: { rare: 0.15, epic: 0.01 } },
+      { toughness: 4.4, enemies: { swarmer: 0.85, shooter: 0.11, brute: 0.01, bulwark: 0.03 }, most: 36, rate: 2.1, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'bulwark'], scrap: 2.1, core: 0.15, modules: YARD, tiers: { rare: 0.18, epic: 0.014 } },
+      { toughness: 5.1, enemies: { swarmer: 0.82, shooter: 0.13, brute: 0.015, bulwark: 0.035 }, most: 42, rate: 2.4, crates: 6, guards: [...several('swarmer', 10), ...several('shooter', 3), 'bulwark'], scrap: 2.2, core: 0.2, modules: YARD, tiers: { rare: 0.21, epic: 0.018 } },
+    ],
+    bosses: ['crane'],
+    bossLoot: { scrap: 110, cores: 3, modules: ['rare', 'rare', 'rare'] },
+    wrecks: 16,
+  },
+  belts: {
+    cluster: 'iron',
+    hint: 'Belts carry you, your enemies and loot towards a press at one end. It crushes whoever is under it',
+    width: 1200,
+    length: 5200,
+    stretches: [
+      { toughness: 4.4, enemies: { swarmer: 0.89, shooter: 0.07, brute: 0.01, bulwark: 0.03 }, most: 32, rate: 1.8, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'bulwark'], scrap: 2.1, core: 0.12, modules: BELTS, tiers: { rare: 0.17, epic: 0.012 } },
+      { toughness: 5.2, enemies: { swarmer: 0.87, shooter: 0.08, brute: 0.015, bulwark: 0.035 }, most: 38, rate: 2.2, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'shooter', 'bulwark'], scrap: 2.2, core: 0.18, modules: BELTS, tiers: { rare: 0.2, epic: 0.018 } },
+      { toughness: 6.1, enemies: { swarmer: 0.84, shooter: 0.1, brute: 0.02, bulwark: 0.04 }, most: 44, rate: 2.6, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'brute', 'bulwark'], scrap: 2.3, core: 0.25, modules: BELTS, tiers: { rare: 0.23, epic: 0.024 } },
+    ],
+    bosses: ['foreman'],
+    bossLoot: { scrap: 120, cores: 3, modules: ['rare', 'rare', 'rare'] },
+    belts: 5,
+  },
+  press: {
+    cluster: 'iron',
+    hint: 'Carts charge at wherever you are. Step aside, and let your enemies take the hit',
+    width: 1400,
+    length: 5400,
+    stretches: [
+      { toughness: 4.7, enemies: { swarmer: 0.905, shooter: 0.05, brute: 0.015, bulwark: 0.03 }, most: 30, rate: 1.7, crates: 6, guards: [...several('swarmer', 9), 'shooter', 'shooter', 'bulwark'], scrap: 1.6, core: 0.18, modules: PRESS, tiers: { rare: 0.2, epic: 0.018 } },
+      { toughness: 5.5, enemies: { swarmer: 0.885, shooter: 0.06, brute: 0.02, bulwark: 0.035 }, most: 36, rate: 2, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'brute', 'bulwark'], scrap: 1.7, core: 0.24, modules: PRESS, tiers: { rare: 0.23, epic: 0.025 } },
+      { toughness: 6.4, enemies: { swarmer: 0.865, shooter: 0.07, brute: 0.025, bulwark: 0.04 }, most: 43, rate: 2.3, crates: 6, guards: [...several('swarmer', 10), 'shooter', 'shooter', 'brute', 'bulwark'], scrap: 1.8, core: 0.32, modules: PRESS, tiers: { rare: 0.26, epic: 0.032 } },
+    ],
+    bosses: ['ram'],
+    bossLoot: { scrap: 130, cores: 4, modules: ['rare', 'rare', 'epic'] },
+    carts: true,
+  },
   /** The only map there used to be. It holds every module whose own level is yet to come. */
   old: {
     cluster: 'drift',
@@ -163,15 +212,15 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     stretches: [
       {
         toughness: 1, enemies: { swarmer: 0.92, shooter: 0.08 }, most: 22, rate: 1.1, crates: 5, guards: [...several('swarmer', 8), 'shooter'], scrap: 1, core: 0,
-        modules: ['heavy-feeder', 'compressor', 'crossover', 'overflow-valve'], tiers: { rare: 0, epic: 0 },
+        modules: ['chiller', 'delay-coil'], tiers: { rare: 0, epic: 0 },
       },
       {
         toughness: 2.1, enemies: { swarmer: 0.84, shooter: 0.13, brute: 0.03 }, most: 38, rate: 1.9, crates: 5, guards: [...several('swarmer', 10), 'shooter', 'shooter', 'brute'], scrap: 1.5, core: 0,
-        modules: ['chiller', 'delay-coil', 'nova-ring', 'pulse-emitter'], tiers: { rare: 0.12, epic: 0 },
+        modules: ['nova-ring', 'pulse-emitter'], tiers: { rare: 0.12, epic: 0 },
       },
       {
         toughness: 5, enemies: { swarmer: 0.8, shooter: 0.15, brute: 0.05 }, most: 70, rate: 3.5, crates: 5, guards: [...several('swarmer', 14), ...several('shooter', 3), 'brute', 'brute'], scrap: 2, core: 0.5,
-        modules: ['rail-barrel', 'warhead', 'resonator', 'heat-engine'], tiers: { rare: 0.24, epic: 0.045 },
+        modules: ['resonator', 'heat-engine'], tiers: { rare: 0.24, epic: 0.045 },
       },
     ],
     bosses: ['kiln', 'ram'],

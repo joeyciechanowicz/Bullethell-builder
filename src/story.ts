@@ -26,6 +26,7 @@ export const STORY: Story = {
   clusters: {
     swarms: 'The Rim',
     heat: 'The Furnaces',
+    iron: 'The Ironworks',
     drift: 'The Drift',
   },
   levels: {
@@ -65,6 +66,24 @@ export const STORY: Story = {
       before: 'New wardens are cast here. The first of them never left the fire.',
       after: 'The fire is out. A cold engine wakes in the dark beyond, hungry for plates to press.',
     },
+    yard: {
+      name: 'Scrapyard',
+      parts: ['Broken hulls', 'The stacks', 'The long shadow'],
+      before: 'Ships that came before yours. The Works keeps what it can use, and buries the rest.',
+      after: 'Under the scrap runs a belt, still moving, still loaded with new plates.',
+    },
+    belts: {
+      name: 'The Line',
+      parts: ['Loading', 'Assembly', 'Inspection'],
+      before: 'The line never stopped. Nobody is left to ask what it is building.',
+      after: 'The line stands still. On the last plate is a drawing of you, with measurements.',
+    },
+    press: {
+      name: 'The Ram',
+      parts: ['Sidings', 'Test track', 'The buffers'],
+      before: 'They built this one to stop you. It has been practising on everything else.',
+      after: 'Past the wreck the lights end. Something below is keeping count of its wardens.',
+    },
     old: {
       name: 'Wreckage',
       parts: ['Outskirts', 'Foundry', 'The core'],
@@ -79,6 +98,8 @@ export const STORY: Story = {
     bellows: 'The Bellows',
     governor: 'The Governor',
     kiln: 'The Kiln',
+    crane: 'The Crane',
+    foreman: 'The Foreman',
     ram: 'The Ram',
   },
 };

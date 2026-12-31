@@ -16,6 +16,12 @@ const GOOD = {
   shield: STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build,
 };
 
+/** Nobody gets as far as the Ironworks with modules fresh from the start. These are at rare 5 stars. */
+const BETTER = {
+  gun: { ...GOOD.gun, placements: GOOD.gun.placements.map((p) => ({ ...p, grade: 9 })) },
+  shield: { ...GOOD.shield, placements: GOOD.shield.placements.map((p) => ({ ...p, grade: 9 })) },
+};
+
 const levelOf = (boss: BossKind): LevelId => LEVEL_IDS.find((id) => LEVELS[id].bosses.includes(boss))!;
 const rehearse = (boss: BossKind, seed = 1) => ({ level: levelOf(boss), boss, seed, rehearse: true });
 
@@ -99,7 +105,7 @@ describe('bosses', () => {
   });
 
   test('each has its own way to fight', () => {
-    const [sentry, brood, hive, bellows, governor, kiln, ram] = BOSS_KINDS.map((kind) => habits(face(kind), 20));
+    const [sentry, brood, hive, bellows, governor, kiln, crane, foreman, ram] = BOSS_KINDS.map((kind) => habits(face(kind), 20));
     expect(sentry).toMatchObject({ marks: 0, charges: 0 });
     expect(sentry.called.size).toBe(0);
     expect(brood.called.size).toBeGreaterThanOrEqual(3);
@@ -111,6 +117,9 @@ describe('bosses', () => {
     expect(governor.called.size).toBeGreaterThanOrEqual(3);
     expect(kiln.marks).toBeGreaterThanOrEqual(3);
     expect(kiln.charges).toBe(0);
+    expect(crane.marks).toBeGreaterThanOrEqual(3);
+    expect(crane.shots).toBeGreaterThan(40);
+    expect(foreman.marks).toBeGreaterThanOrEqual(24);
     expect(ram.charges).toBeGreaterThanOrEqual(2);
     for (const { shots } of [sentry, hive, kiln, ram]) expect(shots).toBeGreaterThan(8);
   });
@@ -150,7 +159,7 @@ describe('bosses', () => {
     const slowest = 95;
     for (const { attacks } of Object.values(BOSSES)) {
       for (const { strike } of attacks) {
-        if (strike.kind === 'marks') expect(slowest * strike.fuse).toBeGreaterThan(strike.radius);
+        if (strike.kind === 'marks' || strike.kind === 'drop' || strike.kind === 'stamp') expect(slowest * strike.fuse).toBeGreaterThan(strike.radius);
       }
     }
   });
@@ -189,6 +198,72 @@ describe('bosses', () => {
     const along = run.enemyShots.map((s) => (s.y - y) * Math.cos(angle) - (s.x - x) * Math.sin(angle)).sort((a, b) => a - b);
     const gaps = along.slice(1).map((at, i) => Math.round((at - along[i]) / 40));
     expect(gaps.filter((gap) => gap > 1)).toEqual([5]);
+  });
+
+  test('the Crane leaves wrecks that stop its own shots, and they go when it does', () => {
+    const run = face('crane');
+    const dropped = () => run.wrecks.filter((w) => w.dropped).length;
+    let most = 0;
+    watch(run, 40, () => (most = Math.max(most, dropped())));
+    expect(most).toBeGreaterThanOrEqual(3);
+    expect(most).toBeLessThanOrEqual(7);
+    // Behind one of them.
+    const { body } = run.boss!;
+    const wreck = { x: body.x, y: body.y + 150, radius: 38, dropped: true };
+    run.wrecks = [wreck];
+    run.enemies = [body];
+    run.marks = [];
+    run.enemyShots = Array.from({ length: 5 }, (_, i) => ({ x: wreck.x + i * 6 - 12, y: wreck.y - 60, vx: 0, vy: 200, damage: 7, secondsLeft: 5 }));
+    for (let i = 0; i < 40; i++) {
+      Object.assign(run.player, { x: wreck.x, y: wreck.y + 60 });
+      run.step(STILL);
+      expect(run.enemyShots.every((s) => s.vx !== 0 || s.y < wreck.y)).toBe(true);
+    }
+    beat(run);
+    expect(run.wrecks).toEqual([]);
+  });
+
+  test('the Foreman calls bulwarks one at a time, and never has more than two', () => {
+    const run = face('foreman');
+    const called = new Set<object>();
+    watch(run, 60, () => {
+      // Only those it called itself.
+      run.enemies = run.enemies.filter((e) => e === run.boss!.body || called.has(e) || (e.kind === 'bulwark' && e.age < 0.1 && Math.hypot(e.x - run.boss!.body.x, e.y - run.boss!.body.y) < 120));
+      const before = called.size;
+      for (const e of run.enemies) if (e !== run.boss!.body) called.add(e);
+      expect(called.size - before).toBeLessThanOrEqual(1);
+    });
+    expect(called.size).toBe(2);
+  });
+
+  test('the Foreman moves the floor both ways, and there is always somewhere safe to step', () => {
+    const run = face('foreman');
+    const ways = new Set<number>();
+    watch(run, 60, () => {
+      const { haul } = run.boss!;
+      if (haul) ways.add(Math.sign(haul.speed));
+    });
+    expect(ways).toEqual(new Set([1, -1]));
+
+    const { attacks } = BOSSES.foreman;
+    const strikes = attacks.map((a) => a.strike);
+    const stamp = strikes.find((s) => s.kind === 'stamp')!;
+    const haul = strikes.find((s) => s.kind === 'haul')!;
+    const slowest = 95;
+    const step = slowest * stamp.fuse;
+    const drift = haul.speed * stamp.fuse;
+    for (let x = 0; x < stamp.spacing * 2; x += 10) {
+      for (let y = 0; y < stamp.spacing * 2; y += 10) {
+        const safe = Array.from({ length: 24 }, (_, i) => (i / 24) * Math.PI * 2).some((angle) => {
+          const [toX, toY] = [x + drift + Math.cos(angle) * step * 0.8, y + Math.sin(angle) * step * 0.8];
+          for (let i = -2; i <= 5; i++) {
+            for (let j = -2; j <= 5; j++) if ((i + j) % 2 === 0 && Math.hypot(toX - i * stamp.spacing, toY - j * stamp.spacing) <= stamp.radius) return false;
+          }
+          return true;
+        });
+        expect(safe).toBe(true);
+      }
+    }
   });
 
   test('a charge goes where it showed it would', () => {
@@ -288,7 +363,8 @@ describe('bosses', () => {
 
   test.each(BOSS_KINDS)('good gear with boosts can beat %s', (kind) => {
     const wins = [1, 2, 3].filter((seed) => {
-      const run = new Expedition(GOOD, MODULES, SUITS.mid, 1000, rehearse(kind, seed));
+      const gear = LEVELS[levelOf(kind)].cluster === 'iron' ? BETTER : GOOD;
+      const run = new Expedition(gear, MODULES, SUITS.mid, 1000, rehearse(kind, seed));
       for (const crate of run.crates) crate.open = true;
       return explore(run, { zones: 3, boss: true, careful: 0 }, 150).haul.boss === kind;
     });

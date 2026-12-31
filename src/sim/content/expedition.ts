@@ -22,6 +22,7 @@ export const DROPS: Readonly<Record<EnemyKind, { scrap: number; module: number }
   carrier: { scrap: 5, module: 0.1 },
   nest: { scrap: 15, module: 1 },
   cinder: { scrap: 2.5, module: 0.04 },
+  bulwark: { scrap: 6, module: 0.15 },
 };
 
 /** While a boss is fighting, only this share of the usual enemies come. */
@@ -46,6 +47,35 @@ export const CHANNEL = {
   every: 0.35,
   /** Burn for enemies, as a share of their health each second. */
   burn: 0.9,
+};
+/** Wrecks stop everyone, and every shot. */
+export const WRECK = { smallest: 38, biggest: 78 };
+/** Bands across the map that carry whatever is on them to a press at one end. */
+export const BELT = {
+  height: 150,
+  speed: 85,
+  /** From the wall to the middle of the press, and to where loot stops, just short of it. */
+  press: 75,
+  loot: 200,
+  seconds: 2.6,
+  radius: 80,
+  fuse: 1.1,
+  damage: 20,
+  share: 0.8,
+  sight: 900,
+};
+/** Carts that charge through wherever you are. `share` is how much of their health enemies in the way lose. */
+export const CART = {
+  seconds: 6.5,
+  /** Shows its way for this long first. */
+  aim: 1.15,
+  radius: 38,
+  speed: 800,
+  /** How far off it starts, and how far it goes. */
+  from: 620,
+  way: 1350,
+  damage: 24,
+  share: 0.8,
 };
 /** Valves turn for as long as you stay near, and slowly turn back when you leave. */
 export const VALVE = {

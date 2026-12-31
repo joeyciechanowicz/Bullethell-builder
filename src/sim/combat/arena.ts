@@ -100,7 +100,7 @@ export abstract class Arena {
 
   /** Aims and runs the gun for one step. Returns whether it fired. */
   protected runGun(targets: readonly Target[]): boolean {
-    const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets);
+    const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets, this.projectiles.walls);
     this.player.aim = aim ?? this.player.aim;
     let everFired = false;
     for (this.gunTime += this.gunSpeed; this.gunTime >= 1; this.gunTime--) {

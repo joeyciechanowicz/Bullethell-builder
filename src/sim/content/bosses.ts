@@ -16,6 +16,12 @@ export type BossStrike =
   | { kind: 'wall'; shots: number; spacing: number; gap: number; speed: number; damage: number }
   /** Drags the player towards it at `pull` units per second, or pushes them away if that is below 0. */
   | { kind: 'breath'; pull: number; seconds: number }
+  /** Marks that leave a wreck of this size where they land. */
+  | { kind: 'drop'; count: number; spread: number; radius: number; fuse: number; damage: number; wreck: number }
+  /** Every other square around the player, and then the ones in between, by turns. */
+  | { kind: 'stamp'; spacing: number; reach: number; radius: number; fuse: number; damage: number }
+  /** Makes the floor of the lair move sideways, one way and then the other. */
+  | { kind: 'haul'; speed: number; seconds: number }
   /** Shows where it will go for `aim` seconds, then rushes there and throws out shots where it stops. */
   | { kind: 'charge'; aim: number; speed: number; seconds: number; shots: number; shotSpeed: number; damage: number };
 
@@ -41,7 +47,7 @@ export interface BossDef extends FoeDef {
   attacks: readonly BossAttack[];
 }
 
-export type BossKind = 'sentry' | 'brood' | 'hive' | 'bellows' | 'governor' | 'kiln' | 'ram';
+export type BossKind = 'sentry' | 'brood' | 'hive' | 'bellows' | 'governor' | 'kiln' | 'crane' | 'foreman' | 'ram';
 
 export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
   sentry: {
@@ -127,6 +133,37 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
       { wind: 0.8, beats: 22, every: 0.15, rest: 1.8, strike: { kind: 'ring', shots: 4, speed: 150, damage: 7, turn: 0.2 } },
       { wind: 0.8, beats: 3, every: 1.1, rest: 1.8, strike: { kind: 'marks', count: 7, spread: 300, radius: 70, fuse: 1.3, damage: 20 } },
       { wind: 0.9, beats: 9, every: 0.16, rest: 2, furious: true, strike: { kind: 'lines', arms: 5, step: 85, radius: 55, fuse: 1.1, damage: 24 } },
+    ],
+  },
+  crane: {
+    hint: 'It drops wrecks on you, and fires more than you can dodge. Hide behind what it dropped',
+    radius: 52,
+    speed: 38,
+    health: 1900,
+    armour: 3,
+    touchDamage: 22,
+    attacks: [
+      { wind: 0.7, beats: 2, every: 0.8, rest: 1.2, strike: { kind: 'drop', count: 3, spread: 190, radius: 62, fuse: 1.2, damage: 18, wreck: 38 } },
+      { wind: 0.9, beats: 6, every: 0.42, rest: 1.8, strike: { kind: 'ring', shots: 24, speed: 175, damage: 7 } },
+      { wind: 0.7, beats: 4, every: 0.5, rest: 1.8, strike: { kind: 'fan', shots: 7, spread: 1.1, speed: 200, damage: 7 } },
+      { wind: 0.7, beats: 1, every: 0.6, rest: 0.8, furious: true, strike: { kind: 'drop', count: 5, spread: 240, radius: 62, fuse: 1.2, damage: 18, wreck: 38 } },
+      { wind: 0.7, beats: 30, every: 0.12, rest: 2, furious: true, strike: { kind: 'ring', shots: 5, speed: 180, damage: 7, turn: 0.17 } },
+    ],
+  },
+  foreman: {
+    hint: 'It moves the floor under you while it stamps every other square. Bulwarks come to armour it',
+    radius: 48,
+    speed: 40,
+    health: 1450,
+    armour: 2,
+    touchDamage: 22,
+    attacks: [
+      { wind: 0.8, beats: 1, every: 0.1, rest: 0.1, strike: { kind: 'haul', speed: 45, seconds: 6 } },
+      { wind: 0.3, beats: 4, every: 1.3, rest: 2, strike: { kind: 'stamp', spacing: 125, reach: 3, radius: 60, fuse: 1.15, damage: 19 } },
+      { wind: 0.8, beats: 1, every: 0.6, rest: 1.6, strike: { kind: 'call', enemy: 'bulwark', count: 1, most: 2 } },
+      { wind: 0.7, beats: 4, every: 0.5, rest: 1.8, strike: { kind: 'fan', shots: 6, spread: 1.2, speed: 200, damage: 7 } },
+      { wind: 0.6, beats: 1, every: 0.1, rest: 0.1, furious: true, strike: { kind: 'haul', speed: 45, seconds: 6 } },
+      { wind: 0.6, beats: 18, every: 0.22, rest: 2, furious: true, strike: { kind: 'ring', shots: 5, speed: 165, damage: 7, turn: 0.3 } },
     ],
   },
   ram: {

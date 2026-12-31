@@ -1,7 +1,7 @@
 import type { Commands } from '../src/sim/combat/arena.ts';
 import { channelState, Expedition } from '../src/sim/combat/expedition.ts';
 import { FOES } from '../src/sim/content/bosses.ts';
-import { CHANNEL, LAIR_HEIGHT, VALVE } from '../src/sim/content/expedition.ts';
+import { CART, CHANNEL, LAIR_HEIGHT, VALVE } from '../src/sim/content/expedition.ts';
 import { TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 
 export interface Plan {
@@ -67,12 +67,29 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
 }
 
 /** Keeps out of whatever is about to blow up, and waits at hot channels. */
-function watchOut({ player, marks, channels, speed }: Expedition, { moveX, moveY }: Commands): Commands {
+function watchOut({ player, marks, channels, carts, wrecks, speed }: Expedition, { moveX, moveY }: Commands): Commands {
   for (const m of marks) {
     const gap = Math.hypot(player.x - m.x, player.y - m.y);
     if (m.damage === 0 || gap > m.radius + 30) continue;
     moveX += ((player.x - m.x) / Math.max(1, gap)) * 3;
     moveY += ((player.y - m.y) / Math.max(1, gap)) * 3;
+  }
+  for (const c of carts) {
+    const ahead = (player.x - c.x) * Math.cos(c.angle) + (player.y - c.y) * Math.sin(c.angle);
+    const aside = (player.y - c.y) * Math.cos(c.angle) - (player.x - c.x) * Math.sin(c.angle);
+    if (ahead < -60 || ahead > c.way + 60 || Math.abs(aside) > CART.radius + 45) continue;
+    const side = aside < 0 ? -1 : 1;
+    moveX += -Math.sin(c.angle) * side * 4;
+    moveY += Math.cos(c.angle) * side * 4;
+  }
+  for (const w of wrecks) {
+    // Around whatever it is about to walk into.
+    const [toX, toY] = [w.x - player.x, w.y - player.y];
+    const gap = Math.hypot(toX, toY);
+    if (gap > w.radius + 40 || toX * moveX + toY * moveY <= 0) continue;
+    const side = moveY * toX - moveX * toY > 0 ? 1 : -1;
+    moveX += (-toY / gap) * side;
+    moveY += (toX / gap) * side;
   }
   for (const c of channels) {
     const gap = c.y - player.y;
