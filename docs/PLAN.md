@@ -371,7 +371,7 @@ deeper. Back at base, upgrade and rebuild.
 
 ### Levels
 
-Twelve levels in four clusters, one after another. The first cluster is built.
+Twelve levels in four clusters, one after another. The first two clusters are built.
 
 - **A level is beaten by defeating its boss and getting home.** That opens the next. Leaving earlier keeps
   what you carry, but opens nothing. Beaten levels can be played again.
@@ -383,9 +383,9 @@ Twelve levels in four clusters, one after another. The first cluster is built.
 | The Rim, swarms | Landing | Open ground | The Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
 | | The Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | The Broodmother | Generator, igniter, mine layer |
 | | The Hive | Narrow and crowded, with carriers that burst into swarmers | The Hive | Collector, absorber, deflector plate, reflector |
-| The Furnaces, heat | Ash Fields | Vents erupt, and guns cool slowly | To come | Radiator, coolant pump, heat pipe, heat sink |
-| | Pipeworks | Narrow. Hold 3 valves while enemies close in | To come | Accelerator, merger, gate |
-| | The Kiln | | The Kiln | Heat feeder, furnace accelerator |
+| The Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | The Bellows | Radiator, coolant pump, heat pipe, heat sink |
+| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | The Governor | Accelerator, merger, gate |
+| | The Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | The Kiln | Heat feeder, furnace accelerator |
 | The Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | To come | Heavy feeder, compressor |
 | | The Line | Moving belts carry you, enemies and loot | To come | Crossover, overflow valve |
 | | The Ram | | The Ram | Rail barrel, warhead |
@@ -393,7 +393,7 @@ Twelve levels in four clusters, one after another. The first cluster is built.
 | | Blackout | You only see what is near you or lit by your shots | To come | Delay coil, pulse emitter |
 | | The Heart | | To come, and the last | Resonator, heat engine |
 
-**Until the other clusters are built**, the old map of three zones comes after the Rim as Wreckage. It has every
+**Until the other clusters are built**, the old map of three zones is off to the side as Wreckage, and opens after the Hive. It has every
 module whose own level is yet to come, and the Kiln and the Ram take turns there.
 
 **Threat.** Once every level of a cluster is beaten, all of it opens at Threat 2. Beating all of it there opens
@@ -415,13 +415,31 @@ opened can be played again. Each step, on top of the last:
   120 scrap, 2 minutes at Threat 8 and 15 seconds at Threat 16.
 - **The aim for later clusters**: the Rim at Threat 4 should be about as hard as the Deep at Threat 1, and pay as well.
 
-In 64 simulated runs in the first suit, with a few stars and boosts:
+**Everything in the Furnaces that hurts you hurts enemies too**, so it can be turned against them:
+
+- **Vents** erupt every 5 seconds after a warning of 1.2, and take half the health of any enemy on them.
+- **Channels** are safe for 3 seconds and hot for 1.9, and set fire to enemies that cross while hot.
+- **Valves** take 12 seconds of standing near, and slip back slowly when you leave. Enemies come 2.6 times as fast
+  meanwhile. The steam at the end takes 70% of the health of every enemy around, and doesn't hurt you.
+- **Cinders**, the new enemy, blow up a moment after they die, and can set each other off.
+- None of it counts against bosses for more than it would against a brute, and none of it reaches a crate or an exit.
+
+In 64 simulated runs of the Rim in the first suit, with a few stars and boosts:
 
 | Level | Beaten and home | Scrap brought home |
 |---|---|---|
 | Landing | 16 of 16 | About 400 |
 | The Nests | 18 of 24 | About 1,000 |
 | The Hive | 16 of 24 | About 2,700 |
+
+In 48 simulated runs of the Furnaces, 8 for each of two guns, mostly in the middle suit, with modules at 5 stars on Ash
+Fields and up to rare 4 stars at the Kiln:
+
+| Level | Beaten and home | Scrap brought home |
+|---|---|---|
+| Ash Fields | 15 of 16 | About 2,800 |
+| Pipeworks | 7 of 16 | About 3,200 |
+| The Kiln | 7 of 16 | About 7,300 |
 
 Most of the others got home without facing the boss. The bot goes straight from crate to crate, and meets the boss
 after 3 to 6 minutes. Players should take longer.
@@ -496,6 +514,8 @@ choice, but only beating it opens the next level.
 | The Sentry | Slow rings and small fans of shots | A spiral of shots | Anything. It is the first |
 | The Broodmother | Lays nests, up to three at once. Fans of shots, and marks that explode | Swarms called to its side | Enough damage to clear nests as well |
 | The Hive | Rings and fans of shots, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
+| The Bellows | Breathes in to drag you close, then sets off the ground around it. Fans of shots | Breathes out to push you off, then a spiral of shots | A light build, that can run in time |
+| The Governor | Walls of shots with one gap, marks that explode, and cinders called to its side | More walls, and faster | Damage while you line up with the gap |
 | The Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build, or a strong shield |
 | The Ram | Shows a line, then charges along it and throws out shots. Lines of explosions and wide fans | Four quick charges in a row | Heavy hits or burn, as it is armoured |
 

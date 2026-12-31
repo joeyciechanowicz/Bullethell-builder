@@ -1,5 +1,5 @@
 import {
-  BOSS_DISTANCE, BOSSES, type BossAttack, type BossDef, type BossKind, type BossStrike, FIRST_REST, FURIOUS_REST, FURY, MENDING,
+  BOSS_DISTANCE, BOSSES, type BossAttack, type BossDef, type BossKind, type BossStrike, FIRST_REST, FURIOUS_REST, FURY, GAP_STRAY, MENDING,
 } from '../content/bosses.ts';
 import type { EnemyKind } from '../content/enemies.ts';
 import { TICKS_PER_SECOND } from '../content/tuning.ts';
@@ -25,6 +25,8 @@ export interface BossActs {
   shoot(from: Spot, angle: number, speed: number, damage: number): void;
   mark(at: Spot, radius: number, fuse: number, damage: number): void;
   call(kind: EnemyKind, at: Spot, most?: number): void;
+  /** Moves the player towards this spot, or away from it if the distance is below 0. */
+  drag(to: Spot, distance: number): void;
   random(): number;
 }
 
@@ -34,6 +36,8 @@ export class Boss {
   awake = false;
   /** A charge under way, or about to be. */
   rush: { angle: number; aim: number; left: number; charge: Charge } | null = null;
+  /** Drawing the player in, or pushing them away. */
+  breath: { pull: number; left: number; seconds: number } | null = null;
   readonly kind: BossKind;
   readonly body: Enemy;
   private readonly def: BossDef;
@@ -65,9 +69,14 @@ export class Boss {
     const { body } = this;
     if (!this.awake) {
       body.health = Math.min(body.maxHealth, body.health + body.maxHealth * MENDING * DT);
-      this.attack = this.rush = null;
+      this.attack = this.rush = this.breath = null;
       this.left = FIRST_REST;
       return;
+    }
+    if (this.breath) {
+      acts.drag(body, this.breath.pull * DT);
+      this.breath.left -= DT;
+      if (this.breath.left <= 0) this.breath = null;
     }
     if (this.rush) return this.charge(acts);
     this.left -= DT;
@@ -143,6 +152,20 @@ export class Boss {
           const out = body.radius + 40;
           acts.call(strike.enemy, { x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out }, strike.most);
         }
+        return;
+      case 'wall': {
+        // Somewhere near the middle, so there is always time to reach it.
+        const middle = (strike.shots - strike.gap) / 2;
+        const from = Math.round(middle + (acts.random() * 2 - 1) * strike.gap * GAP_STRAY);
+        for (let i = 0; i < strike.shots; i++) {
+          if (i >= from && i < from + strike.gap) continue;
+          const aside = (i - (strike.shots - 1) / 2) * strike.spacing;
+          acts.shoot({ x: body.x - Math.sin(toPlayer) * aside, y: body.y + Math.cos(toPlayer) * aside }, toPlayer, strike.speed, strike.damage);
+        }
+        return;
+      }
+      case 'breath':
+        this.breath = { pull: strike.pull, left: strike.seconds, seconds: strike.seconds };
         return;
       case 'charge':
         this.rush = { angle: toPlayer, aim: strike.aim, left: strike.seconds, charge: strike };

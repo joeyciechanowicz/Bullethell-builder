@@ -25,6 +25,7 @@ export const STORY: Story = {
   opening: 'The Works outlived its makers, and still takes stars apart. You are stranded at its edge.',
   clusters: {
     swarms: 'The Rim',
+    heat: 'The Furnaces',
     drift: 'The Drift',
   },
   levels: {
@@ -46,6 +47,24 @@ export const STORY: Story = {
       before: 'Every swarm on the Rim answers to one warden. It is waiting in the comb.',
       after: 'The Rim falls silent. Deeper in, something starts to build a new warden.',
     },
+    ash: {
+      name: 'Ash Fields',
+      parts: ['Grey flats', 'Smoke line', 'Vent fields'],
+      before: 'The Works melts stars down here, and breathes the heat out through the ground.',
+      after: 'The breathing stops. Below, the pressure begins to climb.',
+    },
+    pipes: {
+      name: 'Pipeworks',
+      parts: ['Feed lines', 'The junction', 'High pressure'],
+      before: 'Everything molten runs through these pipes. Let it out, before it lets itself out.',
+      after: 'The pressure falls. Without it, the Kiln will burn low, and it knows who did it.',
+    },
+    forge: {
+      name: 'The Kiln',
+      parts: ['Slag yard', 'Casting floor', 'The hearth'],
+      before: 'New wardens are cast here. The first of them never left the fire.',
+      after: 'The fire is out. A cold engine wakes in the dark beyond, hungry for plates to press.',
+    },
     old: {
       name: 'Wreckage',
       parts: ['Outskirts', 'Foundry', 'The core'],
@@ -57,6 +76,8 @@ export const STORY: Story = {
     sentry: 'The Sentry',
     brood: 'The Broodmother',
     hive: 'The Hive',
+    bellows: 'The Bellows',
+    governor: 'The Governor',
     kiln: 'The Kiln',
     ram: 'The Ram',
   },

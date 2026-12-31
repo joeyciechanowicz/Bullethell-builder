@@ -21,6 +21,7 @@ export const DROPS: Readonly<Record<EnemyKind, { scrap: number; module: number }
   brute: { scrap: 10, module: 0.25 },
   carrier: { scrap: 5, module: 0.1 },
   nest: { scrap: 15, module: 1 },
+  cinder: { scrap: 2.5, module: 0.04 },
 };
 
 /** While a boss is fighting, only this share of the usual enemies come. */
@@ -30,6 +31,34 @@ export const REHEARSAL = { minutes: 5, crates: 12 };
 
 /** What an enemy's health counts as for effects that take or give a share of it. Bosses have far more than anyone else. */
 export const healthForShares = (kind: FoeKind, most: number): number => (isBoss(kind) ? (most * ENEMIES.brute.health) / FOES[kind].health : most);
+
+/** Cracks in the ground that erupt every so often while you are near. `share` is how much of their health enemies lose. */
+export const VENT = { radius: 85, seconds: 5, fuse: 1.2, damage: 17, share: 0.5, sight: 900 };
+/** Molten bands right across the map. Each cools and flares up by turns. */
+export const CHANNEL = {
+  height: 120,
+  /** Seconds it is safe, the last of them with a warning, and then seconds it is not. */
+  safe: 3,
+  warning: 0.9,
+  hot: 1.9,
+  /** For the player, every so many seconds. */
+  damage: 9,
+  every: 0.35,
+  /** Burn for enemies, as a share of their health each second. */
+  burn: 0.9,
+};
+/** Valves turn for as long as you stay near, and slowly turn back when you leave. */
+export const VALVE = {
+  reach: 115,
+  seconds: 12,
+  /** Seconds it loses in each second you are away. */
+  slip: 0.35,
+  /** Multiply how fast enemies come and how many there can be, while it turns. */
+  rate: 2.6,
+  most: 1.4,
+  /** The steam that comes out at the end. It only hurts enemies. */
+  steam: { radius: 340, share: 0.7 },
+};
 
 export const CRATE_CHOICES = 3;
 export const CRATE_SECONDS = 1.2;

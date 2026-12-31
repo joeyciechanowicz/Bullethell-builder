@@ -115,7 +115,9 @@ interface Hud {
   /** 1 on setting out, and higher the longer you stay. */
   danger: number;
   /** How many keep the lair shut. */
+  /** What keeps the lair shut. */
   nests: number;
+  valves: number;
   /** Share of its health left, while it is fighting. */
   boss: number | null;
 }
@@ -138,7 +140,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
       ...place, seed: Math.random() * 2 ** 32, boss: rehearse ?? loot.boss, rehearse: rehearse !== null, legendaries: practice ? [] : loot.legendaries,
     }),
   );
-  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, boss: null });
+  const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, valves: run.valvesLeft.length, boss: null });
   const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [note, setNote] = useState<Prize | null>(null);
@@ -179,7 +181,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         const { zone, health, haul, player, boss } = run;
         setHud({
           zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
-          scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger, nests: run.nestsLeft.length,
+          scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger, nests: run.nestsLeft.length, valves: run.valvesLeft.length,
           boss: boss?.awake ? boss.body.health / boss.body.maxHealth : null,
         });
         parent.dataset.player = `${Math.round(player.x)},${Math.round(player.y)}`;
@@ -227,6 +229,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
           {hud.boss === null ? (
             <small title="Enemies get tougher and drop more the longer you stay">
               {hud.nests > 0 && `${hud.nests} ${hud.nests === 1 ? 'nest' : 'nests'} left. `}
+              {hud.valves > 0 && `${hud.valves} ${hud.valves === 1 ? 'valve' : 'valves'} left. `}
               Danger {Math.round(hud.danger * 100)}%
             </small>
           ) : (

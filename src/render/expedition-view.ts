@@ -1,7 +1,7 @@
 import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
-import type { Expedition } from '../sim/combat/expedition.ts';
+import { channelState, type Expedition } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
-import { CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT } from '../sim/content/expedition.ts';
+import { CHANNEL, CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, VALVE, VENT } from '../sim/content/expedition.ts';
 import type { LevelId } from '../sim/content/levels.ts';
 import type { Prize } from '../sim/content/loot.ts';
 import { createRandom } from '../sim/random.ts';
@@ -15,11 +15,16 @@ const COLORS: Readonly<Record<LevelId, readonly [number, number, number]>> = {
   plain: [0x5cf2d6, 0x6fd4ff, 0x9d9bff],
   nests: [0xffd08a, 0xff9a5c, 0xff6f5c],
   swarm: [0xffe45c, 0xffb03c, 0xff7ab8],
+  ash: [0xb9b2c9, 0xffa07a, 0xff7a4a],
+  pipes: [0x7fe0c8, 0x8fc8ff, 0xffb066],
+  forge: [0xffb066, 0xff8a3c, 0xff5c3c],
   old: [0x5cf2d6, 0xffb066, 0xff5c8a],
 };
 const LAIR = 0xff4a4a;
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
+const MOLTEN = 0xff6a2c;
+const VALVE_COLOR = 0x8fe8ff;
 const SCRAP = 0xb9b2c9;
 const CORE = 0xff5c8a;
 export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0xd8d2e6, rare: 0x6fb4ff, epic: 0xd58cff, legendary: 0xffb02e };
@@ -27,7 +32,7 @@ export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0x
 const CRATE_SIGHT = 1300;
 /** More than any screen shows from the player to its edge. */
 const PICKUP_SIGHT = 900;
-const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12 };
+const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12, cinder: 160 };
 
 export class ExpeditionView extends BattleView<Expedition> {
   private time = 0;
@@ -48,13 +53,36 @@ export class ExpeditionView extends BattleView<Expedition> {
 
   protected override drawGround(): void {
     super.drawGround();
-    const { crates, exits, pickups, player, size, nestsLeft } = this.arena;
+    const { crates, exits, pickups, player, size, lairShut, channels, valves } = this.arena;
     const g = this.ground;
     const beat = (Math.sin(this.time * 4) + 1) / 2;
     // The way into the lair, for as long as it is shut.
-    if (nestsLeft.length > 0) {
+    if (lairShut) {
       for (const [y, alpha] of [[LAIR_HEIGHT - 14, 0.5], [LAIR_HEIGHT, 0.9]]) g.moveTo(0, y).lineTo(size.width, y).stroke({ width: 10, color: LAIR, alpha });
       for (let x = 40; x < size.width; x += 80) g.moveTo(x - 18, LAIR_HEIGHT + 6).lineTo(x + 18, LAIR_HEIGHT - 20).stroke({ width: 6, color: LAIR, alpha: 0.9 });
+    }
+    for (const channel of channels) {
+      if (Math.abs(channel.y - player.y) > PICKUP_SIGHT) continue;
+      const state = channelState(channel);
+      const top = channel.y - CHANNEL.height / 2;
+      const alpha = state === 'hot' ? 0.5 + beat * 0.08 : state === 'warning' ? 0.12 + 0.14 * ((Math.sin(this.time * 14) + 1) / 2) : 0.07;
+      g.rect(0, top, size.width, CHANNEL.height).fill({ color: MOLTEN, alpha });
+      for (const y of [top, top + CHANNEL.height]) g.moveTo(0, y).lineTo(size.width, y).stroke({ width: 3, color: MOLTEN, alpha: state === 'safe' ? 0.45 : 1 });
+      // Fills up from the middle until it flares.
+      if (state !== 'hot') {
+        const half = (CHANNEL.height / 2) * (channel.clock / CHANNEL.safe);
+        g.rect(0, channel.y - half, size.width, half * 2).fill({ color: MOLTEN, alpha: 0.08 });
+      }
+    }
+    for (const { x, y, open, progress } of valves) {
+      const color = open ? 0x4a4159 : VALVE_COLOR;
+      const turn = (progress / VALVE.seconds) * Math.PI * 4;
+      g.circle(x, y, 30).fill({ color, alpha: 0.12 }).stroke({ width: 5, color });
+      for (let i = 0; i < 4; i++) {
+        const angle = turn + (i * Math.PI) / 2;
+        g.moveTo(x, y).lineTo(x + Math.cos(angle) * 30, y + Math.sin(angle) * 30).stroke({ width: 4, color });
+      }
+      if (!open) this.dial(x, y, VALVE.reach, progress / VALVE.seconds, VALVE_COLOR);
     }
     for (const { x, y, open, progress } of crates) {
       const color = open ? 0x4a4159 : CRATE;
@@ -91,10 +119,11 @@ export class ExpeditionView extends BattleView<Expedition> {
   }
 
   protected drawMarkers(): void {
-    const { crates, exits, pickups, player, zone, boss, nestsLeft } = this.arena;
+    const { crates, exits, pickups, player, zone, boss, nestsLeft, valvesLeft } = this.arena;
     if (boss) this.pointAtEnemy(boss.body, 1.8);
     const far = (p: { x: number; y: number }) => Math.hypot(p.x - player.x, p.y - player.y);
     if (nestsLeft.length > 0) this.pointAtEnemy(nestsLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), 1.5);
+    if (valvesLeft.length > 0) this.pointAt({ ...valvesLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), radius: 0 }, VALVE_COLOR, 1.5);
     for (const crate of crates) if (!crate.open && far(crate) < CRATE_SIGHT) this.pointAt({ ...crate, radius: 0 }, CRATE);
     for (const p of pickups) if (p.kind === 'module' && p.found.tier === 'legendary') this.pointAt({ ...p, radius: 0 }, TIER_COLORS.legendary, 1.5);
     const exit = exits.reduce((a, b) => (far(b) < far(a) ? b : a), exits[zone]);
@@ -144,7 +173,7 @@ const hexagon = (x: number, y: number, radius: number) =>
   Array.from({ length: 6 }, (_, i) => [x + Math.cos((i * Math.PI) / 3) * radius, y + Math.sin((i * Math.PI) / 3) * radius]).flat();
 
 /** Faint shapes on the floor that make each level look its own. Nothing here gets in anyone's way. */
-function scenery(g: Graphics, { size, haul, nestsLeft }: Expedition, colorAt: (y: number) => number): void {
+function scenery(g: Graphics, { size, haul, nestsLeft, vents, valves }: Expedition, colorAt: (y: number) => number): void {
   const random = createRandom(5);
   switch (haul.level) {
     case 'plain':
@@ -169,6 +198,58 @@ function scenery(g: Graphics, { size, haul, nestsLeft }: Expedition, colorAt: (y
       for (let y = 150; y < size.height; y += 160) {
         const x = random() * size.width;
         g.ellipse(x, y, 26 + random() * 30, 14 + random() * 14).fill({ color: 0x000000, alpha: 0.5 }).stroke({ width: 3, color: colorAt(y), alpha: 0.28 });
+      }
+      return;
+    case 'ash':
+      // Drifts of ash, and a cracked mound around each vent.
+      for (let y = 120; y < size.height; y += 85) {
+        const [x, width] = [random() * size.width, 120 + random() * 260];
+        g.moveTo(x - width / 2, y).quadraticCurveTo(x, y - 20 - random() * 34, x + width / 2, y).stroke({ width: 3, color: colorAt(y), alpha: 0.2 });
+      }
+      for (const { x, y } of vents) {
+        g.circle(x, y, VENT.radius).stroke({ width: 2, color: MOLTEN, alpha: 0.4 });
+        g.circle(x, y, 20).fill({ color: 0x000000, alpha: 0.6 }).stroke({ width: 4, color: MOLTEN, alpha: 0.75 });
+        for (let i = 0; i < 6; i++) {
+          const angle = (i + random() * 0.6) * (Math.PI / 3);
+          const [toX, toY] = [Math.cos(angle), Math.sin(angle)];
+          const reach = 44 + random() * 32;
+          g.moveTo(x + toX * 22, y + toY * 22).lineTo(x + toX * reach, y + toY * reach).stroke({ width: 3, color: MOLTEN, alpha: 0.45 });
+        }
+      }
+      return;
+    case 'pipes': {
+      // Pipes running the whole way, with a branch to every valve.
+      const mains = [0.08, 0.3, 0.7, 0.92].map((share) => share * size.width);
+      const pipe = (fromX: number, fromY: number, toX: number, toY: number, color: number) => {
+        g.moveTo(fromX, fromY).lineTo(toX, toY).stroke({ width: 26, color, alpha: 0.07 });
+        const [aside, down] = fromX === toX ? [13, 0] : [0, 13];
+        for (const side of [-1, 1]) g.moveTo(fromX + aside * side, fromY + down * side).lineTo(toX + aside * side, toY + down * side).stroke({ width: 2, color, alpha: 0.24 });
+      };
+      for (let y = LAIR_HEIGHT; y < size.height; y += 260) {
+        const color = colorAt(y + 1);
+        mains.forEach((x) => {
+          pipe(x, y, x, Math.min(size.height, y + 260), color);
+          g.rect(x - 19, y - 8, 38, 16).fill({ color, alpha: 0.1 }).stroke({ width: 2, color, alpha: 0.3 });
+        });
+        const first = Math.floor(random() * 3);
+        pipe(mains[first] + 13, y + 130, mains[first + 1] - 13, y + 130, color);
+      }
+      for (const { x, y } of valves) {
+        const nearest = mains.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a));
+        pipe(x, y, nearest, y, VALVE_COLOR);
+      }
+      return;
+    }
+    case 'forge':
+      // Plates of the casting floor.
+      for (let y = LAIR_HEIGHT, row = 0; y < size.height; y += 150, row++) {
+        const color = colorAt(y + 1);
+        g.moveTo(0, y).lineTo(size.width, y).stroke({ width: 2, color, alpha: 0.18 });
+        for (let x = row % 2 ? 100 : 0; x < size.width; x += 200) {
+          g.moveTo(x, y).lineTo(x, y + 150).stroke({ width: 2, color, alpha: 0.18 });
+          if (random() < 0.16) g.rect(x + 8, y + 8, 184, 134).fill({ color, alpha: 0.07 });
+          for (const [dx, dy] of [[14, 14], [186, 136]]) g.circle(x + dx, y + dy, 4).fill({ color, alpha: 0.25 });
+        }
       }
       return;
     case 'swarm':

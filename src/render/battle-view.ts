@@ -15,17 +15,26 @@ const LOOKS: Readonly<Record<FoeKind, { color: string; points: [number, number][
   brute: { color: '#ff8a3c', points: polygon(6) },
   carrier: { color: '#ffc04f', points: polygon(5) },
   nest: { color: '#ff9a5c', points: star(10, 0.8) },
+  cinder: { color: '#ff6a2c', points: [[1.2, 0], [0.1, 0.95], [-0.9, 0.6], [-0.5, 0], [-0.9, -0.6], [0.1, -0.95]] },
   sentry: { color: '#6fd4ff', points: star(4, 0.7) },
   brood: { color: '#ff9a5c', points: star(6, 0.78) },
   hive: { color: '#ff4f7b', points: star(8, 0.72) },
+  bellows: { color: '#ffb066', points: star(7, 0.6) },
+  governor: { color: '#7fe0c8', points: star(12, 0.84) },
   kiln: { color: '#ff7a3c', points: star(5, 0.62) },
   ram: { color: '#c9b8ff', points: [[1.15, 0], [0.45, 0.6], [-0.2, 1], [-0.95, 0.7], [-0.6, 0], [-0.95, -0.7], [-0.2, -1], [0.45, -0.6]] },
 };
 const FOE_KINDS = [...ENEMY_KINDS, ...BOSS_KINDS];
 /** What bosses are about to do to the ground. */
 const DANGER = 0xff4a4a;
+/** The same for what hurts enemies as well. */
+const SHARED_DANGER = 0xffa03c;
+/** Rings that show which way a boss is breathing. */
+const BREATHS = 4;
+const BREATH_REACH = 420;
 /** Bosses glow this much while furious. */
 const FURIOUS = 0xffa0a0;
+const STEAM = 0xd8f4ff;
 const ENEMY_SHOT = '#ff8fd0';
 const MAX_ENEMY_SHOTS = 300;
 const BURNING = 0xffb066;
@@ -108,7 +117,7 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       if (this.arcs.length >= MOST_ARCS) break;
       this.arcs.push({ ...arc, age: 0, bends: [0, 1, 2].map(() => (Math.random() * 2 - 1) * ARC_STRAY) });
     }
-    for (const mark of result.landed) this.addWave(mark.radius, DANGER, mark);
+    for (const mark of result.landed) this.addWave(mark.radius, mark.damage === 0 ? STEAM : mark.share ? SHARED_DANGER : DANGER, mark);
     for (const radius of result.pulses) this.addWave(radius, BUBBLE_COLOR);
     if (this.arena.shield.caught) this.caught = 1;
     this.pain = Math.min(1, this.pain + result.hurt / 25);
@@ -160,13 +169,22 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
   protected override drawGround(): void {
     const { marks, boss } = this.arena;
     const g = this.ground;
-    for (const { x, y, radius, fuse, left } of marks) {
+    for (const { x, y, radius, fuse, left, share } of marks) {
+      const color = share ? SHARED_DANGER : DANGER;
       // Fills up until it goes off.
-      g.circle(x, y, radius).fill({ color: DANGER, alpha: 0.1 }).stroke({ width: 2.5, color: DANGER, alpha: 0.8 });
-      g.circle(x, y, radius * (1 - left / fuse)).fill({ color: DANGER, alpha: 0.22 });
+      g.circle(x, y, radius).fill({ color, alpha: 0.1 }).stroke({ width: 2.5, color, alpha: 0.8 });
+      g.circle(x, y, radius * (1 - left / fuse)).fill({ color, alpha: 0.22 });
     }
     if (!boss) return;
     const { x, y, radius } = boss.body;
+    if (boss.breath) {
+      const { pull, left, seconds } = boss.breath;
+      for (let i = 0; i < BREATHS; i++) {
+        const along = ((seconds - left) * 0.9 + i / BREATHS) % 1;
+        const out = pull > 0 ? 1 - along : along;
+        g.circle(x, y, radius + out * BREATH_REACH).stroke({ width: 3, color: LOOKS[boss.kind].color, alpha: 0.45 * Math.sin(along * Math.PI) });
+      }
+    }
     if (boss.rush && boss.rush.aim > 0) {
       const { angle, charge } = boss.rush;
       const far = charge.speed * charge.seconds + radius;

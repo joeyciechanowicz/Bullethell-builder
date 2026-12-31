@@ -12,6 +12,10 @@ export type BossStrike =
   | { kind: 'lines'; arms: number; step: number; radius: number; fuse: number; damage: number }
   /** More enemies, beside the boss. Never more than `most` of them at once, if it says so. */
   | { kind: 'call'; enemy: EnemyKind; count: number; most?: number }
+  /** A wall of shots, moving towards the player with one gap in it. */
+  | { kind: 'wall'; shots: number; spacing: number; gap: number; speed: number; damage: number }
+  /** Drags the player towards it at `pull` units per second, or pushes them away if that is below 0. */
+  | { kind: 'breath'; pull: number; seconds: number }
   /** Shows where it will go for `aim` seconds, then rushes there and throws out shots where it stops. */
   | { kind: 'charge'; aim: number; speed: number; seconds: number; shots: number; shotSpeed: number; damage: number };
 
@@ -37,7 +41,7 @@ export interface BossDef extends FoeDef {
   attacks: readonly BossAttack[];
 }
 
-export type BossKind = 'sentry' | 'brood' | 'hive' | 'kiln' | 'ram';
+export type BossKind = 'sentry' | 'brood' | 'hive' | 'bellows' | 'governor' | 'kiln' | 'ram';
 
 export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
   sentry: {
@@ -82,6 +86,35 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
       { wind: 0.9, beats: 26, every: 0.13, rest: 2, furious: true, strike: { kind: 'ring', shots: 3, speed: 165, damage: 7, turn: 0.31 } },
     ],
   },
+  bellows: {
+    hint: 'It breathes in and drags you close, then sets off the ground around it. Run before it does',
+    radius: 50,
+    speed: 40,
+    health: 2700,
+    armour: 0,
+    touchDamage: 20,
+    attacks: [
+      { wind: 0.8, beats: 1, every: 1.7, rest: 0.1, strike: { kind: 'breath', pull: 120, seconds: 1.7 } },
+      { wind: 0.3, beats: 3, every: 0.28, rest: 1.8, strike: { kind: 'lines', arms: 11, step: 70, radius: 52, fuse: 1.15, damage: 19 } },
+      { wind: 0.8, beats: 4, every: 0.55, rest: 1.8, strike: { kind: 'fan', shots: 6, spread: 1.2, speed: 190, damage: 7 } },
+      { wind: 0.8, beats: 1, every: 0.1, rest: 0.1, furious: true, strike: { kind: 'breath', pull: -110, seconds: 3.2 } },
+      { wind: 0.2, beats: 20, every: 0.15, rest: 2, furious: true, strike: { kind: 'ring', shots: 4, speed: 160, damage: 7, turn: 0.27 } },
+    ],
+  },
+  governor: {
+    hint: 'It sends walls of shots at you. Each has one gap, and you have to be in it',
+    radius: 48,
+    speed: 35,
+    health: 2800,
+    armour: 1,
+    touchDamage: 20,
+    attacks: [
+      { wind: 0.9, beats: 4, every: 1.25, rest: 1.8, strike: { kind: 'wall', shots: 23, spacing: 40, gap: 4, speed: 165, damage: 9 } },
+      { wind: 0.8, beats: 3, every: 0.9, rest: 1.8, strike: { kind: 'marks', count: 4, spread: 220, radius: 72, fuse: 1.2, damage: 19 } },
+      { wind: 0.8, beats: 1, every: 0.6, rest: 2, strike: { kind: 'call', enemy: 'cinder', count: 5, most: 8 } },
+      { wind: 0.9, beats: 7, every: 0.8, rest: 2, furious: true, strike: { kind: 'wall', shots: 23, spacing: 40, gap: 4, speed: 185, damage: 9 } },
+    ],
+  },
   kiln: {
     hint: 'It sets the ground off under you. Travel light, or bring a strong shield',
     radius: 50,
@@ -118,6 +151,9 @@ export type FoeKind = EnemyKind | BossKind;
 /** Everyone there is to fight. */
 export const FOES: Readonly<Record<FoeKind, FoeDef>> = { ...ENEMIES, ...BOSSES };
 export const isBoss = (kind: FoeKind): kind is BossKind => kind in BOSSES;
+
+/** How far to the side the middle of a gap can be, as a multiple of its width. */
+export const GAP_STRAY = 1;
 
 /** Below this share of its health a boss is furious: it has another attack, and rests less. */
 export const FURY = 0.5;

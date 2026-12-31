@@ -1,7 +1,7 @@
 import type { Commands } from '../src/sim/combat/arena.ts';
-import { Expedition } from '../src/sim/combat/expedition.ts';
+import { channelState, Expedition } from '../src/sim/combat/expedition.ts';
 import { FOES } from '../src/sim/content/bosses.ts';
-import { LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
+import { CHANNEL, LAIR_HEIGHT, VALVE } from '../src/sim/content/expedition.ts';
 import { TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 
 export interface Plan {
@@ -34,8 +34,9 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
   const module = run.pickups.filter((p) => p.kind === 'module' && far(p) < DETOUR).sort((a, b) => far(a) - far(b))[0];
   // Nests are cleared along the way, from a little distance.
   const nest = zones === null ? undefined : run.nestsLeft.filter((n) => run.zoneAt(n.y) < zones).sort((a, b) => b.y - a.y)[0];
-  const next = crate && nest ? (crate.y > nest.y ? crate : nest) : (crate ?? nest);
-  if (next && next === nest && far(nest) < 190) return circle(run, nest);
+  const valve = zones === null ? undefined : run.valvesLeft.filter((v) => v.zone < zones).sort((a, b) => b.y - a.y)[0];
+  const next = [crate, nest, valve].filter((s) => s !== undefined).sort((a, b) => b.y - a.y)[0];
+  if (nest && next === nest && far(nest) < 190) return watchOut(run, circle(run, nest));
   const goal = (zones === null ? undefined : module) ?? next ?? (boss && zones !== null && !run.haul.boss ? { x: run.size.width / 2, y: LAIR_HEIGHT - 60 } : null) ?? [...run.exits].sort((a, b) => far(a) - far(b))[0];
   const distance = far(goal);
   let moveX = distance > 12 ? (goal.x - player.x) / distance : 0;
@@ -55,6 +56,33 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
   if (crowd > 0.002 && distance > 30) {
     const turn = player.x > run.size.width / 2 ? 1 : -1;
     moveX -= turn * 0.7;
+  }
+  // Dodges about while turning a valve, but not away from it.
+  if (next && next === valve && distance < VALVE.reach) {
+    const back = (distance / VALVE.reach) ** 2 * 2;
+    moveX += ((goal.x - player.x) / Math.max(1, distance)) * back;
+    moveY += ((goal.y - player.y) / Math.max(1, distance)) * back;
+  }
+  return watchOut(run, { moveX, moveY });
+}
+
+/** Keeps out of whatever is about to blow up, and waits at hot channels. */
+function watchOut({ player, marks, channels, speed }: Expedition, { moveX, moveY }: Commands): Commands {
+  for (const m of marks) {
+    const gap = Math.hypot(player.x - m.x, player.y - m.y);
+    if (m.damage === 0 || gap > m.radius + 30) continue;
+    moveX += ((player.x - m.x) / Math.max(1, gap)) * 3;
+    moveY += ((player.y - m.y) / Math.max(1, gap)) * 3;
+  }
+  for (const c of channels) {
+    const gap = c.y - player.y;
+    const half = CHANNEL.height / 2;
+    if (Math.abs(gap) > half + 40) continue;
+    const left = CHANNEL.safe - c.clock;
+    const inside = Math.abs(gap) < half;
+    // The rest of the way across, or else back the way it came.
+    if (inside) moveY = channelState(c) === 'safe' && Math.abs(moveY) > 0.1 ? Math.sign(moveY) : gap > 0 ? -1 : 1;
+    else if (left < (CHANNEL.height + 60) / speed && Math.sign(moveY) === Math.sign(gap)) moveY = -Math.sign(gap) * 0.3;
   }
   return { moveX, moveY };
 }
@@ -81,9 +109,11 @@ function duel(run: Expedition): Commands {
     const angle = (i / DIRECTIONS) * Math.PI * 2;
     const [moveX, moveY] = i === DIRECTIONS ? [0, 0] : [Math.cos(angle), Math.sin(angle)];
     let cost = 0;
+    const toBody = Math.hypot(body.x - player.x, body.y - player.y) || 1;
+    const pull = (boss!.breath?.pull ?? 0) / toBody;
     for (const t of LOOK_AHEAD) {
-      const x = player.x + moveX * speed * t;
-      const y = player.y + moveY * speed * t;
+      const x = player.x + (moveX * speed + (body.x - player.x) * pull) * t;
+      const y = player.y + (moveY * speed + (body.y - player.y) * pull) * t;
       for (const s of near) if (Math.hypot(s.x + s.vx * t - x, s.y + s.vy * t - y) < 32) cost += 3;
       for (const m of marks) if (m.left > t - 0.1 && Math.hypot(m.x - x, m.y - y) < m.radius + 8) cost += 4 / (0.3 + m.left);
       for (const e of crowd) {

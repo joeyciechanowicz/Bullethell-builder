@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { bank, startingLoot } from '../src/sim/collection.ts';
 import { Expedition } from '../src/sim/combat/expedition.ts';
-import { BOSS_KINDS, type BossKind, BOSSES, FURY, isBoss } from '../src/sim/content/bosses.ts';
+import { BOSS_KINDS, type BossKind, BOSS_DISTANCE, BOSSES, FURY, GAP_STRAY, isBoss } from '../src/sim/content/bosses.ts';
 import { LAIR_HEIGHT } from '../src/sim/content/expedition.ts';
 import { LEVEL_IDS, type LevelId, LEVELS } from '../src/sim/content/levels.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
@@ -99,13 +99,16 @@ describe('bosses', () => {
   });
 
   test('each has its own way to fight', () => {
-    const [sentry, brood, hive, kiln, ram] = BOSS_KINDS.map((kind) => habits(face(kind), 14));
+    const [sentry, brood, hive, bellows, governor, kiln, ram] = BOSS_KINDS.map((kind) => habits(face(kind), 20));
     expect(sentry).toMatchObject({ marks: 0, charges: 0 });
     expect(sentry.called.size).toBe(0);
     expect(brood.called.size).toBeGreaterThanOrEqual(3);
     expect(brood.marks).toBeGreaterThanOrEqual(2);
     expect(hive.called.size).toBeGreaterThanOrEqual(7);
     expect(hive.marks).toBe(0);
+    expect(bellows.marks).toBeGreaterThanOrEqual(11);
+    expect(governor.shots).toBeGreaterThan(30);
+    expect(governor.called.size).toBeGreaterThanOrEqual(3);
     expect(kiln.marks).toBeGreaterThanOrEqual(3);
     expect(kiln.charges).toBe(0);
     expect(ram.charges).toBeGreaterThanOrEqual(2);
@@ -150,6 +153,42 @@ describe('bosses', () => {
         if (strike.kind === 'marks') expect(slowest * strike.fuse).toBeGreaterThan(strike.radius);
       }
     }
+  });
+
+  test('the Bellows drags you in, but never all the way, and pushes you off when furious', () => {
+    const moved = (furious: boolean) => {
+      const run = face('bellows');
+      if (furious) wound(run, FURY - 0.01);
+      const gap = () => Math.hypot(run.player.x - run.boss!.body.x, run.player.y - run.boss!.body.y);
+      const wanted = (pull = 0) => (furious ? pull < 0 : pull > 0);
+      while (!wanted(run.boss!.breath?.pull)) watch(run, 1 / TICKS_PER_SECOND, () => {});
+      const before = gap();
+      let nearest = before;
+      while (run.boss!.breath) watch(run, 1 / TICKS_PER_SECOND, () => (nearest = Math.min(nearest, gap())));
+      return { by: gap() - before, nearest };
+    };
+    expect(moved(false).by).toBeLessThan(-60);
+    expect(moved(false).nearest).toBeGreaterThan(BOSSES.bellows.radius + PLAYER_RADIUS);
+    expect(moved(true).by).toBeGreaterThan(60);
+  });
+
+  test('a wall of shots has one gap, which even a heavy build can reach in time', () => {
+    const slowest = 95;
+    for (const { attacks } of Object.values(BOSSES)) {
+      for (const { strike } of attacks) {
+        if (strike.kind !== 'wall') continue;
+        const furthest = (GAP_STRAY * strike.gap + 0.5) * strike.spacing;
+        const room = ((strike.gap + 1) / 2) * strike.spacing - PLAYER_RADIUS - 5;
+        expect((slowest * BOSS_DISTANCE) / strike.speed).toBeGreaterThan(furthest - room);
+      }
+    }
+    const run = face('governor');
+    while (run.enemyShots.length === 0) watch(run, 1 / TICKS_PER_SECOND, () => {});
+    const { x, y } = run.boss!.body;
+    const angle = Math.atan2(run.enemyShots[0].vy, run.enemyShots[0].vx);
+    const along = run.enemyShots.map((s) => (s.y - y) * Math.cos(angle) - (s.x - x) * Math.sin(angle)).sort((a, b) => a - b);
+    const gaps = along.slice(1).map((at, i) => Math.round((at - along[i]) / 40));
+    expect(gaps.filter((gap) => gap > 1)).toEqual([5]);
   });
 
   test('a charge goes where it showed it would', () => {
