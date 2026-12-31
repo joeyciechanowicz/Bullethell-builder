@@ -237,7 +237,7 @@ describe('bosses', () => {
 
   test('where bosses take turns, the same one waits until you beat it and get home', () => {
     const loot = startingLoot();
-    const haul = { level: 'old' as LevelId, scrap: 0, cores: 0, modules: [], legendary: null };
+    const haul = { level: 'old' as LevelId, threat: 1, scrap: 0, cores: 0, modules: [], legendary: null };
     expect(LEVELS.old.bosses).toContain(loot.boss);
     expect(bank(loot, { ...haul, boss: null }).boss).toBe(loot.boss);
     const after = bank(loot, { ...haul, boss: loot.boss });
@@ -254,12 +254,12 @@ describe('bosses', () => {
       return explore(run, { zones: 3, boss: true, careful: 0 }, 150).haul.boss === kind;
     });
     expect(wins.length).toBeGreaterThan(0);
-  }, 20_000);
+  });
 
   test.each(['hive', 'kiln', 'ram'] as const)('basic gear without boosts cannot beat %s', (kind) => {
     const basic = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 1000, rehearse(kind));
     for (const { boost } of basic.boosts.list) basic.boosts.take({ boost, level: 0 });
     for (const crate of basic.crates) crate.open = true;
     expect(explore(basic, { zones: 3, boss: true, careful: 0, plain: true }, 60).haul.boss).toBeNull();
-  }, 20_000);
+  });
 });

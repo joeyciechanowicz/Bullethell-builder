@@ -1,6 +1,6 @@
 import type { Haul } from './combat/expedition.ts';
 import type { BossKind } from './content/bosses.ts';
-import { isLootModule, LEVEL_IDS, type LevelId, LEVELS } from './content/levels.ts';
+import { type ClusterId, CLUSTERS, isLootModule, LEVEL_IDS, type LevelId, LEVELS } from './content/levels.ts';
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
@@ -27,14 +27,14 @@ export interface Loot {
   traits: Partial<Record<ModuleId, readonly Trait[]>>;
   /** How far each part of the suit has come. */
   suit: SuitLevels;
-  /** Levels whose boss you beat and then got home from. */
-  beaten: readonly LevelId[];
+  /** The highest Threat at which you beat each level: its boss, and then the way home. */
+  beaten: Readonly<Partial<Record<LevelId, number>>>;
   /** Where bosses take turns, who waits next. Stays until you beat it and get home. */
   boss: BossKind;
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: [], boss: 'kiln' });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {}, boss: 'kiln' });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -61,7 +61,7 @@ export function bank(loot: Loot, haul: Haul): Loot {
     else modules[module] = withCopy(had, gradeOf(tier));
   }
   const legendaries = haul.legendary && !loot.legendaries.includes(haul.legendary) ? [...loot.legendaries, haul.legendary] : loot.legendaries;
-  const beaten = haul.boss && !loot.beaten.includes(haul.level) ? [...loot.beaten, haul.level] : loot.beaten;
+  const beaten = haul.boss && !hasBeaten(loot, haul) ? { ...loot.beaten, [haul.level]: haul.threat } : loot.beaten;
   return { ...loot, modules, legendaries, scrap, cores: loot.cores + haul.cores, beaten, boss: nextBoss(loot.boss, haul) };
 }
 
@@ -71,14 +71,36 @@ function nextBoss(waiting: BossKind, { level, boss }: Haul): BossKind {
   return boss && bosses.length > 1 ? bosses[(bosses.indexOf(boss) + 1) % bosses.length] : waiting;
 }
 
-/** Each level opens once the one before it is beaten. */
-export function isOpen(loot: Loot, level: LevelId): boolean {
-  const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
-  return !before || loot.beaten.includes(before) || loot.beaten.includes(level);
+/** A level, and how hard it is made. */
+export interface Place {
+  level: LevelId;
+  threat: number;
 }
 
-/** The first level you have yet to beat, or the last of all. */
-export const nextLevel = (loot: Loot): LevelId => LEVEL_IDS.find((level) => !loot.beaten.includes(level)) ?? LEVEL_IDS[LEVEL_IDS.length - 1];
+export const hasBeaten = (loot: Loot, { level, threat }: Place): boolean => (loot.beaten[level] ?? 0) >= threat;
+
+/** The highest Threat a cluster can be played at: one more than all of it has been beaten at. */
+export function openThreat(loot: Loot, cluster: ClusterId): number {
+  const { levels } = CLUSTERS.find(({ id }) => id === cluster)!;
+  return 1 + Math.min(...levels.map((level) => loot.beaten[level] ?? 0));
+}
+
+/** Each level opens once the one before it is beaten. At a higher Threat, all of a cluster opens at once. */
+export function isOpen(loot: Loot, { level, threat }: Place): boolean {
+  if (threat > 1) return threat <= openThreat(loot, LEVELS[level].cluster);
+  const before = LEVEL_IDS[LEVEL_IDS.indexOf(level) - 1];
+  return !before || loot.beaten[before] !== undefined || loot.beaten[level] !== undefined;
+}
+
+/** Where to go next: whatever is left of this cluster at this Threat, then new levels, then more Threat. */
+export function nextPlace(loot: Loot, { level, threat }: Place = { level: LEVEL_IDS[0], threat: 1 }): Place {
+  const { cluster } = LEVELS[level];
+  const mates = CLUSTERS.find(({ id }) => id === cluster)!.levels;
+  const left = mates.find((id) => !hasBeaten(loot, { level: id, threat }));
+  if (left) return { level: left, threat };
+  const unseen = LEVEL_IDS.find((id) => loot.beaten[id] === undefined);
+  return unseen ? { level: unseen, threat: 1 } : { level: mates[0], threat: openThreat(loot, cluster) };
+}
 
 /** Whether you can build with it. Modules that are never loot, such as conduits, are there for everyone. */
 export function owned(loot: Loot, module: ModuleId): boolean {

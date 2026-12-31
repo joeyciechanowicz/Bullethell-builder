@@ -60,18 +60,24 @@ export const OWN_LEGENDARY: Readonly<Partial<Record<BossKind, ModuleId>>> = { hi
 /** How often a boss leaves a legendary, once you have one. */
 const LEGENDARY_CHANCE = 1 / 3;
 
-/** What a boss could still leave. Those with no boss of their own come from any, once you have its own. */
-export function legendariesFrom(boss: BossKind, have: readonly ModuleId[]): ModuleId[] {
+/** Left by any boss, but only from this Threat on. */
+export const FROM_THREAT: Readonly<Partial<Record<ModuleId, number>>> = { 'echo-chamber': 3 };
+
+/** What a boss could still leave: its own first. Those that belong to nobody yet come after that. */
+export function legendariesFrom(boss: BossKind, have: readonly ModuleId[], threat = 1): ModuleId[] {
   const own = OWN_LEGENDARY[boss];
-  if (!own) return [];
-  if (!have.includes(own)) return [own];
+  if (own && !have.includes(own)) return [own];
   const taken = Object.values(OWN_LEGENDARY);
-  return LEGENDARIES.filter((module) => !taken.includes(module) && !have.includes(module));
+  return LEGENDARIES.filter((module) => {
+    if (taken.includes(module) || have.includes(module)) return false;
+    const from = FROM_THREAT[module];
+    return from === undefined ? own !== undefined : threat >= from;
+  });
 }
 
 /** What a boss leaves behind. Your first is certain, and none ever turns up twice. */
-export function rollLegendary(boss: BossKind, have: readonly ModuleId[], random: () => number): ModuleId | null {
-  const left = legendariesFrom(boss, have);
+export function rollLegendary(boss: BossKind, have: readonly ModuleId[], random: () => number, threat = 1): ModuleId | null {
+  const left = legendariesFrom(boss, have, threat);
   if (left.length === 0 || (have.length > 0 && random() >= LEGENDARY_CHANCE)) return null;
   return pick(left, random);
 }

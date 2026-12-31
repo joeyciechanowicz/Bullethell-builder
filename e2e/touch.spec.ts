@@ -271,7 +271,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await page.addInitScript(({ modules, legendaries, beaten }) => {
     localStorage.setItem('gun-builder.mode', '"gear"');
     localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, legendaries, beaten, started: true }));
-  }, { modules, legendaries: LEGENDARIES.slice(0, 1), beaten: LEVEL_IDS });
+  }, { modules, legendaries: LEGENDARIES.slice(0, 1), beaten: Object.fromEntries(LEVEL_IDS.map((id) => [id, 88])) });
   await page.goto('/');
   expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
   await everyGroupFits(page, edges);
@@ -309,7 +309,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     for (const node of await nodes.all()) {
       await node.tap();
       await expect(node).toHaveAttribute('aria-pressed', 'true');
-      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .node[aria-pressed=true] *, ${cluster === 'The Rim' ? '.level-facts p, .level-facts li, ' : ''}.dialog-action button`, edges)).toEqual([]);
+      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *, ${cluster === 'The Rim' ? '.level-facts p, .level-facts li, ' : ''}.dialog-action button`, edges)).toEqual([]);
     }
   }
 });
