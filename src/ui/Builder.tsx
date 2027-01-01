@@ -165,7 +165,9 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const { build, selected } = editor;
   const chosen = build.placements.find((p) => p.id === selected) ?? null;
   const upright = useMedia(UPRIGHT_PHONE);
-  let tab = openTab === 'details' && !chosen ? 'modules' : openTab;
+  /** What the details are about: what you touched last, placed or not. */
+  const inspected = chosen ?? (armed && { ...armed, id: '', x: 0, y: 0 });
+  let tab = openTab === 'details' && !inspected ? 'modules' : openTab;
   // Held sideways, the modules are always in view and need no tab.
   if (tab === 'modules' && !upright) tab = 'results';
   const otherKind = kind === 'gun' ? 'shield' : 'gun';
@@ -306,6 +308,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           return;
         }
         dispatch({ type: 'select', id: null });
+        setNotice('');
         setArmed((a) => (a?.module === module ? null : { module, rotation: 0 }));
       } else {
         const { id } = d.placement;
@@ -314,6 +317,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
         // Forgotten once used, so a third press starts a new pair.
         lastPress.current = again ? null : { id, at: now };
         dispatch({ type: 'select', id });
+        setTab('details');
         if (again) turn(d.placement);
       }
       return;
@@ -365,6 +369,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const pressPalette = (module: ModuleId, e: TargetedPointerEvent<HTMLElement>) => {
+    // Or the details would push the list away once it is placed.
+    if (upright) setTab('modules');
     startDrag(e, { id: freshId(build), module, x: 0, y: 0, rotation: 0 }, true);
   };
 
@@ -539,7 +545,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const result = check(ghost.placement);
     if (!result.ok) hint = result.message;
   }
-  if (!hint && armed) hint = `Tap the grid to place ${nameOf(armed.module)}`;
+  const about = !hint && armed ? armed.module : null;
 
   const keep = (next: Loot): boolean => {
     setLoot(next);
@@ -566,7 +572,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   return (
     <>
-      <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''}`}>
+      <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''} ${armed ? 'is-armed' : ''}`}>
         <header class="top">
           <h1 class="unseen">Gun and shield builder</h1>
           <div class="kinds" role="group" aria-label="What to build">
@@ -577,8 +583,15 @@ export function Builder({ mode, onMode }: BuilderProps) {
               Shield
             </TabButton>
           </div>
-          <p class="hint" role="status">
-            {hint}
+          <p class={`hint ${about ? 'about-module' : ''}`} role="status">
+            {about ? (
+              <>
+                <b class="roomy-only">{nameOf(about)}: </b>
+                {MODULES[about].description}
+              </>
+            ) : (
+              hint
+            )}
           </p>
           <Meter label="Weight" value={Math.max(0, load.weight)} cap={suit.weightCap} />
           <Meter label="Power" value={Math.max(0, load.idlePower)} cap={suit.idlePowerCap} />
@@ -649,7 +662,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           <TabButton class="upright-only" active={tab === 'modules'} onPress={() => setTab('modules')}>
             Modules
           </TabButton>
-          <TabButton active={tab === 'details'} disabled={!chosen} onPress={() => setTab('details')}>
+          <TabButton active={tab === 'details'} disabled={!inspected} onPress={() => setTab('details')}>
             Details
           </TabButton>
           <TabButton active={tab === 'results'} onPress={() => setTab('results')}>
@@ -661,14 +674,15 @@ export function Builder({ mode, onMode }: BuilderProps) {
         </div>
 
         <aside>
-          {chosen && (
+          {inspected && (
             <Inspector
-              placement={worn[kind].placements.find((p) => p.id === chosen.id) ?? chosen}
-              onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })}
+              placement={worn[kind].placements.find((p) => p.id === inspected.id) ?? asWorn(inspected)}
+              placed={chosen !== null}
+              onConfigure={(config) => dispatch({ type: 'configure', id: inspected.id, config })}
               onUpgrade={
-                isLegendary(chosen.module as ModuleId) || (mode === 'gear' && isLootModule(chosen.module as ModuleId))
+                isLegendary(inspected.module as ModuleId) || (mode === 'gear' && isLootModule(inspected.module as ModuleId))
                   ? () => {
-                      setImproving(chosen.module as ModuleId);
+                      setImproving(inspected.module as ModuleId);
                       setDialog('upgrades');
                     }
                   : undefined

@@ -69,6 +69,16 @@ In a fight, drawn in `src/render` and never part of the simulation:
 - **At most 500 sparks**, where new ones replace the oldest, so a crowd dying at once costs no more.
 - Devices set to reduce motion get no shaking, slow motion or flash.
 
+### Telling things apart
+
+- **Tapping a module says what it does.** From the list, in the message line at the top; on the grid, by
+  opening Details; under Upgrades, by opening its tile.
+- **Every level has an emblem and colours** in `src/level-look.ts`, used on the star map and during a
+  run. The ring around it has an arc for each stretch, and takes on the colour of the ground there.
+- **Danger and locks are drawn, not written**: bars that fill and redden, and a sign for each nest or
+  valve left. The words and the exact figure are behind Leave.
+- **An upgrade charges the whole tile**, not just its button, and the whole tile goes off.
+
 ### Sound
 
 - **Every sound is drawn by code**, from the list in `src/audio/sounds.ts`. There are no files to load,
@@ -267,7 +277,7 @@ and the module is dead weight. The Results tab and the debugger say so.
 | Storm, 1x2 | Blast and lightning | Every explosion throws lightning at 3 enemies around it |
 | Shatter, 1x2 | Cold and blast | Explosions hurt slowed enemies twice as much |
 | Superconductor, 1x2 | Cold and lightning | Lightning jumps on from one slowed enemy to the next, up to 5 more times |
-| Thermal shock, 1x2 | Fire and cold | Hitting a slowed enemy deals all its burn at once, and half as much again |
+| Thermal shock, 1x2 | Fire and cold | Hitting a slowed enemy deals all its burn at once, plus half |
 
 - **Order counts**: a mix has to come after what it needs. In a loop it can sit anywhere after the first round.
 - **Lines can be mixed**: a compressor fuses packets, and the result carries everything they did.
@@ -403,6 +413,7 @@ tests with both mouse and emulated touch.
 | 24. Moments | Holding to upgrade, and something to see for upgrades, loot and choices | Reaching a new tier feels like an event, and every screen still fits a small phone |
 | 25. Combat effects | Sparks, boss deaths, and finds you can spot from afar | Beating a boss feels like the high point of a run, and it still runs at 60 frames per second on a phone |
 | 26. Sound | Fights, upgrades, loot and building, and a mute button | You can tell a heavy gun from a fast one with your eyes shut, and an hour of it doesn't annoy |
+| 27. Clarity | What a module does on tapping it, an emblem for each level, and whole tiles that go off | You know what a module does and where you are without reading a manual |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.

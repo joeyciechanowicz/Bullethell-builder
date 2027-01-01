@@ -1,8 +1,8 @@
 import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
+import { LOOKS } from '../level-look.ts';
 import { channelState, type Expedition, type ExpeditionStep, type Pickup } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
 import { BELT, CART, CHANNEL, CRATE_REACH, CRATE_SECONDS, DARK, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../sim/content/expedition.ts';
-import type { LevelId } from '../sim/content/levels.ts';
 import type { Prize } from '../sim/content/loot.ts';
 import { createRandom } from '../sim/random.ts';
 import { STORY } from '../story.ts';
@@ -11,21 +11,6 @@ import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
 import { Darkness, type Light } from './darkness.ts';
 
-/** One for each stretch. */
-const COLORS: Readonly<Record<LevelId, readonly [number, number, number]>> = {
-  plain: [0x5cf2d6, 0x6fd4ff, 0x9d9bff],
-  nests: [0xffd08a, 0xff9a5c, 0xff6f5c],
-  swarm: [0xffe45c, 0xffb03c, 0xff7ab8],
-  ash: [0xb9b2c9, 0xffa07a, 0xff7a4a],
-  pipes: [0x7fe0c8, 0x8fc8ff, 0xffb066],
-  forge: [0xffb066, 0xff8a3c, 0xff5c3c],
-  yard: [0xb0a8c8, 0x8fb0d8, 0xc9a08f],
-  belts: [0x8fb0d8, 0xffd24f, 0xff9a5c],
-  press: [0xc9b8ff, 0x9db4ff, 0xff8a9a],
-  ice: [0xbfeaff, 0x8fd0ff, 0x7fa8ff],
-  dark: [0x8f86c8, 0x7a6fb8, 0x6a5aa8],
-  heart: [0xc88aff, 0xff7ab8, 0xff5c8a],
-};
 const LAIR = 0xff4a4a;
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
@@ -298,7 +283,7 @@ function ground(run: Expedition): Container {
   const all = new Container();
   const g = new Graphics();
   all.addChild(g);
-  const colors = COLORS[haul.level];
+  const colors = LOOKS[haul.level].colors;
   const { parts } = STORY.levels[haul.level];
   const border = (name: string, line: number, color: number) => {
     g.moveTo(0, line).lineTo(size.width, line).stroke({ width: 5, color, alpha: 0.6 });

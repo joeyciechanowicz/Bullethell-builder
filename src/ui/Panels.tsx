@@ -217,12 +217,14 @@ function times(n: number): string {
 
 interface InspectorProps {
   placement: Placement;
+  /** Or only picked from the list so far. */
+  placed: boolean;
   onConfigure(config: ModuleConfig): void;
   /** Left out for modules that can't be upgraded. */
   onUpgrade?(): void;
 }
 
-export function Inspector({ placement, onConfigure, onUpgrade }: InspectorProps) {
+export function Inspector({ placement, placed, onConfigure, onUpgrade }: InspectorProps) {
   const { module, grade = 0, traits = [] } = placement;
   const def = moduleDef(MODULES, placement);
   // The rest show in the numbers below.
@@ -244,8 +246,8 @@ export function Inspector({ placement, onConfigure, onUpgrade }: InspectorProps)
       {changed.map((trait) => (
         <p key={trait}>{traitText(module as ModuleId, trait, countTraits(traits, trait))}</p>
       ))}
-      <p class="quiet">Press it twice to turn it</p>
-      {def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
+      <p class="quiet">{placed ? 'Press it twice to turn it' : 'Tap the grid to place it'}</p>
+      {placed && def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
       <p class="quiet">
         Weight {def.weight} · Power {def.idlePower} · Sheds {def.venting} heat per second
       </p>

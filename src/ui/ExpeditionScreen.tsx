@@ -19,6 +19,7 @@ import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLim
 import { BoostIcon } from './BoostIcon.tsx';
 import { TierName } from './grades.tsx';
 import { breakable, ModulePicture } from './Palette.tsx';
+import { DangerMeter, LevelBadge, Locks } from './LevelEmblem.tsx';
 import { SoundButton } from './SoundButton.tsx';
 import { StarMap } from './StarMap.tsx';
 import { loadPlace, savePlace } from '../storage/saves.ts';
@@ -151,7 +152,6 @@ interface Hud {
   modules: number;
   /** 1 on setting out, and higher the longer you stay. */
   danger: number;
-  /** How many keep the lair shut. */
   /** What keeps the lair shut. */
   nests: number;
   valves: number;
@@ -259,6 +259,8 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
   };
 
   const { zone, scrap, cores, modules } = hud;
+  const { name, parts } = STORY.levels[run.haul.level];
+  const part = parts[zone];
   const message = problem || (!hasMoved && 'Hold and push to move. The green arrow points to the way out');
   return (
     <>
@@ -268,18 +270,22 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
           Leave
         </button>
         <div class="where">
-          <strong data-testid="zone">{hud.boss === null ? STORY.levels[run.haul.level].parts[zone] : STORY.bosses[run.level.boss]}</strong>
+          {hud.boss === null ? (
+            <LevelBadge level={run.haul.level} zone={zone} name={part} />
+          ) : (
+            <strong data-testid="boss">{STORY.bosses[run.level.boss]}</strong>
+          )}
           {hud.overload !== null && (
             <span class={`overload ${hud.overload <= 20 ? 'bad' : ''}`} title="Once this runs out, it hits harder and harder" data-testid="overload">
               {hud.overload > 0 ? `${hud.overload} s` : 'Overload!'}
             </span>
           )}
           {hud.boss === null ? (
-            <small title="Enemies get tougher and drop more the longer you stay">
-              {hud.nests > 0 && `${hud.nests} ${hud.nests === 1 ? 'nest' : 'nests'} left. `}
-              {hud.valves > 0 && `${hud.valves} ${hud.valves === 1 ? 'valve' : 'valves'} left. `}
-              Danger {Math.round(hud.danger * 100)}%
-            </small>
+            <div class="signs">
+              <DangerMeter danger={hud.danger} />
+              {run.level.lock === 'nests' && <Locks kind="nest" left={hud.nests} of={run.level.stretches.length} />}
+              {run.level.lock === 'valves' && <Locks kind="valve" left={hud.valves} of={run.level.stretches.length} />}
+            </div>
           ) : (
             <div class="boss-health" role="meter" aria-label={STORY.bosses[run.level.boss]} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.ceil(hud.boss * 100)}>
               <i style={{ width: `${hud.boss * 100}%` }} />
@@ -316,6 +322,9 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
             <SoundButton />
           </header>
           <p>You lose what you carry. To keep it, follow the green arrow to an exit.</p>
+          <p class="quiet">
+            {name}: {part}. Danger {Math.round(hud.danger * 100)}%
+          </p>
           <BoostList boosts={run.boosts.list} />
           <div class="row">
             <button type="button" class="primary" onClick={() => setQuitting(false)}>

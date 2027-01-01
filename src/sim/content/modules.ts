@@ -158,7 +158,7 @@ const defs = [
   {
     id: 'resonator',
     name: 'Resonator',
-    description: 'Adds up to 0.5 velocity to packets that arrive close together. Does nothing at under 3 a second',
+    description: 'Adds up to 0.5 velocity to packets close together. Needs at least 3 a second',
     cells: shape('##'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -343,8 +343,8 @@ const defs = [
   trick('napalm', 'napalm', 'Napalm', ['fire', 'blast'], 'Explosions leave burning ground behind'),
   trick('storm', 'storm', 'Storm', ['shock', 'blast'], `Every explosion throws lightning at ${EFFECT.stormArcs} enemies`),
   trick('shatter', 'shatter', 'Shatter', ['cold', 'blast'], 'Explosions hurt slowed enemies twice as much'),
-  trick('superconductor', 'superconductor', 'Superconductor', ['cold', 'shock'], 'Lightning also slows, and jumps on from one slowed enemy to the next'),
-  trick('thermal-shock', 'thermal', 'Thermal shock', ['fire', 'cold'], 'Hitting a slowed enemy deals all of its burn at once, and half as much again'),
+  trick('superconductor', 'superconductor', 'Superconductor', ['cold', 'shock'], 'Lightning also slows, and jumps between slowed enemies'),
+  trick('thermal-shock', 'thermal', 'Thermal shock', ['fire', 'cold'], 'Hitting a slowed enemy deals all its burn at once, plus half'),
   {
     id: 'long-barrel',
     name: 'Long barrel',

@@ -61,6 +61,7 @@ interface ShapeProps extends Pick<ShaperProps, 'purse'> {
 
 function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
   const [choice, setChoice] = useState<Trait | null>(null);
+  const [charging, setCharging] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [moment, setMoment] = useState<MomentProps | null>(null);
   const def = MODULES[module];
@@ -76,6 +77,7 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
           {traits.length} of {TRAIT_COSTS.length} upgrades{purse && <>, <b data-testid="cores">{purse.cores}</b> {purse.cores === 1 ? 'core' : 'cores'}</>}
         </span>
       </div>
+      <p class="shaper-about">{def.description}</p>
       {resetting ? (
         <div class="shaper-reset">
           <p>
@@ -113,7 +115,14 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
               // Once there is nothing left to choose, only what it adds up to matters.
               if (cost === null) return times > 0 && <div key={trait}>{row(times)}</div>;
               return (
-                <button key={trait} type="button" aria-pressed={choice === trait} onClick={() => setChoice(trait)}>
+                <button
+                  key={trait}
+                  type="button"
+                  class={`tile of-legendary ${charging && choice === trait ? 'is-charging' : ''}`}
+                  style={{ '--hold': `${HOLD}s` }}
+                  aria-pressed={choice === trait}
+                  onClick={() => setChoice(trait)}
+                >
                   {row(1)}
                 </button>
               );
@@ -130,6 +139,7 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
               <HoldButton
                 disabled={choice === null || lacking > 0}
                 seconds={HOLD}
+                onCharge={setCharging}
                 onDone={() => {
                   sound.play('legendary');
                   setMoment({ module, tier: 'legendary', title: traitName(def, [...traits, choice!]), text: traitText(module, choice!, countTraits(traits, choice!) + 1) });

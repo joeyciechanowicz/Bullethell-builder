@@ -5,7 +5,7 @@ import { gridAt, SUIT_PARTS, suitAt, type SuitLevels, type SuitPart } from '../s
 import { sizeText } from './Dialogs.tsx';
 import { coresText, scrapText } from './grades.tsx';
 import { HoldButton } from './HoldButton.tsx';
-import { Burst } from './Moment.tsx';
+import { Tile } from './Tile.tsx';
 
 /** How long to hold, in seconds. */
 const HOLD = 0.6;
@@ -34,8 +34,9 @@ function valueOf(part: SuitPart, levels: SuitLevels): string {
 
 /** Where scrap and cores buy a better suit, one part at a time. */
 export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, loot: Loot): void }) {
-  /** The last one bought, and how many that makes, so each sets off sparks of its own. */
-  const [bought, setBought] = useState<{ part: SuitPart; count: number } | null>(null);
+  /** The last one bought, until the next hold starts. */
+  const [bought, setBought] = useState<SuitPart | null>(null);
+  const [charging, setCharging] = useState<SuitPart | null>(null);
   return (
     <>
       <p>
@@ -46,8 +47,7 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
           const price = suitPrice(loot, part);
           const next = { ...loot.suit, [part]: loot.suit[part] + 1 };
           return (
-            <li key={part} class={bought?.part === part ? 'is-raised' : ''}>
-              {bought?.part === part && <Burst key={bought.count} />}
+            <Tile key={part} charging={charging === part} raised={bought === part} seconds={HOLD}>
               <span>
                 {NAMES[part]}
                 <small>
@@ -60,9 +60,13 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
                   label={`Upgrade ${NAMES[part]}`}
                   disabled={!canImprove(loot, part)}
                   seconds={HOLD}
+                  onCharge={(on) => {
+                    setCharging(on ? part : null);
+                    if (on) setBought(null);
+                  }}
                   onDone={() => {
                     sound.play('star');
-                    setBought({ part, count: (bought?.count ?? 0) + 1 });
+                    setBought(part);
                     onBuy(part, improveSuit(loot, part));
                   }}
                 >
@@ -72,7 +76,7 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
               ) : (
                 <small>As good as it gets</small>
               )}
-            </li>
+            </Tile>
           );
         })}
       </ul>
