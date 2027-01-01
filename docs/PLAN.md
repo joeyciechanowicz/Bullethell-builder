@@ -60,6 +60,15 @@ or is needed to understand the game.
 - **A green dot leads to whatever you can afford.**
 - Phones set to reduce motion get none of the movement, only the button filling up.
 
+In a fight, drawn in `src/render` and never part of the simulation:
+
+- **Enemies burst** into sparks of their own colour, blown away from you. Heavy ones shake the ground.
+- **A beaten boss comes apart** in slow motion for a second, then blows up, and only then shows what it left.
+- **Rare finds stand in a beam of light**, taller for epic and legendary, and get an arrow at the edge
+  of the screen: the two nearest rare ones, and every better one.
+- **At most 500 sparks**, where new ones replace the oldest, so a crowd dying at once costs no more.
+- Devices set to reduce motion get no shaking, slow motion or flash.
+
 ## 2. How the gun works
 
 ### Shots are packets
@@ -380,6 +389,7 @@ tests with both mouse and emulated touch.
 | 22. Effect modules | Every effect and mix is a module, and crates strengthen what the gun has | Each mix beats the same gun without it, and all levels are as hard as before |
 | 23. Pacing | A simulated player that goes through the whole game, and a barrier at the end of each cluster | Every simulated player finishes, and is sent back to farm along the way |
 | 24. Moments | Holding to upgrade, and something to see for upgrades, loot and choices | Reaching a new tier feels like an event, and every screen still fits a small phone |
+| 25. Combat effects | Sparks, boss deaths, and finds you can spot from afar | Beating a boss feels like the high point of a run, and it still runs at 60 frames per second on a phone |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.

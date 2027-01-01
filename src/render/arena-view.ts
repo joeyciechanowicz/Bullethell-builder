@@ -68,6 +68,9 @@ function tint(burn: number, chill: number, arc: number): number {
   return arc > 0 ? LIGHTNING_SHOT : SHOT;
 }
 
+/** The furthest a jolt moves the picture, in pixels on screen. */
+const SHAKE = 9;
+
 /** Draws what every arena shares: the floor, the player, their shots and damage numbers. */
 export abstract class ArenaView<A extends Arena = Arena> {
   protected readonly app: Application;
@@ -89,6 +92,10 @@ export abstract class ArenaView<A extends Arena = Arena> {
   private readonly arcLayer = new Graphics();
   private arcs: (Arc & { age: number; bends: number[] })[] = [];
   protected time = 0;
+  /** Set on phones and computers that ask for less motion. */
+  protected readonly calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  /** From 0 to 1. */
+  private shake = 0;
   private ringShown = false;
   private readonly shots: Particle[];
   private readonly shotLayer: ParticleContainer;
@@ -155,6 +162,11 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.blasts.push({ x, y, radius, burn: 0, chill: 0, age: 0, color });
   }
 
+  /** Shakes the picture, by up to 1. Small ones don't add up to a big one. */
+  protected jolt(strength: number): void {
+    if (!this.calm) this.shake = Math.max(this.shake, Math.min(1, strength));
+  }
+
   /** `ahead` is how far past the last step to draw; `elapsed` is since the last picture. Both in seconds. */
   draw(ahead: number, elapsed: number): void {
     const { player, projectiles } = this.arena;
@@ -186,6 +198,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
 
     this.drawNumbers(elapsed);
     this.follow();
+    this.shake = Math.max(0, this.shake - elapsed * 2.4);
     this.app.render();
   }
 
@@ -337,8 +350,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
     };
     this.world.scale.set(scale);
     this.world.position.set(
-      place(this.arena.player.x, width, this.arena.size.width),
-      place(this.arena.player.y, height, this.arena.size.height),
+      place(this.arena.player.x, width, this.arena.size.width) + Math.sin(this.time * 71) * this.shake * SHAKE,
+      place(this.arena.player.y, height, this.arena.size.height) + Math.sin(this.time * 83 + 1) * this.shake * SHAKE,
     );
   }
 }
