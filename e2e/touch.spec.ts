@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_IDS, LOOT_MODULES } from '../src/sim/content/levels.ts';
 import { LEGENDARIES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
-import { encodeBuild } from '../src/ui/build-code.ts';
+import { encodeBuild } from '../src/storage/build-code.ts';
 import { Fingers } from './fingers.ts';
 import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
 
@@ -186,6 +186,8 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
   sideways: { width: 667, height: 330 },
 })) {
   test(`everything fits on a small phone held ${name}`, async ({ page }) => {
+    // It goes through nearly every screen, which takes a slow machine a while.
+    test.setTimeout(90_000);
     await page.setViewportSize(size);
     await reserveEdges(page, edges);
     await page.goto('/');
@@ -269,8 +271,12 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
     await expect(page.getByTestId('overload')).toHaveText(/^\d+ s$/);
     expect(await cutOff(page, '.range-top button, .range-top strong, .overload, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
-    const [clock, haul] = await Promise.all(['.overload', '.haul'].map((part) => page.locator(part).boundingBox()));
-    expect(clock!.x + clock!.width).toBeLessThanOrEqual(haul!.x);
+    // Both at once, as the fight goes on meanwhile.
+    const room = await page.evaluate(() => {
+      const [clock, haul] = ['.overload', '.haul'].map((part) => document.querySelector(part)!.getBoundingClientRect());
+      return haul.left - clock.right;
+    });
+    expect(room).toBeGreaterThanOrEqual(0);
   });
 }
 
@@ -300,7 +306,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, legendaries, beaten, started: true }));
   }, { modules, legendaries: LEGENDARIES.slice(0, 1), beaten: Object.fromEntries(LEVEL_IDS.map((id) => [id, 88])) });
   await page.goto('/');
-  expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
+  expect(await cutOff(page, '.top button, .top .ready-dot, .top .meter', edges)).toEqual([]);
   await everyGroupFits(page, edges);
 
   await module(page, 'Explosion generator').tap();
@@ -317,7 +323,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     });
   await expect(page.getByRole('button', { name: 'Upgrade Explosion generator' })).toBeEnabled();
   expect(await tooWide()).toEqual([]);
-  expect(await cutOff(page, 'dialog header button, dialog .places button, [aria-label="Upgrade Explosion generator"], .workshop-list li:first-child small', edges)).toEqual([]);
+  expect(await cutOff(page, 'dialog header button, dialog .places button, .places .ready-dot, [aria-label="Upgrade Explosion generator"], .workshop-list li:first-child small', edges)).toEqual([]);
   // Names take two lines at most, and what is missing takes one.
   const heights = await page.locator('.workshop-list li').evaluateAll((all) => all.map((e) => e.clientHeight));
   expect(Math.max(...heights)).toBeLessThan(125);
@@ -385,7 +391,7 @@ test('buying a suit fits an upright phone', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Suit', exact: true }).tap();
+  await dialog.getByRole('button', { name: /^Suit/ }).tap();
   await expect(dialog.getByRole('listitem')).toHaveCount(5);
   await expect(dialog.getByRole('button', { name: 'Upgrade Gun grid' })).toBeDisabled();
   expect(await cutOff(page, 'dialog header button, .places button, .suit-list li *', edges)).toEqual([]);

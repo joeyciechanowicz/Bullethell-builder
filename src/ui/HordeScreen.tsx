@@ -16,7 +16,7 @@ import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { CONTROLS_HELP, coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
-import { loadHorde, saveHorde } from './storage.ts';
+import { loadHorde, saveHorde } from '../storage/saves.ts';
 
 /** Lets the last moment of a fight play out before the result covers it. */
 const RESULT_DELAY = 900;

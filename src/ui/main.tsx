@@ -1,7 +1,7 @@
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { Builder } from './Builder.tsx';
-import { loadMode, type Mode, saveMode } from './storage.ts';
+import { loadMode, type Mode, saveMode } from '../storage/saves.ts';
 
 function App() {
   const [mode, setMode] = useState(loadMode);

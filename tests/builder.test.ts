@@ -6,7 +6,7 @@ import { GUN_GRIDS, STAGE_GRIDS, SUITS } from '../src/sim/content/tuning.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../src/sim/pipeline/arrange.ts';
 import { buildLoad, layoutWarnings } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
-import { decodeBuild, encodeBuild } from '../src/ui/build-code.ts';
+import { decodeBuild, encodeBuild } from '../src/storage/build-code.ts';
 import { createEditor, edit, freshId, type EditorAction } from '../src/ui/editor.ts';
 import { layout, run, TEST_SUIT } from './helpers.ts';
 

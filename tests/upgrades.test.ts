@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { benchTest, shieldTest } from '../src/sim/bench.ts';
-import { type Loot, nextStep, startingLoot, upgrade, wear } from '../src/sim/collection.ts';
+import { type Loot, nextStep, readyModules, readyUpgrades, startingLoot, upgrade, wear } from '../src/sim/collection.ts';
 import { LOOT_MODULES } from '../src/sim/content/levels.ts';
 import { gradeOf, SPARES_PER_STAR, STAR_COST, starsOf, starWorth, tierOf, TIERS, worthOf } from '../src/sim/content/loot.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
 import { FIRST_SUIT } from '../src/sim/content/suit-parts.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { BEST_GAIN, BEST_GRADE, SUITS } from '../src/sim/content/tuning.ts';
+import { TRAIT_COSTS } from '../src/sim/content/traits.ts';
 import { graded } from '../src/sim/pipeline/graded.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
 import type { Build } from '../src/sim/pipeline/types.ts';
@@ -82,5 +83,28 @@ describe('wearing upgraded modules', () => {
   test.each([...STARTER_SHIELDS])('$name blocks at least as much', ({ build, suit }) => {
     const blocked = [0, BEST_GRADE].map((grade) => shieldTest(at(build, grade), STARTERS[0].build, MODULES, SUITS[suit ?? 'early']).stopped);
     expect(blocked[1]).toBeGreaterThanOrEqual(blocked[0]);
+  });
+});
+
+describe('what is ready to upgrade', () => {
+  const broke: Loot = { ...startingLoot(), scrap: 0, cores: 0 };
+
+  test('is nothing for someone with nothing to spend', () => {
+    expect(readyUpgrades(broke)).toEqual({ modules: false, legendary: false, suit: false });
+  });
+
+  test('takes both the duplicates and the scrap', () => {
+    const modules = { generator: { grade: 0, spare: 3 }, feeder: { grade: 0, spare: 2 } };
+    expect(readyModules({ ...broke, modules, scrap: STAR_COST.common })).toEqual(['generator']);
+    expect(readyModules({ ...broke, modules, scrap: STAR_COST.common - 1 })).toEqual([]);
+  });
+
+  test('counts a legendary once its next upgrade is affordable, and the suit by scrap', () => {
+    const cost = TRAIT_COSTS[1];
+    const loot: Loot = { ...broke, legendaries: ['siphon'], traits: { siphon: ['power'] }, cores: cost };
+    expect(readyUpgrades(loot).legendary).toBe(true);
+    expect(readyUpgrades({ ...loot, cores: cost - 1 }).legendary).toBe(false);
+    expect(readyUpgrades({ ...loot, legendaries: [] }).legendary).toBe(false);
+    expect(readyUpgrades({ ...broke, scrap: 99_999 }).suit).toBe(true);
   });
 });

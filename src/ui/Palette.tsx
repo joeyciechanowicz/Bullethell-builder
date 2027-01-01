@@ -70,7 +70,7 @@ export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removin
               <button
                 key={id}
                 type="button"
-                class={`palette-item ${usedUp(id) ? 'is-used' : ''}`}
+                class={`palette-item ${usedUp(id) ? 'is-used' : ''} ${grade === null ? '' : `of-${tierOf(grade)}`}`}
                 aria-pressed={armed === id}
                 title={def.description}
                 onPointerDown={(e) => onPress(id, e)}
@@ -103,7 +103,7 @@ export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removin
 }
 
 /** The one name too long for a line here gets a place to break. */
-const breakable = (name: string) => name.replace('Superconductor', 'Super\u00ADconductor');
+export const breakable = (name: string) => name.replace('Superconductor', 'Super\u00ADconductor');
 
 function GroupButton({ name, short, open, onOpen }: { name: string; short?: string; open: boolean; onOpen(): void }) {
   return (
@@ -113,15 +113,17 @@ function GroupButton({ name, short, open, onOpen }: { name: string; short?: stri
   );
 }
 
-export function ModulePicture({ module, cellSize = 13 }: { module: ModuleId; cellSize?: number }) {
+/** Drawn with cells of this size, or as large as fits in a square of `fit` pixels. */
+export function ModulePicture({ module, cellSize = 13, fit }: { module: ModuleId; cellSize?: number; fit?: number }) {
   const shape = placeShape(MODULES[module], { x: 0, y: 0, rotation: 0 });
   const width = Math.max(...shape.cells.map((c) => c.x)) + 1;
   const height = Math.max(...shape.cells.map((c) => c.y)) + 1;
+  const size = fit ? fit / Math.max(2, width, height) : cellSize;
   return (
     <svg
       class="module-picture"
-      width={width * cellSize}
-      height={height * cellSize}
+      width={width * size}
+      height={height * size}
       viewBox={`0 0 ${width * CELL} ${height * CELL}`}
       aria-hidden="true"
     >

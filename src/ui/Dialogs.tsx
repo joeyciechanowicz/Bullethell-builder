@@ -6,9 +6,9 @@ import { gradeOf, STARS } from '../sim/content/loot.ts';
 import { BEST_GRADE, GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
-import { decodeBuild, encodeBuild, kindOfCode } from './build-code.ts';
+import { decodeBuild, encodeBuild, kindOfCode } from '../storage/build-code.ts';
 import { gradeName } from './grades.tsx';
-import { type Builds, loadSaved, type Mode, storeSaved } from './storage.ts';
+import { type Builds, loadSaved, type Mode, storeSaved } from '../storage/saves.ts';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -43,6 +43,15 @@ export const sameSize = (a: GridSize, b: GridSize) => a.width === b.width && a.h
 /** What to try in the lab, from new to as good as it gets. */
 const LEVELS = [gradeOf('common'), gradeOf('common', STARS), gradeOf('rare', STARS), BEST_GRADE];
 
+/** Marks a button that leads to something you can afford. */
+export function ReadyDot() {
+  return (
+    <span class="ready-dot">
+      <span class="unseen">, ready</span>
+    </span>
+  );
+}
+
 interface UpgradesDialogProps {
   /** The workshop, or null in the lab, where there is nothing to pay with. */
   workshop: ComponentChildren;
@@ -50,6 +59,8 @@ interface UpgradesDialogProps {
   shaper: ComponentChildren;
   /** Where the suit is upgraded, or null in the lab, where it can be anything. */
   suitShop: ComponentChildren;
+  /** Pages with something you can afford. */
+  ready: Readonly<Record<'modules' | 'legendary' | 'suit', boolean>>;
   /** The page to open, or null for the first. */
   first: 'legendary' | null;
   labGrade: number;
@@ -62,11 +73,12 @@ interface UpgradesDialogProps {
   onClose(): void;
 }
 
-export function UpgradesDialog({ workshop, shaper, suitShop, first, onClose, ...suitProps }: UpgradesDialogProps) {
+export function UpgradesDialog({ workshop, shaper, suitShop, ready, first, onClose, ...suitProps }: UpgradesDialogProps) {
   const [page, setPage] = useState<'modules' | 'legendary' | 'suit'>(first ?? (workshop ? 'modules' : 'suit'));
   const tab = (id: typeof page, label: string) => (
     <button type="button" aria-pressed={page === id} onClick={() => setPage(id)}>
       {label}
+      {ready[id] && <ReadyDot />}
     </button>
   );
   return (
@@ -82,7 +94,7 @@ export function UpgradesDialog({ workshop, shaper, suitShop, first, onClose, ...
 }
 
 /** In the lab, everything about the suit can be set at once. */
-function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'shaper' | 'suitShop' | 'first' | 'onClose'>) {
+function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Omit<UpgradesDialogProps, 'workshop' | 'shaper' | 'suitShop' | 'ready' | 'first' | 'onClose'>) {
   const resize = (kind: GridKind, size: GridSize) => {
     const resized = sameSize(size, builds[kind]) ? null : resizeGrid(builds[kind], size, MODULES);
     if (resized) onResize(kind, resized);

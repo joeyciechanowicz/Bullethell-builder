@@ -1,4 +1,5 @@
 import type { Locator, Page } from '@playwright/test';
+import { Fingers } from './fingers.ts';
 
 /** Tells the accelerator from the furnace accelerator. */
 const startsWith = (name: string) => new RegExp(`^${name}`);
@@ -70,4 +71,21 @@ export async function openDebugger(page: Page): Promise<Locator> {
 
 export async function debugTime(page: Page): Promise<number> {
   return parseFloat((await page.getByTestId('time').textContent())!);
+}
+
+/** Presses and holds with a finger, long enough for any upgrade unless told otherwise. */
+export async function hold(page: Page, button: Locator, ms = 1600): Promise<void> {
+  // Waits until it can be reached, without pressing it.
+  await button.tap({ trial: true });
+  const box = (await button.boundingBox())!;
+  const fingers = await Fingers.on(page);
+  await fingers.down({ id: 1, x: box.x + box.width / 2, y: box.y + box.height / 2 });
+  await page.waitForTimeout(ms);
+  await fingers.up();
+}
+
+/** Taps away what fills the screen after a big upgrade. */
+export async function enjoy(page: Page): Promise<void> {
+  await page.getByTestId('moment').tap();
+  await page.getByTestId('moment').waitFor({ state: 'detached' });
 }

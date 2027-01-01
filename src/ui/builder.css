@@ -1965,7 +1965,7 @@ dialog::backdrop {
     right: 0;
   }
 
-  .module-picture {
+  .palette-item .module-picture {
     max-width: 26px;
     height: 26px;
   }

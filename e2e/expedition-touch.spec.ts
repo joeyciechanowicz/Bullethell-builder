@@ -3,7 +3,7 @@ import { Expedition } from '../src/sim/combat/expedition.ts';
 import { BOOSTS } from '../src/sim/content/boosts.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
-import { encodeBuild } from '../src/ui/build-code.ts';
+import { encodeBuild } from '../src/storage/build-code.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { Fingers } from './fingers.ts';
 import { load, openGrid, playerAt, showInPalette } from './helpers.ts';
@@ -136,6 +136,8 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
 test('falling loses the haul', async ({ page }) => {
   test.setTimeout(150_000);
   await page.setViewportSize({ width: 375, height: 640 });
+  // Always the same map, on which this takes about 40 seconds. On others it can take three times as long.
+  await page.addInitScript(() => (Math.random = () => 0.87));
   await page.goto('/');
   // Unarmed, so it doesn't take long.
   await load(page, 'Empty grid');

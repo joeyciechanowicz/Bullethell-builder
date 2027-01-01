@@ -45,6 +45,21 @@ upright, then checked on larger screens, never the other way round.
 Everything below is a proposal built on those decisions. All numbers are starting
 points for tuning.
 
+### Moments
+
+Good news should feel like it. All of this is in `src/ui/motion.css`, and none of it takes up space
+or is needed to understand the game.
+
+- **Press and hold for what costs something.** `HoldButton` fills up, and lets go of everything if
+  you do. A star takes 0.6 seconds, and a new tier or a legendary upgrade 1.1. A press from a screen
+  reader, which can't hold, goes straight ahead.
+- **The bigger the step, the bigger the moment.** A star gives sparks. Reaching rare or epic, or
+  upgrading a legendary, fills the screen for up to 3 seconds (`Moment`), and a tap skips it.
+- **One colour per tier everywhere**: blue for rare, purple for epic, orange for legendary.
+- **Loot is dealt out one by one, the best last.** Scrap counts up.
+- **A green dot leads to whatever you can afford.**
+- Phones set to reduce motion get none of the movement, only the button filling up.
+
 ## 2. How the gun works
 
 ### Shots are packets
@@ -308,12 +323,15 @@ src/
     combat/     Player, enemies, projectiles, collisions
     content/    Modules, enemies, levels and loot, defined as data
   render/     PixiJS combat view
-  ui/         Builder, debugger, menus and saves (Preact, with an SVG grid)
+  ui/         Builder, debugger and menus (Preact, with an SVG grid)
+  storage/    Saves, and the one place that knows where they are kept
   app/        Game loop, input
 ```
 
 - **Simulation is separate from graphics.** It can run in tests, in the bench test and
   in automated balance checks.
+- **Saves go through one small interface**, `Store` in `src/storage/store.ts`. For now it is the browser's local
+  storage. Keeping them anywhere else takes another `Store`, and no changes to the game.
 - **Fixed 60 steps per second, with seeded randomness.** The same build and inputs
   always give the same result.
 - **Two-phase updates.** Every module decides its action, then all actions apply
@@ -349,7 +367,7 @@ tests with both mouse and emulated touch.
 | 9. Tuning | Automated build search, playtest | The checks below are answered |
 | 10. Expedition | One map with three zones, crates, exits and carried loot | A run takes 3 to 5 minutes, and going deeper is a real decision |
 | 11. Collection | Starting set, crates, and a builder that only offers what you have found | You can go from the starting set to a gun built from loot |
-| 12. Stars and tiers | Duplicates raise modules, on a workshop tab | An upgrade can be made in two taps on a phone |
+| 12. Stars and tiers | Duplicates raise modules, on a workshop tab | An upgrade can be made in a tap and a hold on a phone |
 | 13. Boosts | Crates give boosts for the run and their guards drop the loot, then electricity and pairs, then balance | Two runs with the same gun feel different, and good boosts get about two in three home from the deepest zone |
 | 14. Bosses | Three, each with its own attacks, in a lair beyond the core | Each asks for a different build, and good gear beats it with boosts |
 | 15. Legendaries | Found on bosses. The first five, with upgrades that change their name | Each one changes how you build |
@@ -361,6 +379,7 @@ tests with both mouse and emulated touch.
 | 21. The Deep | Three levels of cold and dark, and the last boss | The old map is gone, and every module has a level of its own |
 | 22. Effect modules | Every effect and mix is a module, and crates strengthen what the gun has | Each mix beats the same gun without it, and all levels are as hard as before |
 | 23. Pacing | A simulated player that goes through the whole game, and a barrier at the end of each cluster | Every simulated player finishes, and is sent back to farm along the way |
+| 24. Moments | Holding to upgrade, and something to see for upgrades, loot and choices | Reaching a new tier feels like an event, and every screen still fits a small phone |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.

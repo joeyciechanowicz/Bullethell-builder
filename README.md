@@ -3,6 +3,9 @@
 A top-down looter shooter for the browser where you engineer your own gun and shield
 from looted modules. See the [game plan](docs/PLAN.md).
 
+**Play it** at <https://joeyciechanowicz.github.io/Bullethell-builder/>. Every merge to `main` is published there
+once its checks pass. Progress is saved in your browser, so each device has its own.
+
 **The game is optimised for mobile first**: a phone held upright, played with one thumb. See
 [what that means](docs/PLAN.md#mobile-first) before changing any screen.
 
@@ -36,6 +39,7 @@ Needs Node 22 or later.
 - `src/sim/collection.ts`: what you own, and upgrading it
 - `src/sim/combat/`: projectiles, the shield, the firing range, the horde fight, expeditions and the stress test
 - `src/story.ts`: every name and line of the story. Change it freely, as nothing else depends on it
+- `src/storage/`: saves. `saves.ts` knows what is saved, and `store.ts` is all it asks of the place that keeps it, for now the browser's local storage
 - `src/app/`: the game clock, and controls for keyboard, mouse and touch
 - `src/ui/`: the gun and shield builder, debugger, range, horde and expedition screens
 - `src/render/`: PixiJS views

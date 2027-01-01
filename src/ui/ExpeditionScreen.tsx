@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
-import { bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, owned, type Place } from '../sim/collection.ts';
+import { bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, owned, type Place, readyModules } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import type { Boss } from '../sim/combat/boss.ts';
@@ -16,8 +16,9 @@ import { STORY } from '../story.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { BoostIcon } from './BoostIcon.tsx';
 import { TierName } from './grades.tsx';
+import { breakable, ModulePicture } from './Palette.tsx';
 import { StarMap } from './StarMap.tsx';
-import { loadPlace, savePlace } from './storage.ts';
+import { loadPlace, savePlace } from '../storage/saves.ts';
 import { usePress } from './Tool.tsx';
 
 /** Lets the last moment play out before the result covers it. */
@@ -85,21 +86,48 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
   );
 }
 
-function FoundList({ items, gained }: { items: (Prize & { count: number })[]; gained?(found: Prize): 'New' | 'Better' | null }) {
-  const some = items.filter((i) => i.count > 0);
+/** Seconds from one find to the next, and for all of them at most. */
+const REVEAL = { each: 0.13, most: 1.8 };
+
+/** What you found, the best first. They show up one by one, and the best last. */
+function FoundList({ items, gained, lost }: { items: (Prize & { count: number })[]; gained(found: Prize): 'New' | 'Better' | null; lost: boolean }) {
+  const rank = ({ tier }: Prize) => ['common', 'rare', 'epic', 'legendary'].indexOf(tier);
+  const some = items.filter((i) => i.count > 0).sort((a, b) => rank(b) - rank(a));
   if (some.length === 0) return null;
   return (
-    <ul class="found-list" aria-label="Modules">
-      {some.map(({ module, tier, count }) => (
-        <li key={`${module} ${tier}`}>
-          {MODULES[module].name}
-          {count > 1 && ` × ${count}`}
+    <ul class={`haul-list ${lost ? 'is-lost' : ''}`} aria-label="Modules">
+      {some.map(({ module, tier, count }, i) => (
+        <li key={`${module} ${tier}`} class={`of-${tier}`} style={{ '--after': `${0.3 + (some.length - 1 - i) * Math.min(REVEAL.each, REVEAL.most / some.length)}s` }}>
+          <ModulePicture module={module} fit={34} />
+          <span>
+            {breakable(MODULES[module].name)}
+            {count > 1 && ` ×\u00a0${count}`}
+          </span>
           {tier !== 'common' && <TierName tier={tier} />}
-          {gained?.({ module, tier }) && <b class="new"> {gained({ module, tier })}</b>}
+          {gained({ module, tier }) && <b class="new"> {gained({ module, tier })}</b>}
         </li>
       ))}
     </ul>
   );
+}
+
+/** Seconds it takes to count up to what you found. */
+const COUNTING = 0.9;
+
+/** Counts up to a number, unless you asked for less motion. */
+function CountUp({ to }: { to: number }) {
+  const [shown, setShown] = useState(() => (matchMedia('(prefers-reduced-motion: reduce)').matches ? to : 0));
+  useEffect(() => {
+    if (shown === to) return;
+    const start = performance.now();
+    let frame = requestAnimationFrame(function step(now) {
+      const share = Math.min(1, Math.max(0, now - start) / 1000 / COUNTING);
+      setShown(Math.round(to * (1 - (1 - share) ** 3)));
+      if (share < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return <>{shown.toLocaleString('en')}</>;
 }
 
 const countModules = ({ modules, legendary }: Haul) => modules.length + (legendary ? 1 : 0);
@@ -315,7 +343,7 @@ function CrateChoice({ offer, boosts, onChoose }: CrateChoiceProps) {
       <h2>Choose a boost</h2>
       <div class="choices">
         {offer.choices.map((choice, i) => (
-          <Choice key={choice.boost} choice={choice} boosts={boosts} onPick={() => pick(i)} />
+          <Choice key={choice.boost} index={i} choice={choice} boosts={boosts} onPick={() => pick(i)} />
         ))}
       </div>
       <button type="button" {...usePress(() => pick(null))}>
@@ -326,12 +354,12 @@ function CrateChoice({ offer, boosts, onChoose }: CrateChoiceProps) {
   );
 }
 
-function Choice({ choice: { boost, level }, boosts, onPick }: { choice: BoostChoice; boosts: Boosts; onPick(): void }) {
+function Choice({ index, choice: { boost, level }, boosts, onPick }: { index: number; choice: BoostChoice; boosts: Boosts; onPick(): void }) {
   const { name, text, family, once }: BoostDef = BOOSTS[boost];
   const had = boosts.level(boost);
   const strengthens = boosts.strengthens(boost).map((module) => MODULES[module].name);
   return (
-    <button type="button" class={`choice family-${family}`} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
+    <button type="button" class={`choice family-${family}`} style={{ '--after': `${index * 0.07}s` }} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
       <BoostIcon boost={boost} />
       <span>
         {name}
@@ -423,30 +451,43 @@ function Result({ run, before, practice, saved, onAgain, onLeave }: ResultProps)
       {first && before.beaten[haul.level] === undefined && <p class="story">{after}</p>}
       {home && !practice && !haul.boss && !hasBeaten(before, haul) && <p>To beat {name}, defeat {STORY.bosses[run.level.boss]} too.</p>}
       {!saved && <p class="bad">This browser won't save your haul, so it lasts until you close the page.</p>}
-      <dl aria-label="The expedition">
-        <dt>Time</dt>
-        <dd>
-          {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, '0')}
-        </dd>
-        <dt>Got as far as</dt>
-        <dd>{parts[run.deepest]}</dd>
-        <dt>Defeated</dt>
-        <dd>{kills}</dd>
-        <dt>Scrap</dt>
-        <dd>{haul.scrap}</dd>
-        <dt>Cores</dt>
-        <dd>{haul.cores}</dd>
-        <dt>Modules</dt>
-        <dd>{countModules(haul)}</dd>
+      <dl class="facts" aria-label="The expedition">
+        <div>
+          <dt>Time</dt>
+          <dd>
+            {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, '0')}
+          </dd>
+        </div>
+        <div>
+          <dt>Got as far as</dt>
+          <dd>{parts[run.deepest]}</dd>
+        </div>
+        <div>
+          <dt>Defeated</dt>
+          <dd>{kills}</dd>
+        </div>
+        <div>
+          <dt>Scrap</dt>
+          <dd>{home ? <CountUp to={haul.scrap} /> : haul.scrap}</dd>
+        </div>
+        <div>
+          <dt>Cores</dt>
+          <dd>{haul.cores}</dd>
+        </div>
+        <div>
+          <dt>Modules</dt>
+          <dd>{countModules(haul)}</dd>
+        </div>
       </dl>
+      <FoundList items={items} gained={gain} lost={!home} />
       <BoostList boosts={run.boosts.list} />
-      <FoundList items={items} gained={gain} />
       <div class="row">
         <button type="button" class="primary" onClick={onAgain}>
           Star map
         </button>
         <button type="button" onClick={onLeave}>
           Back to builder
+          {home && !practice && readyModules(bank(before, haul)).length > 0 && <small>Upgrades ready</small>}
         </button>
       </div>
     </Panel>

@@ -1,7 +1,13 @@
+import { useState } from 'preact/hooks';
 import { canImprove, improveSuit, type Loot, suitPrice } from '../sim/collection.ts';
 import { gridAt, SUIT_PARTS, suitAt, type SuitLevels, type SuitPart } from '../sim/content/suit-parts.ts';
 import { sizeText } from './Dialogs.tsx';
 import { coresText, scrapText } from './grades.tsx';
+import { HoldButton } from './HoldButton.tsx';
+import { Burst } from './Moment.tsx';
+
+/** How long to hold, in seconds. */
+const HOLD = 0.6;
 
 const NAMES: Readonly<Record<SuitPart, string>> = {
   weight: 'Weight limit',
@@ -27,6 +33,8 @@ function valueOf(part: SuitPart, levels: SuitLevels): string {
 
 /** Where scrap and cores buy a better suit, one part at a time. */
 export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, loot: Loot): void }) {
+  /** The last one bought, and how many that makes, so each sets off sparks of its own. */
+  const [bought, setBought] = useState<{ part: SuitPart; count: number } | null>(null);
   return (
     <>
       <p>
@@ -37,7 +45,8 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
           const price = suitPrice(loot, part);
           const next = { ...loot.suit, [part]: loot.suit[part] + 1 };
           return (
-            <li key={part}>
+            <li key={part} class={bought?.part === part ? 'is-raised' : ''}>
+              {bought?.part === part && <Burst key={bought.count} />}
               <span>
                 {NAMES[part]}
                 <small>
@@ -46,16 +55,18 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
                 </small>
               </span>
               {price ? (
-                <button
-                  type="button"
-                  class="primary"
-                  aria-label={`Upgrade ${NAMES[part]}`}
+                <HoldButton
+                  label={`Upgrade ${NAMES[part]}`}
                   disabled={!canImprove(loot, part)}
-                  onClick={() => onBuy(part, improveSuit(loot, part))}
+                  seconds={HOLD}
+                  onDone={() => {
+                    setBought({ part, count: (bought?.count ?? 0) + 1 });
+                    onBuy(part, improveSuit(loot, part));
+                  }}
                 >
                   {scrapText(price.scrap)}
                   {price.cores > 0 && <small>{coresText(price.cores)}</small>}
-                </button>
+                </HoldButton>
               ) : (
                 <small>As good as it gets</small>
               )}

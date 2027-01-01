@@ -16,7 +16,7 @@ import { buildLoad, checkPlacement, connections, compileGrid, layoutWarnings } f
 import { Pipeline } from '../src/sim/pipeline/pipeline.ts';
 import type { Build, Shot } from '../src/sim/pipeline/types.ts';
 import { createRandom } from '../src/sim/random.ts';
-import { decodeBuild, encodeBuild } from '../src/ui/build-code.ts';
+import { decodeBuild, encodeBuild } from '../src/storage/build-code.ts';
 import { layout, LEFT, RIGHT, run, TEST_SUIT } from './helpers.ts';
 
 const STILL = { moveX: 0, moveY: 0 };

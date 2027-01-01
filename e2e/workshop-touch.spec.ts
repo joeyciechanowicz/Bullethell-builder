@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
-import { module, showInPalette } from './helpers.ts';
+import { Fingers } from './fingers.ts';
+import { enjoy, hold, module, showInPalette } from './helpers.ts';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 375, height: 674 } });
 
@@ -18,7 +19,7 @@ async function begin(page: Page, scrap: number, modules: object): Promise<void> 
   await page.goto('/');
 }
 
-test('duplicates raise a module, and every copy with it, in two taps', async ({ page }) => {
+test('duplicates raise a module, and every copy with it, in a tap and a hold', async ({ page }) => {
   await begin(page, 100, { generator: { common: 4, rare: 0, epic: 0 } });
   await expect(page.getByTestId('dps')).toHaveText('74');
   await page.getByRole('button', { name: 'Upgrades' }).tap();
@@ -26,7 +27,7 @@ test('duplicates raise a module, and every copy with it, in two taps', async ({ 
   const first = bench(page).getByRole('listitem').first();
   await expect(first).toContainText('Explosion generator');
   await expect(first).toContainText('Ready: 4% more damage than new');
-  await add(page, 'Explosion generator').tap();
+  await hold(page, add(page, 'Explosion generator'));
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(first.getByRole('img', { name: 'Common 2★' })).toBeVisible();
   await expect(add(page, 'Explosion generator')).toBeDisabled();
@@ -44,6 +45,43 @@ test('duplicates raise a module, and every copy with it, in two taps', async ({ 
   await expect(bench(page).getByRole('listitem').first()).toContainText('Explosion generator');
 });
 
+test('an upgrade takes holding, by finger or key, and a mark shows when one is ready', async ({ page }) => {
+  await begin(page, 30, { generator: { common: 4, rare: 0, epic: 0 } });
+  const upgrades = page.getByRole('button', { name: /^Upgrades/ });
+  await expect(upgrades).toContainText('ready');
+  await upgrades.tap();
+  await expect(bench(page).getByRole('button', { name: /^Modules/ })).toContainText('ready');
+  await expect(bench(page).getByRole('button', { name: /^Suit/ })).not.toContainText('ready');
+  const button = add(page, 'Explosion generator');
+  await button.tap();
+  await expect(button).toContainText('Keep holding');
+  await hold(page, button, 200);
+  // Scrolling the list, with a finger that happened to start on the button.
+  const at = (await button.boundingBox())!;
+  const from = { x: at.x + 20, y: at.y + 20 };
+  const fingers = await Fingers.on(page);
+  await fingers.down({ id: 1, ...from });
+  await fingers.glide(1, from, { x: from.x, y: from.y - 90 });
+  await page.waitForTimeout(900);
+  await fingers.up();
+  await button.press('Enter');
+  // As long as it would have taken.
+  await page.waitForTimeout(900);
+  await expect(page.getByTestId('scrap')).toHaveText('30');
+
+  await button.press('Enter', { delay: 900 });
+  await expect(page.getByTestId('scrap')).toHaveText('0');
+  await page.getByRole('button', { name: 'Close' }).tap();
+  await expect(upgrades).not.toContainText('ready');
+});
+
+test('screen readers, which cannot hold, upgrade with a press', async ({ page }) => {
+  await begin(page, 30, { generator: { common: 4, rare: 0, epic: 0 } });
+  await page.getByRole('button', { name: 'Upgrades' }).tap();
+  await add(page, 'Explosion generator').dispatchEvent('click');
+  await expect(page.getByTestId('scrap')).toHaveText('0');
+});
+
 test('copies saved with levels of their own become one, the best, with the rest as duplicates', async ({ page }) => {
   await begin(page, 1000, { absorber: Array.from({ length: 15 }, (_, i) => (i === 4 ? 1 : i === 0 ? 3 : 0)), radiator: { common: 5, rare: 1, epic: 0 } });
   // The rare radiator goes on by itself, so 4 less 18% comes off the 40 the first set weighs.
@@ -51,7 +89,12 @@ test('copies saved with levels of their own become one, the best, with the rest 
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   // A fifth star leads to the next tier.
   await expect(row(page, 'Absorber').getByRole('img', { name: 'Common 5★' })).toBeVisible();
-  await add(page, 'Absorber').tap();
+  await hold(page, add(page, 'Absorber'));
+  const moment = page.getByTestId('moment');
+  await expect(moment).toContainText('Rare!');
+  await expect(moment).toContainText('Absorber: ');
+  for (const part of await moment.locator('strong, .module-picture, > span:last-child').all()) await expect(part).toBeInViewport({ ratio: 1 });
+  await enjoy(page);
   await expect(row(page, 'Absorber').getByRole('img', { name: 'Rare 1★' })).toBeVisible();
   await expect(row(page, 'Radiator')).toContainText('Needs 3 more rare, or 43 more common');
   expect((await stored(page)).modules).toMatchObject({ absorber: { grade: 5, spare: 0 }, radiator: { grade: 5, spare: 5 } });
