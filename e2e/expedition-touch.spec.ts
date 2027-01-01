@@ -256,12 +256,13 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const boosts = result.getByRole('list', { name: 'Your boosts' });
     const modules = result.getByRole('list', { name: 'Modules' });
     await expect(boosts).toContainText(boost);
-    const found = (await modules.getByRole('listitem').first().textContent())!;
+    const found = (await modules.getByRole('listitem').first().locator('span').first().textContent())!;
     await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
     await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare Better`));
     await boosts.evaluate((list) => list.before(Object.assign(document.createElement('p'), { textContent: 'You beat The Kiln.' })));
     for (const button of await result.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
-    const name = found.replace(/( × \d+)?( (Rare|Epic))?( New| Better)?$/, '');
+    // Without how many there were, or the places where a long name may break.
+    const name = found.replace(/\s×\s\d+$/, '').replaceAll('\u00ad', '');
     await result.getByRole('button', { name: 'Back to builder' }).tap();
     // Ready to build with.
     await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');
