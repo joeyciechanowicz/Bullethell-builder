@@ -26,6 +26,7 @@ const SAVED_KEY = 'saved';
 const HORDE_KEY = 'horde';
 const LOOT_KEY = 'loot';
 const LEVEL_KEY = 'level';
+const SOUND_KEY = 'sound';
 
 export interface SavedBuild {
   name: string;
@@ -52,6 +53,13 @@ export const loadMode = (): Mode => (store.get(MODE_KEY) === 'lab' ? 'lab' : 'ge
 
 export function saveMode(mode: Mode): void {
   store.set(MODE_KEY, mode);
+}
+
+/** On unless turned off. */
+export const loadSound = (): boolean => store.get(SOUND_KEY) !== false;
+
+export function saveSound(on: boolean): void {
+  store.set(SOUND_KEY, on);
 }
 
 /** How upgraded everything in the lab is. */

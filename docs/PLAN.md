@@ -69,6 +69,18 @@ In a fight, drawn in `src/render` and never part of the simulation:
 - **At most 500 sparks**, where new ones replace the oldest, so a crowd dying at once costs no more.
 - Devices set to reduce motion get no shaking, slow motion or flash.
 
+### Sound
+
+- **Every sound is drawn by code**, from the list in `src/audio/sounds.ts`. There are no files to load,
+  and one line changes a sound.
+- `BattleSounds` turns each step of a fight into sounds. Heavier shots are deeper, fast guns are
+  quieter, and kills in a row rise in pitch. The simulation knows nothing about it.
+- **Made for phone speakers**, which play little below 250 Hz. A test checks that every sound can be
+  heard on one.
+- **The mute button is in the header of every window**, and behind Leave during an expedition, so it
+  takes no space of its own. The choice is saved.
+- Your own music plays on, and a phone set to silent stays silent, where the browser allows it.
+
 ## 2. How the gun works
 
 ### Shots are packets
@@ -390,6 +402,7 @@ tests with both mouse and emulated touch.
 | 23. Pacing | A simulated player that goes through the whole game, and a barrier at the end of each cluster | Every simulated player finishes, and is sent back to farm along the way |
 | 24. Moments | Holding to upgrade, and something to see for upgrades, loot and choices | Reaching a new tier feels like an event, and every screen still fits a small phone |
 | 25. Combat effects | Sparks, boss deaths, and finds you can spot from afar | Beating a boss feels like the high point of a run, and it still runs at 60 frames per second on a phone |
+| 26. Sound | Fights, upgrades, loot and building, and a mute button | You can tell a heavy gun from a fast one with your eyes shut, and an hour of it doesn't annoy |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.

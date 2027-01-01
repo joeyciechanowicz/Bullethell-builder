@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 import { canTake, gradeIn, type Loot, nextStep, owned, type Step, upgrade } from '../sim/collection.ts';
 import { LOOT_MODULES } from '../sim/content/levels.ts';
 import { tierOf } from '../sim/content/loot.ts';
@@ -35,6 +36,7 @@ export function Workshop({ loot, first, onLoot }: WorkshopProps) {
     const after = upgrade(loot, module);
     const grade = gradeIn(after, module);
     const tier = tierOf(grade);
+    sound.play(tier === tierOf(gradeIn(loot, module)) ? 'star' : tier);
     setRaised({ module, count: (raised?.count ?? 0) + 1 });
     if (tier !== tierOf(gradeIn(loot, module))) setMoment({ module, tier, title: `${TIER_NAMES[tier]}!`, text: `${MODULES[module].name}: ${gainText(module, grade)}` });
     onLoot(after);

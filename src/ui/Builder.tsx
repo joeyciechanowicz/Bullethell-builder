@@ -1,5 +1,6 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
 import { addTrait, gradeIn, type Loot, missing, owned, readyUpgrades, resetTraits, wear } from '../sim/collection.ts';
 import { isLootModule } from '../sim/content/levels.ts';
@@ -252,15 +253,26 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   const heldAt = (d: Drag): Point => ({ x: d.at.x, y: d.at.y - (d.touch ? touchLift(d.at.y) : 0) });
 
+  const refuse = (why: string) => {
+    setNotice(why);
+    sound.play('refuse');
+  };
+
   const place = (placement: Placement) => {
     const result = check(placement);
     if (result.ok) {
       dispatch({ type: 'put', placement });
+      sound.play('place');
       // That was the last one, so there is nothing left to tap with.
       const rest = build.placements.filter((p) => p.module === placement.module && p.id !== placement.id);
       if (rest.length + 1 >= (MODULES[placement.module as ModuleId].most ?? Infinity)) setArmed(null);
-    } else setNotice(result.message);
+    } else refuse(result.message);
     return result.ok;
+  };
+
+  const discard = (id: string) => {
+    dispatch({ type: 'remove', id });
+    sound.play('remove');
   };
 
   const armedPlacement = (a: { module: ModuleId; rotation: Rotation }): Placement => ({
@@ -309,7 +321,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const spot = landing(d.placement, d.grab, heldAt(d));
     if (spot) place(spot.placement);
     else if (!d.isNew && document.elementFromPoint(d.at.x, d.at.y)?.closest('.palette')) {
-      dispatch({ type: 'remove', id: d.placement.id });
+      discard(d.placement.id);
     }
   };
 
@@ -369,17 +381,20 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const spot = firstFreeSpot({ build: worn[kind], catalog: MODULES, suit, otherLoad }, next);
     if (spot) {
       dispatch({ type: 'put', placement: { ...base, x: spot.x, y: spot.y } });
+      sound.play('place');
       return;
     }
     // Room is not the only limit, so ask why the corner was refused.
     const result = checkPlacement({ ...build, placements: [] }, next, MODULES, suit, load);
-    setNotice(result.ok ? `There is no room for ${nameOf(module)}` : result.message);
+    refuse(result.ok ? `There is no room for ${nameOf(module)}` : result.message);
   };
 
   const turn = (placement: Placement): Placement | null => {
     const next = rotateInPlace({ build, catalog: MODULES, suit, otherLoad }, placement);
-    if (next) dispatch({ type: 'put', placement: next });
-    else setNotice(`There is no room to turn ${nameOf(placement.module as ModuleId)}`);
+    if (next) {
+      dispatch({ type: 'put', placement: next });
+      sound.play('turn');
+    } else refuse(`There is no room to turn ${nameOf(placement.module as ModuleId)}`);
     return next;
   };
 
@@ -405,7 +420,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     setKind(next);
   };
 
-  const remove = () => chosen && dispatch({ type: 'remove', id: chosen.id });
+  const remove = () => chosen && discard(chosen.id);
 
   // Zooming and panning. One finger pans once zoomed in; two fingers zoom and pan.
   const touches = useRef(new Map<number, Point>());

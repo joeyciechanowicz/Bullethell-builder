@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 import { canImprove, improveSuit, type Loot, suitPrice } from '../sim/collection.ts';
 import { gridAt, SUIT_PARTS, suitAt, type SuitLevels, type SuitPart } from '../sim/content/suit-parts.ts';
 import { sizeText } from './Dialogs.tsx';
@@ -60,6 +61,7 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
                   disabled={!canImprove(loot, part)}
                   seconds={HOLD}
                   onDone={() => {
+                    sound.play('star');
                     setBought({ part, count: (bought?.count ?? 0) + 1 });
                     onBuy(part, improveSuit(loot, part));
                   }}

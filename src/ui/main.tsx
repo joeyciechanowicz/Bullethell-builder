@@ -1,7 +1,8 @@
 import { render } from 'preact';
 import { useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 import { Builder } from './Builder.tsx';
-import { loadMode, type Mode, saveMode } from '../storage/saves.ts';
+import { loadMode, loadSound, type Mode, saveMode } from '../storage/saves.ts';
 
 function App() {
   const [mode, setMode] = useState(loadMode);
@@ -12,5 +13,10 @@ function App() {
   // The two share no work, so each starts afresh.
   return <Builder key={mode} mode={mode} onMode={change} />;
 }
+
+sound.on = loadSound();
+sound.listen();
+// Holding a button has a sound of its own.
+addEventListener('click', (e) => e.target instanceof Element && e.target.closest('button:not(.hold)') && sound.play('tap'));
 
 render(<App />, document.getElementById('app')!);

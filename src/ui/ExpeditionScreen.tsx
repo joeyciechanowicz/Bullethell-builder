@@ -1,6 +1,8 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
+import { BattleSounds } from '../audio/battle-sounds.ts';
+import { sound } from '../audio/player.ts';
 import { bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, owned, type Place, readyModules } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
@@ -17,6 +19,7 @@ import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLim
 import { BoostIcon } from './BoostIcon.tsx';
 import { TierName } from './grades.tsx';
 import { breakable, ModulePicture } from './Palette.tsx';
+import { SoundButton } from './SoundButton.tsx';
 import { StarMap } from './StarMap.tsx';
 import { loadPlace, savePlace } from '../storage/saves.ts';
 import { usePress } from './Tool.tsx';
@@ -86,6 +89,8 @@ export function ExpeditionScreen({ loadout, suit, loot, practice, blocked, onLoo
   );
 }
 
+const lessMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
 /** Seconds from one find to the next, and for all of them at most. */
 const REVEAL = { each: 0.13, most: 1.8 };
 
@@ -93,11 +98,15 @@ const REVEAL = { each: 0.13, most: 1.8 };
 function FoundList({ items, gained, lost }: { items: (Prize & { count: number })[]; gained(found: Prize): 'New' | 'Better' | null; lost: boolean }) {
   const rank = ({ tier }: Prize) => ['common', 'rare', 'epic', 'legendary'].indexOf(tier);
   const some = items.filter((i) => i.count > 0).sort((a, b) => rank(b) - rank(a));
+  const after = (i: number) => 0.3 + (some.length - 1 - i) * Math.min(REVEAL.each, REVEAL.most / some.length);
+  useEffect(() => {
+    if (!lost && !lessMotion()) some.forEach((_, i) => sound.play('deal', { delay: after(i), pitch: 1 + (some.length - i) / 40 }));
+  }, []);
   if (some.length === 0) return null;
   return (
     <ul class={`haul-list ${lost ? 'is-lost' : ''}`} aria-label="Modules">
       {some.map(({ module, tier, count }, i) => (
-        <li key={`${module} ${tier}`} class={`of-${tier}`} style={{ '--after': `${0.3 + (some.length - 1 - i) * Math.min(REVEAL.each, REVEAL.most / some.length)}s` }}>
+        <li key={`${module} ${tier}`} class={`of-${tier}`} style={{ '--after': `${after(i)}s` }}>
           <ModulePicture module={module} fit={34} />
           <span>
             {breakable(MODULES[module].name)}
@@ -116,7 +125,7 @@ const COUNTING = 0.9;
 
 /** Counts up to a number, unless you asked for less motion. */
 function CountUp({ to }: { to: number }) {
-  const [shown, setShown] = useState(() => (matchMedia('(prefers-reduced-motion: reduce)').matches ? to : 0));
+  const [shown, setShown] = useState(() => (lessMotion() ? to : 0));
   useEffect(() => {
     if (shown === to) return;
     const start = performance.now();
@@ -186,6 +195,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
   useEffect(() => {
     const parent = arena.current!;
     let timer = 0;
+    const sounds = new BattleSounds(run, (name, options) => sound.play(name, options));
     const stop = runArena(parent, {
       open: async () => (await import('../render/expedition-view.ts')).ExpeditionView.create(parent, run),
       step: (commands, view) => {
@@ -193,6 +203,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         if (commands.moveX || commands.moveY) setHasMoved(true);
         const result = run.step(commands);
         view.record(result);
+        sounds.hear(result);
         if (result.found.length > 0) setNote(result.found[result.found.length - 1]);
         if (run.offer) setOffer(run.offer);
         if (run.outcome === 'out there' || timer) return;
@@ -243,6 +254,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
 
   const choose = (index: number | null) => {
     run.choose(index);
+    sound.play(index === null ? 'scrap' : 'boost');
     setOffer(null);
   };
 
@@ -299,7 +311,10 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
       {offer && <CrateChoice offer={offer} boosts={run.boosts} onChoose={choose} />}
       {quitting && (
         <Panel label="Give up?">
-          <h2>Give up?</h2>
+          <header>
+            <h2>Give up?</h2>
+            <SoundButton />
+          </header>
           <p>You lose what you carry. To keep it, follow the green arrow to an exit.</p>
           <BoostList boosts={run.boosts.list} />
           <div class="row">

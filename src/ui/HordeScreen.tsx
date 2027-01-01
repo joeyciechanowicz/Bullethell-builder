@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
+import { BattleSounds } from '../audio/battle-sounds.ts';
+import { sound } from '../audio/player.ts';
 import type { BenchResult } from '../sim/bench.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import { HordeFight } from '../sim/combat/horde-fight.ts';
@@ -142,11 +144,14 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
   useEffect(() => {
     const parent = arena.current!;
     let timer = 0;
+    const sounds = new BattleSounds(fight, (name, options) => sound.play(name, options));
     const stop = runArena(parent, {
       open: async () => (await import('../render/horde-view.ts')).HordeView.create(parent, fight, setup),
       step: (commands, view) => {
         if (commands.moveX || commands.moveY) setHasMoved(true);
-        view.record(fight.step(commands));
+        const result = fight.step(commands);
+        view.record(result);
+        sounds.hear(result);
         if (fight.outcome !== 'fighting' && !timer) timer = window.setTimeout(() => setOver(true), RESULT_DELAY);
       },
       report: (view) => {

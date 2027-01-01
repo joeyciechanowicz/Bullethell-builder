@@ -1,8 +1,11 @@
 import type { ComponentChildren, TargetedKeyboardEvent, TargetedMouseEvent } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 
 /** How long "Keep holding" shows after letting go too soon. */
 const REMINDER = 1400;
+/** Seconds the sound of charging lasts by itself. */
+const CHARGE_SOUND = 1.1;
 
 interface HoldButtonProps {
   label?: string;
@@ -22,10 +25,13 @@ export function HoldButton({ label, disabled = false, seconds, onCharge, onDone,
   const timer = useRef(0);
   const reminder = useRef(0);
   const held = useRef(false);
+  const humming = useRef<{ stop(): void } | null>(null);
 
   const end = () => {
     clearTimeout(timer.current);
     held.current = false;
+    humming.current?.stop();
+    humming.current = null;
     setCharging(false);
     onCharge?.(false);
   };
@@ -35,6 +41,7 @@ export function HoldButton({ label, disabled = false, seconds, onCharge, onDone,
     setReminding(false);
     setCharging(true);
     onCharge?.(true);
+    humming.current = sound.play('charge', { pitch: CHARGE_SOUND / seconds });
     timer.current = window.setTimeout(() => {
       end();
       // Only some phones can.
@@ -51,6 +58,7 @@ export function HoldButton({ label, disabled = false, seconds, onCharge, onDone,
   };
   useEffect(
     () => () => {
+      humming.current?.stop();
       clearTimeout(timer.current);
       clearTimeout(reminder.current);
     },

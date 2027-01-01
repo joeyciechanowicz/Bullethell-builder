@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { runArena } from '../app/run-arena.ts';
+import { BattleSounds } from '../audio/battle-sounds.ts';
+import { sound } from '../audio/player.ts';
 import type { BenchResult } from '../sim/bench.ts';
 import { FiringRange } from '../sim/combat/firing-range.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
@@ -25,12 +27,15 @@ export function RangeScreen({ loadout, suit, bench, onLeave, onFight }: RangeScr
   useEffect(() => {
     const parent = arena.current!;
     const range = new FiringRange(loadout, MODULES, suit, projectileLimit);
+    const sounds = new BattleSounds(range, (name, options) => sound.play(name, options));
     return runArena(parent, {
       // Graphics load only when needed, so the builder itself opens quickly.
       open: async () => (await import('../render/range-view.ts')).RangeView.create(parent, range),
       step: (commands, view) => {
         if (commands.moveX || commands.moveY) setHasMoved(true);
-        view.record(range.step(commands));
+        const result = range.step(commands);
+        view.record(result);
+        sounds.hear(result);
       },
       report: () => {
         setHud({ damagePerSecond: range.damagePerSecond, gun: readGun(range.gun, suit) });

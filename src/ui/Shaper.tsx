@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 import { type Loot, resetTerms, traitCost } from '../sim/collection.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { TRAIT_COSTS, TRAIT_IDS, traitName, TRAITS } from '../sim/content/traits.ts';
@@ -130,6 +131,7 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
                 disabled={choice === null || lacking > 0}
                 seconds={HOLD}
                 onDone={() => {
+                  sound.play('legendary');
                   setMoment({ module, tier: 'legendary', title: traitName(def, [...traits, choice!]), text: traitText(module, choice!, countTraits(traits, choice!) + 1) });
                   onAdd(choice!);
                   setChoice(null);

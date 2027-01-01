@@ -8,6 +8,7 @@ import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild, kindOfCode } from '../storage/build-code.ts';
 import { gradeName } from './grades.tsx';
+import { SoundButton } from './SoundButton.tsx';
 import { type Builds, loadSaved, type Mode, storeSaved } from '../storage/saves.ts';
 
 export function Dialog({ title, onClose, children }: { title: string; onClose(): void; children: ComponentChildren }) {
@@ -23,6 +24,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
       <div class="dialog-body">
         <header>
           <h2>{title}</h2>
+          <SoundButton />
           <button type="button" onClick={() => ref.current?.close()}>
             Close
           </button>
