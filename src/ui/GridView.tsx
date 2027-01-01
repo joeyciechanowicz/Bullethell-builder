@@ -1,5 +1,6 @@
 import type { RefObject, TargetedPointerEvent } from 'preact';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { tierOf } from '../sim/content/loot.ts';
 import { compileGrid, connections, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement } from '../sim/pipeline/types.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
@@ -26,6 +27,8 @@ interface GridViewProps {
   /** The module being dragged is drawn as a ghost instead. */
   hidden: string | null;
   ghost: Ghost | null;
+  /** How upgraded a module is, or null if it never can be. */
+  gradeOf(module: ModuleId): number | null;
   zoom: Zoom;
   svgRef: RefObject<SVGSVGElement | null>;
   contentRef: RefObject<SVGGElement | null>;
@@ -35,7 +38,7 @@ interface GridViewProps {
 }
 
 export function GridView(props: GridViewProps) {
-  const { kind, build, selected, hidden, ghost, zoom } = props;
+  const { kind, build, selected, hidden, ghost, gradeOf, zoom } = props;
   const width = build.width * CELL;
   const height = build.height * CELL;
   const nodes = compileGrid(build, MODULES);
@@ -56,6 +59,8 @@ export function GridView(props: GridViewProps) {
         {nodes.map((node) => {
           const { placement, shape } = node;
           if (placement.id === hidden) return null;
+          const grade = gradeOf(placement.module as ModuleId);
+          const corner = shape.cells.reduce((a, b) => (b.y < a.y || (b.y === a.y && b.x < a.x) ? b : a));
           return (
             <g
               key={placement.id}
@@ -75,6 +80,9 @@ export function GridView(props: GridViewProps) {
                 connected={connections(node)}
                 openExits={kind === 'shield'}
               />
+              {grade !== null && tierOf(grade) !== 'common' && (
+                <path class={`tier-mark tier-${tierOf(grade)}`} d="M6 6h9l-9 9z" transform={`translate(${corner.x * CELL} ${corner.y * CELL})`} />
+              )}
             </g>
           );
         })}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { cellAt, load, module, openGrid, showInPalette } from './helpers.ts';
+import { cellAt, hold, load, module, openGrid, showInPalette } from './helpers.ts';
 
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 375, height: 674 } });
 
@@ -17,7 +17,7 @@ async function begin(page: Page, loot: object): Promise<void> {
 
 async function openSuit(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Upgrades' }).tap();
-  await dialog(page).getByRole('button', { name: 'Suit', exact: true }).tap();
+  await dialog(page).getByRole('button', { name: /^Suit/ }).tap();
 }
 
 test('scrap buys a better suit and a bigger grid', async ({ page }) => {
@@ -25,10 +25,10 @@ test('scrap buys a better suit and a bigger grid', async ({ page }) => {
   await expect(weight(page, '40 of 40')).toBeVisible();
   await openSuit(page);
   await expect(dialog(page).getByRole('slider')).toHaveCount(0);
-  await buy(page, 'Weight limit').tap();
+  await hold(page, buy(page, 'Weight limit'), 900);
   await expect(page.getByTestId('scrap')).toHaveText('670');
   await expect(buy(page, 'Weight limit')).toContainText('160 scrap');
-  await buy(page, 'Gun grid').tap();
+  await hold(page, buy(page, 'Gun grid'), 900);
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(buy(page, 'Gun grid')).toBeDisabled();
   await expect(buy(page, 'Gun grid')).toContainText('2,500 scrap3 cores');

@@ -4,7 +4,12 @@ import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { TRAIT_COSTS, TRAIT_IDS, traitName, TRAITS } from '../sim/content/traits.ts';
 import type { Trait } from '../sim/pipeline/types.ts';
 import { coresText, countTraits, scrapText, traitText } from './grades.tsx';
+import { HoldButton } from './HoldButton.tsx';
+import { Moment, type MomentProps } from './Moment.tsx';
 import { ModulePicture } from './Palette.tsx';
+
+/** How long to hold, in seconds. */
+const HOLD = 1.1;
 
 interface ShaperProps {
   /** The legendaries you can upgrade. */
@@ -29,7 +34,7 @@ export function Shaper({ have, traits, purse, first, onAdd, onReset }: ShaperPro
         <div class="shaper-list" role="group" aria-label="Which legendary">
           {list.map((id) => (
             <button key={id} type="button" aria-label={traitName(MODULES[id], traits[id] ?? [])} aria-pressed={id === picked} onClick={() => setPicked(id)}>
-              <ModulePicture module={id} cellSize={15} />
+              <ModulePicture module={id} fit={38} />
             </button>
           ))}
         </div>
@@ -56,12 +61,14 @@ interface ShapeProps extends Pick<ShaperProps, 'purse'> {
 function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
   const [choice, setChoice] = useState<Trait | null>(null);
   const [resetting, setResetting] = useState(false);
+  const [moment, setMoment] = useState<MomentProps | null>(null);
   const def = MODULES[module];
   const cost = traitCost(traits);
   const terms = resetTerms(traits);
   const lacking = purse && cost !== null ? Math.max(0, cost - purse.cores) : 0;
   return (
     <>
+      {moment && <Moment {...moment} onDone={() => setMoment(null)} />}
       <div class="shaper-top">
         <h3 class="tier-legendary" data-testid="shaped-name">{traitName(def, traits)}</h3>
         <span>
@@ -119,18 +126,18 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
           )}
           {cost !== null && (
             <div class="dialog-action">
-              <button
-                type="button"
-                class="primary"
+              <HoldButton
                 disabled={choice === null || lacking > 0}
-                onClick={() => {
+                seconds={HOLD}
+                onDone={() => {
+                  setMoment({ module, tier: 'legendary', title: traitName(def, [...traits, choice!]), text: traitText(module, choice!, countTraits(traits, choice!) + 1) });
                   onAdd(choice!);
                   setChoice(null);
                 }}
               >
                 {choice ? `Make it ${traitName(def, [...traits, choice])}` : 'Choose what to improve'}
                 {purse && <small>{lacking > 0 ? `Takes ${cost}, so ${coresText(lacking)} more` : coresText(cost)}</small>}
-              </button>
+              </HoldButton>
             </div>
           )}
         </>

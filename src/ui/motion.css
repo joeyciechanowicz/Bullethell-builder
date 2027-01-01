@@ -1,0 +1,520 @@
+/* What makes upgrades, loot and choices feel like something: glows, sparks and entrances.
+   Nothing here may take up space, or be needed to understand the game. */
+
+.of-rare {
+  --tier: var(--rare);
+}
+
+.of-epic {
+  --tier: var(--epic);
+}
+
+.of-legendary {
+  --tier: var(--legendary);
+}
+
+button:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.primary:not(:disabled) {
+  background: linear-gradient(#fff0a0, var(--accent) 45%, #f5cf35);
+}
+
+/* Rarer modules look it, wherever they are listed. */
+.workshop-list li,
+.haul-list li,
+.palette-item {
+  --glow: color-mix(in srgb, var(--tier, transparent) 22%, transparent);
+}
+
+.workshop-list li {
+  position: relative;
+  border: 1px solid color-mix(in srgb, var(--tier, var(--line)) 55%, transparent);
+  background: linear-gradient(100deg, var(--glow), transparent 55%) var(--raised);
+}
+
+.palette-item {
+  background-image: radial-gradient(closest-side, var(--glow), transparent);
+}
+
+.tier-mark {
+  fill: currentcolor;
+}
+
+/* Something you can afford is waiting. */
+button:has(> .ready-dot) {
+  position: relative;
+}
+
+.ready-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--good);
+}
+
+.ready-dot::after {
+  content: '';
+  position: absolute;
+  inset: -5px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--good) 30%, transparent);
+  animation: beckon 1.8s ease-in-out infinite;
+}
+
+.ready-dot .unseen {
+  top: 0;
+  right: 0;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* Out of sight, behind an expedition. */
+[inert] .ready-dot::after {
+  animation: none;
+}
+
+@keyframes beckon {
+  from,
+  to {
+    opacity: 0;
+    scale: 0.6;
+  }
+}
+
+/* Held to go ahead, it fills up from the left. */
+.hold {
+  position: relative;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.hold::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #fffdf0;
+  box-shadow: 0 0 12px #fffdf0;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 0.15s;
+}
+
+.hold.is-charging::before {
+  transform: none;
+  transition: transform var(--hold) linear;
+}
+
+.hold-label {
+  position: relative;
+}
+
+.hold-reminder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  font-size: 14px;
+  line-height: 1.15;
+}
+
+/* The row charges up along with the button. */
+.workshop-list .picture {
+  position: relative;
+}
+
+.picture::before {
+  content: '';
+  position: absolute;
+  inset: 50%;
+  width: 60px;
+  height: 60px;
+  margin: -30px;
+  border-radius: 50%;
+  background: conic-gradient(var(--tier, var(--accent)) var(--full), transparent 0);
+  mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
+  opacity: 0;
+}
+
+@property --full {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
+
+.is-charging .picture::before {
+  --full: 100%;
+  opacity: 1;
+  transition: --full var(--hold) linear;
+}
+
+.is-charging .module-picture {
+  animation: tremble 0.09s linear infinite alternate;
+  filter: drop-shadow(0 0 6px var(--tier, var(--accent)));
+}
+
+@keyframes tremble {
+  from {
+    translate: -1px 0.5px;
+  }
+  to {
+    translate: 1px -0.5px;
+  }
+}
+
+.is-raised {
+  animation: flash 0.7s ease-out;
+}
+
+.is-raised .module-picture {
+  animation: pop 0.45s ease-out;
+}
+
+@keyframes flash {
+  from {
+    box-shadow: 0 0 22px var(--tier, var(--accent));
+  }
+}
+
+@keyframes pop {
+  30% {
+    scale: 1.35;
+  }
+}
+
+.burst {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+  pointer-events: none;
+}
+
+/* Around the button, which is what you were looking at. */
+.suit-list .burst {
+  --reach: 74px;
+  left: calc(100% - 62px);
+}
+
+.burst::before {
+  content: '';
+  position: absolute;
+  width: 56px;
+  height: 56px;
+  margin: -28px;
+  border: 3px solid var(--tier, var(--accent));
+  border-radius: 50%;
+  opacity: 0;
+  animation: ring 0.55s ease-out;
+}
+
+.burst i {
+  position: absolute;
+  width: 10px;
+  height: 3px;
+  margin: -1.5px -5px;
+  border-radius: 2px;
+  background: var(--tier, var(--accent));
+  opacity: 0;
+  transform: rotate(var(--turn)) translateX(calc(var(--reach, 52px) * var(--far)));
+  animation: fly 0.6s ease-out;
+}
+
+@keyframes ring {
+  from {
+    opacity: 1;
+    transform: scale(0.4);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.7);
+  }
+}
+
+@keyframes fly {
+  from {
+    opacity: 1;
+    transform: rotate(var(--turn)) translateX(14px);
+  }
+  60% {
+    opacity: 1;
+  }
+}
+
+/* A new tier, or a legendary upgrade, takes the whole screen. */
+.moment {
+  --tier: currentcolor;
+  --reach: 150px;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 8px;
+  padding: 24px;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--tier) 30%, #0c0a10fa), #0c0a10fa 65%);
+  text-align: center;
+  animation: appear 0.15s;
+}
+
+.moment strong {
+  font-size: 44px;
+  line-height: 1.1;
+  text-shadow: 0 0 24px var(--tier);
+  animation: slam 0.45s 0.1s ease-out backwards;
+}
+
+.moment > span:last-child {
+  max-width: 300px;
+  color: var(--ink);
+  animation: rise 0.4s 0.35s ease-out backwards;
+}
+
+.moment-picture {
+  position: relative;
+  display: grid;
+  width: 150px;
+  height: 150px;
+  place-items: center;
+}
+
+.moment .module-picture {
+  filter: drop-shadow(0 0 16px var(--tier));
+  animation: arrive 0.5s ease-out;
+}
+
+.moment .burst i {
+  width: 22px;
+  height: 4px;
+  animation-duration: 0.9s;
+}
+
+.moment .burst::before {
+  animation-duration: 0.8s;
+}
+
+.moment-rays {
+  position: absolute;
+  top: 42%;
+  left: 50%;
+  width: 900px;
+  height: 900px;
+  margin: -450px;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--tier) 28%, transparent) 0 9deg, transparent 9deg 24deg);
+  mask: radial-gradient(closest-side, #000, transparent 75%);
+  animation: turn 24s linear infinite;
+}
+
+.moment.tier-epic,
+.moment.tier-legendary {
+  animation: appear 0.15s, shake 0.4s;
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes slam {
+  from {
+    opacity: 0;
+    scale: 2.4;
+  }
+  70% {
+    scale: 0.94;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    translate: 0 14px;
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    rotate: -25deg;
+    scale: 0.2;
+  }
+  65% {
+    scale: 1.18;
+  }
+}
+
+@keyframes turn {
+  to {
+    rotate: 1turn;
+  }
+}
+
+@keyframes shake {
+  20% {
+    translate: -7px 4px;
+  }
+  40% {
+    translate: 6px -5px;
+  }
+  60% {
+    translate: -4px -3px;
+  }
+  80% {
+    translate: 3px 2px;
+  }
+}
+
+/* Loot is dealt out one by one, the best last. */
+.haul-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+  gap: 6px;
+  list-style: none;
+}
+
+.haul-list li {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 2px;
+  padding: 7px 4px 5px;
+  border: 1px solid var(--tier, var(--line));
+  border-radius: 8px;
+  background: radial-gradient(circle at 50% 30%, var(--glow), transparent 70%) var(--raised);
+  font-size: 12px;
+  line-height: 1.2;
+  text-align: center;
+  animation: deal 0.35s var(--after) ease-out backwards;
+}
+
+
+.haul-list .new {
+  color: var(--good);
+}
+
+.haul-list .of-epic,
+.haul-list .of-legendary {
+  box-shadow: 0 0 10px var(--glow);
+}
+
+.haul-list.is-lost li {
+  animation: none;
+  filter: grayscale(0.8);
+  opacity: 0.55;
+}
+
+@keyframes deal {
+  from {
+    opacity: 0;
+    scale: 1.5;
+  }
+  60% {
+    opacity: 1;
+    scale: 0.95;
+  }
+}
+
+.fight-result.one-column .facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.fight-result.one-column .facts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  justify-content: flex-end;
+  padding: 5px 4px;
+  border-radius: 8px;
+  background: var(--raised);
+  text-align: center;
+}
+
+.fight-result.one-column .facts dt {
+  font-size: 12px;
+  line-height: 1.2;
+}
+
+.fight-result.one-column .facts dd {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.fight-result .row button small {
+  display: block;
+  color: var(--good);
+  line-height: 1.1;
+}
+
+.beaten {
+  padding: 8px 10px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  background: linear-gradient(100deg, color-mix(in srgb, var(--accent) 24%, transparent), transparent);
+  font-weight: 600;
+}
+
+.choice {
+  background: linear-gradient(100deg, color-mix(in srgb, var(--family) 20%, transparent), transparent 60%) var(--raised);
+  animation: slide 0.28s var(--after) ease-out backwards;
+}
+
+@keyframes slide {
+  from {
+    opacity: 0;
+    translate: 26px 0;
+  }
+}
+
+/* The next level to beat beckons. */
+.node.open i {
+  animation: next 2s ease-in-out infinite;
+}
+
+@keyframes next {
+  50% {
+    box-shadow: 0 0 16px color-mix(in srgb, var(--accent) 65%, transparent);
+  }
+}
+
+/* Snaps into place on the grid. Only what you touch: that is always selected. */
+.placed[aria-pressed='true'] > :first-child {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: snap 0.18s ease-out;
+}
+
+@keyframes snap {
+  from {
+    opacity: 0.3;
+    scale: 1.12;
+  }
+}
+
+.meter i {
+  transition: width 0.25s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* All but a button filling up, which shows how long to hold. */
+  *,
+  :not(.hold)::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

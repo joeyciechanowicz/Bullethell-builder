@@ -1,7 +1,7 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
-import { addTrait, gradeIn, type Loot, missing, owned, resetTraits, wear } from '../sim/collection.ts';
+import { addTrait, gradeIn, type Loot, missing, owned, readyUpgrades, resetTraits, wear } from '../sim/collection.ts';
 import { isLootModule } from '../sim/content/levels.ts';
 import { isLegendary, LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { STARTERS } from '../sim/content/starters.ts';
@@ -13,7 +13,7 @@ import { hundredths } from '../sim/pipeline/graded.ts';
 import { buildLoad, checkPlacement, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
-import { BuildsDialog, sameSize, sizeText, type SuitId, UpgradesDialog } from './Dialogs.tsx';
+import { BuildsDialog, ReadyDot, sameSize, sizeText, type SuitId, UpgradesDialog } from './Dialogs.tsx';
 import { createEditor, edit, freshId } from './editor.ts';
 import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { ExpeditionScreen } from './ExpeditionScreen.tsx';
@@ -107,6 +107,9 @@ function welcome(replaced: readonly GridKind[]): string {
   if (replaced.length > 0) return `Suits now start small. Your old ${replaced.join(' and ')} ${replaced.length > 1 ? 'are' : 'is'} under Builds`;
   return !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : '';
 }
+
+/** In the lab everything is free, so nothing needs pointing out. */
+const NOTHING_READY = { modules: false, legendary: false, suit: false };
 
 export function Builder({ mode, onMode }: BuilderProps) {
   const [loot, setLoot] = useState(loadLoot);
@@ -544,6 +547,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
     onSelect: (id: string) => dispatch({ type: 'select', id }),
   };
 
+  const ready = mode === 'lab' ? NOTHING_READY : readyUpgrades(loot);
+
   return (
     <>
       <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''}`}>
@@ -570,6 +575,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
             }}
           >
             Upgrades
+            {Object.values(ready).includes(true) && <ReadyDot />}
           </button>
           <button type="button" onClick={() => setDialog('builds')}>
             Builds
@@ -606,6 +612,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
               selected={selected}
               hidden={held && !held.isNew ? held.placement.id : null}
               ghost={ghost}
+              gradeOf={gradeOf}
               zoom={zoom}
               svgRef={svgRef}
               contentRef={contentRef}
@@ -690,6 +697,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
                 />
               )
             }
+            ready={ready}
             first={improving && isLegendary(improving) ? 'legendary' : null}
             labGrade={labGrade}
             onLabGrade={(grade) => {

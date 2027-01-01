@@ -306,7 +306,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 9999, cores: 99, modules, legendaries, beaten, started: true }));
   }, { modules, legendaries: LEGENDARIES.slice(0, 1), beaten: Object.fromEntries(LEVEL_IDS.map((id) => [id, 88])) });
   await page.goto('/');
-  expect(await cutOff(page, '.top button, .top .meter', edges)).toEqual([]);
+  expect(await cutOff(page, '.top button, .top .ready-dot, .top .meter', edges)).toEqual([]);
   await everyGroupFits(page, edges);
 
   await module(page, 'Explosion generator').tap();
@@ -323,7 +323,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     });
   await expect(page.getByRole('button', { name: 'Upgrade Explosion generator' })).toBeEnabled();
   expect(await tooWide()).toEqual([]);
-  expect(await cutOff(page, 'dialog header button, dialog .places button, [aria-label="Upgrade Explosion generator"], .workshop-list li:first-child small', edges)).toEqual([]);
+  expect(await cutOff(page, 'dialog header button, dialog .places button, .places .ready-dot, [aria-label="Upgrade Explosion generator"], .workshop-list li:first-child small', edges)).toEqual([]);
   // Names take two lines at most, and what is missing takes one.
   const heights = await page.locator('.workshop-list li').evaluateAll((all) => all.map((e) => e.clientHeight));
   expect(Math.max(...heights)).toBeLessThan(125);
@@ -391,7 +391,7 @@ test('buying a suit fits an upright phone', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   const dialog = page.getByRole('dialog');
-  await dialog.getByRole('button', { name: 'Suit', exact: true }).tap();
+  await dialog.getByRole('button', { name: /^Suit/ }).tap();
   await expect(dialog.getByRole('listitem')).toHaveCount(5);
   await expect(dialog.getByRole('button', { name: 'Upgrade Gun grid' })).toBeDisabled();
   expect(await cutOff(page, 'dialog header button, .places button, .suit-list li *', edges)).toEqual([]);

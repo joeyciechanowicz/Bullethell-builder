@@ -3,7 +3,7 @@ import { type ClusterId, CLUSTERS, isLootModule, LEVEL_IDS, levelBefore, type Le
 import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
 import { isLegendary, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
-import { FIRST_SUIT, type Price, SUIT_PRICES, type SuitLevels, type SuitPart } from './content/suit-parts.ts';
+import { FIRST_SUIT, type Price, SUIT_PARTS, SUIT_PRICES, type SuitLevels, type SuitPart } from './content/suit-parts.ts';
 import { RESET_REFUND, RESET_SCRAP, TRAIT_COSTS } from './content/traits.ts';
 import type { Build, GridKind, Placement, Trait } from './pipeline/types.ts';
 
@@ -154,6 +154,20 @@ export function nextStep(loot: Loot, module: ModuleId): Step | null {
 export function canTake(loot: Loot, step: Step): boolean {
   return step.short.length === 0 && loot.scrap >= step.scrap;
 }
+
+/** Modules you could raise by a star right now, though maybe not all of them, as they share the scrap. */
+export const readyModules = (loot: Loot): ModuleId[] =>
+  (Object.keys(loot.modules) as ModuleId[]).filter((id) => {
+    const step = nextStep(loot, id);
+    return step !== null && canTake(loot, step);
+  });
+
+/** Which kinds of upgrades you can afford at least one of. */
+export const readyUpgrades = (loot: Loot) => ({
+  modules: readyModules(loot).length > 0,
+  legendary: loot.legendaries.some((id) => (traitCost(loot.traits[id] ?? []) ?? Infinity) <= loot.cores),
+  suit: SUIT_PARTS.some((part) => canImprove(loot, part)),
+});
 
 /** Raises a module by one star. Changes nothing if you can't afford it. */
 export function upgrade(loot: Loot, module: ModuleId): Loot {
