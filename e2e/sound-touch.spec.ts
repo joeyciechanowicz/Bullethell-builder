@@ -51,8 +51,6 @@ test('sound starts with a tap, and upgrades and fights are heard', async ({ page
 });
 
 test('muting is one tap in any window, and is remembered', async ({ page }) => {
-  // It goes on an expedition, which a slow machine takes a while to draw.
-  test.setTimeout(90_000);
   await begin(page);
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   await page.getByRole('button', { name: 'Mute' }).tap();

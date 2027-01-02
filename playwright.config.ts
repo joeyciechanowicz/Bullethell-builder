@@ -3,7 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
-  timeout: 20_000,
+  // The game is drawn without a graphics card in the checks, and some of those machines are far slower than others.
+  timeout: 60_000,
   expect: { timeout: 3000 },
   forbidOnly: true,
   use: {
