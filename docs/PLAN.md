@@ -545,7 +545,8 @@ besides shooting, are **blows**:
 - **Every blow can be dodged by the heaviest build**, and one can't lead to the next: none lands within half a second
   of the last or while you are stunned, and you can't be stunned again for 3 seconds.
 - Standing still in a hazard kills within 5 to 45 seconds, whatever you wear. Before, a good shield took all of it.
-- In simulated runs, a player who dodges wins about as often as before in the same gear.
+- In simulated runs, a player who takes 0.3 seconds to notice a mark and then steps aside wins about as often as before
+  in the same gear.
 
 **Everything on a level that hurts you hurts enemies too**, so it can be turned against them:
 
@@ -811,22 +812,23 @@ After two tries at a level it goes back twice for more. On average, over 8 playt
 |---|---|---|---|---|---|
 | Landing | 1 | 0 | 3 | 3 | 0 |
 | Nests | 1.6 | 0.3 | 8 | 12 | 2 |
-| **Hive** | 2 | 0.8 | 12 | 24 | 4 |
-| Ash Fields | 1 | 0 | 5 | 28 | 5 |
-| Pipeworks | 1.1 | 0 | 7 | 35 | 6 |
-| **Kiln** | 2 | 0.8 | 17 | 52 | 7 |
-| Scrapyard | 1 | 0 | 4 | 56 | 7 |
-| Assembly Line | 1.2 | 0.2 | 7 | 63 | 7 |
-| **Ram** | 1.9 | 0.5 | 15 | 77 | 7 |
-| Frozen Sea | 1 | 0 | 4 | 81 | 8 |
-| Blackout | 1 | 0 | 3 | 84 | 8 |
-| **Heart** | 1.6 | 0.2 | 11 | 95 | 8 |
+| **Hive** | 2.1 | 0.8 | 13 | 25 | 3 |
+| Ash Fields | 1 | 0 | 4 | 29 | 5 |
+| Pipeworks | 1.6 | 0.5 | 9 | 38 | 6 |
+| **Kiln** | 2.1 | 1 | 17 | 54 | 7 |
+| Scrapyard | 1 | 0 | 3 | 57 | 7 |
+| Assembly Line | 1 | 0 | 4 | 61 | 7 |
+| **Ram** | 1.1 | 0 | 5 | 66 | 7 |
+| Frozen Sea | 1 | 0 | 3 | 70 | 7 |
+| Blackout | 1 | 0 | 3 | 73 | 8 |
+| **Heart** | 1.6 | 0.5 | 13 | 86 | 8 |
 
-- **The whole game takes it 16 to 25 trips, 19 on average**, or about 1.6 hours of expeditions. Before breakthroughs it took
+- **The whole game takes it 16 to 26 trips, 19 on average**, or about 1.4 hours of expeditions. Before breakthroughs it took
   35 trips and 3.4 hours. People also build, look around and make mistakes, so they should take longer.
-- **Farming pays off.** From the Kiln on, 11 of the 12 trips back that got home brought a new breakthrough.
+- **Farming pays off.** From the Kiln on, 8 of the 9 trips back that got home brought a new breakthrough.
 - **A breakthrough is what gets you past a barrier.** With everything at 5-star rare, the ready-made Recycler loses to the Kiln.
   One star later, at epic, it wins in 4 minutes.
+- **The Ram is the weakest barrier.** With more health than it has, a ready-made Recycler at epic could no longer beat it.
 - **A ready-made gun can get past every barrier too**, with a grid and modules farmed for long enough: the Heart takes
   nearly finished ones. A better design needs far less, which is the point of the game.
 - Simulations run without graphics at about 250 times real speed on each processor core. The steps are the real ones,
