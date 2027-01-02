@@ -38,7 +38,8 @@ test('an expedition starts from the star map, moves with one thumb, and asks bef
   await map.getByRole('button', { name: 'Landing' }).tap();
   await page.getByRole('button', { name: 'Set out' }).tap();
   await page.locator('[data-testid=arena][data-player]').waitFor();
-  await expect(page.getByTestId('zone')).toHaveText('Crash site');
+  await expect(page.locator('.where').getByRole('img', { name: 'Crash site' })).toBeVisible();
+  await expect(page.locator('.where').getByRole('img', { name: 'Danger 100%' })).toBeVisible();
 
   const start = await playerAt(page);
   const fingers = await Fingers.on(page);
@@ -49,7 +50,7 @@ test('an expedition starts from the star map, moves with one thumb, and asks bef
 
   await page.getByRole('button', { name: 'Leave', exact: true }).tap();
   const ask = page.getByRole('region', { name: 'Give up?' });
-  await expect(ask).toBeVisible();
+  await expect(ask).toContainText('Landing: Crash site. Danger 10');
   // Nothing moves meanwhile.
   await page.waitForTimeout(200);
   const paused = await playerAt(page);
@@ -76,7 +77,7 @@ test('the star map remembers what you beat, and where you last went', async ({ p
   await map.getByRole('button', { name: 'The Nests, beaten' }).tap();
   await expect(map.getByRole('list', { name: 'Found here' })).toContainText('Igniter Rare 1★');
   await map.getByRole('button', { name: 'Set out' }).tap();
-  await expect(page.locator('.where')).toContainText('3 nests left');
+  await expect(page.locator('.where').getByRole('img', { name: '3 nests left' })).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Explore' }).tap();
   await expect(map.getByRole('button', { name: 'The Nests, beaten' })).toHaveAttribute('aria-pressed', 'true');
@@ -256,12 +257,13 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const boosts = result.getByRole('list', { name: 'Your boosts' });
     const modules = result.getByRole('list', { name: 'Modules' });
     await expect(boosts).toContainText(boost);
-    const found = (await modules.getByRole('listitem').first().textContent())!;
+    const found = (await modules.getByRole('listitem').first().locator('span').first().textContent())!;
     await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
     await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare Better`));
     await boosts.evaluate((list) => list.before(Object.assign(document.createElement('p'), { textContent: 'You beat The Kiln.' })));
     for (const button of await result.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
-    const name = found.replace(/( × \d+)?( (Rare|Epic))?( New| Better)?$/, '');
+    // Without how many there were, or the places where a long name may break.
+    const name = found.replace(/\s×\s\d+$/, '').replaceAll('\u00ad', '');
     await result.getByRole('button', { name: 'Back to builder' }).tap();
     // Ready to build with.
     await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');

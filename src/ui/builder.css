@@ -920,7 +920,7 @@ dialog:has(.star-map) {
   scroll-snap-stop: always;
 }
 
-.cluster svg {
+.cluster > svg {
   position: absolute;
   width: 100%;
   height: 100%;
@@ -985,6 +985,24 @@ dialog:has(.star-map) {
   font-size: 20px;
   font-style: normal;
   font-weight: 700;
+}
+
+/* Beaten. */
+.node i b {
+  position: absolute;
+  top: 2px;
+  right: 18px;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--good);
+  color: var(--ground);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.node.locked .level-emblem {
+  opacity: 0.35;
 }
 
 .node.open i {
@@ -1098,9 +1116,22 @@ dialog:has(.star-map) {
   background: var(--raised);
 }
 
-.workshop-list .picture {
+/* All of the tile but its upgrade button. */
+.workshop-list .about {
   display: grid;
-  place-items: center;
+  grid-column: 1 / 3;
+  grid-template-columns: 44px 1fr;
+  gap: 10px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.workshop-list p {
+  grid-column: 1 / -1;
+  line-height: 1.3;
 }
 
 .workshop-list small {
@@ -1161,6 +1192,12 @@ dialog:has(.star-map) {
   gap: 2px 10px;
   align-items: baseline;
   justify-content: space-between;
+}
+
+.shaper-about {
+  margin-top: -6px;
+  font-size: 14px;
+  line-height: 1.25;
 }
 
 .shaper-choices {
@@ -1310,7 +1347,90 @@ dialog:has(.star-map) {
   line-height: 1.25;
 }
 
-.where > small,
+/* Which level, how far in, how dangerous, and what keeps the lair shut. */
+.level-badge {
+  width: 46px;
+  height: 46px;
+  overflow: visible;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.level-badge circle {
+  fill: #0c0a10b0;
+  stroke: none;
+}
+
+.level-badge path {
+  stroke-width: 3;
+}
+
+.level-badge .past {
+  opacity: 0.45;
+}
+
+.level-badge .ahead {
+  stroke: var(--line);
+}
+
+.level-badge .sign,
+.level-emblem {
+  stroke-width: 1.8;
+}
+
+.level-emblem {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.signs {
+  display: grid;
+  align-content: center;
+  gap: 4px;
+}
+
+.danger,
+.locks {
+  display: flex;
+  gap: 3px;
+  align-items: flex-end;
+}
+
+.danger svg,
+.locks svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--ink);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+}
+
+.danger i {
+  --color: color-mix(in srgb, #ff4a4a var(--hot), var(--accent));
+  width: 6px;
+  height: calc(18px * var(--tall));
+  border-radius: 1.5px;
+  background: linear-gradient(0deg, var(--color) var(--full), #4a4159 0);
+}
+
+.locks svg {
+  stroke: var(--accent);
+  fill: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+
+.locks .is-done {
+  stroke: var(--line);
+  fill: none;
+}
+
 .boss-health {
   grid-column: 1 / -1;
 }
@@ -1400,6 +1520,33 @@ dialog::backdrop {
 
 .dialog-body h2 {
   font-size: 20px;
+}
+
+.sound-button {
+  display: grid;
+  width: 44px;
+  margin: 0 8px 0 auto;
+  padding: 0;
+  place-items: center;
+}
+
+.sound-button svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fight-result header {
+  display: flex;
+  align-items: center;
+}
+
+.fight-result .sound-button {
+  margin-right: 0;
 }
 
 .dialog-body h3 {
@@ -1502,6 +1649,11 @@ dialog::backdrop {
     line-height: 1.15;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 3;
+  }
+
+  .about-module {
+    font-size: 12px;
+    line-height: 1.2;
   }
 
   [data-tab]:not([data-tab='details']) .inspector,

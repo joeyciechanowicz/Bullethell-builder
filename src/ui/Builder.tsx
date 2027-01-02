@@ -1,5 +1,6 @@
 import type { ComponentChildren, TargetedPointerEvent } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'preact/hooks';
+import { sound } from '../audio/player.ts';
 import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from '../sim/bench.ts';
 import { addTrait, gradeIn, type Loot, missing, owned, readyUpgrades, resetTraits, wear } from '../sim/collection.ts';
 import { isLootModule } from '../sim/content/levels.ts';
@@ -164,7 +165,9 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const { build, selected } = editor;
   const chosen = build.placements.find((p) => p.id === selected) ?? null;
   const upright = useMedia(UPRIGHT_PHONE);
-  let tab = openTab === 'details' && !chosen ? 'modules' : openTab;
+  /** What the details are about: what you touched last, placed or not. */
+  const inspected = chosen ?? (armed && { ...armed, id: '', x: 0, y: 0 });
+  let tab = openTab === 'details' && !inspected ? 'modules' : openTab;
   // Held sideways, the modules are always in view and need no tab.
   if (tab === 'modules' && !upright) tab = 'results';
   const otherKind = kind === 'gun' ? 'shield' : 'gun';
@@ -252,15 +255,26 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   const heldAt = (d: Drag): Point => ({ x: d.at.x, y: d.at.y - (d.touch ? touchLift(d.at.y) : 0) });
 
+  const refuse = (why: string) => {
+    setNotice(why);
+    sound.play('refuse');
+  };
+
   const place = (placement: Placement) => {
     const result = check(placement);
     if (result.ok) {
       dispatch({ type: 'put', placement });
+      sound.play('place');
       // That was the last one, so there is nothing left to tap with.
       const rest = build.placements.filter((p) => p.module === placement.module && p.id !== placement.id);
       if (rest.length + 1 >= (MODULES[placement.module as ModuleId].most ?? Infinity)) setArmed(null);
-    } else setNotice(result.message);
+    } else refuse(result.message);
     return result.ok;
+  };
+
+  const discard = (id: string) => {
+    dispatch({ type: 'remove', id });
+    sound.play('remove');
   };
 
   const armedPlacement = (a: { module: ModuleId; rotation: Rotation }): Placement => ({
@@ -294,6 +308,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           return;
         }
         dispatch({ type: 'select', id: null });
+        setNotice('');
         setArmed((a) => (a?.module === module ? null : { module, rotation: 0 }));
       } else {
         const { id } = d.placement;
@@ -302,6 +317,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
         // Forgotten once used, so a third press starts a new pair.
         lastPress.current = again ? null : { id, at: now };
         dispatch({ type: 'select', id });
+        setTab('details');
         if (again) turn(d.placement);
       }
       return;
@@ -309,7 +325,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const spot = landing(d.placement, d.grab, heldAt(d));
     if (spot) place(spot.placement);
     else if (!d.isNew && document.elementFromPoint(d.at.x, d.at.y)?.closest('.palette')) {
-      dispatch({ type: 'remove', id: d.placement.id });
+      discard(d.placement.id);
     }
   };
 
@@ -353,6 +369,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const pressPalette = (module: ModuleId, e: TargetedPointerEvent<HTMLElement>) => {
+    // Or the details would push the list away once it is placed.
+    if (upright) setTab('modules');
     startDrag(e, { id: freshId(build), module, x: 0, y: 0, rotation: 0 }, true);
   };
 
@@ -369,17 +387,20 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const spot = firstFreeSpot({ build: worn[kind], catalog: MODULES, suit, otherLoad }, next);
     if (spot) {
       dispatch({ type: 'put', placement: { ...base, x: spot.x, y: spot.y } });
+      sound.play('place');
       return;
     }
     // Room is not the only limit, so ask why the corner was refused.
     const result = checkPlacement({ ...build, placements: [] }, next, MODULES, suit, load);
-    setNotice(result.ok ? `There is no room for ${nameOf(module)}` : result.message);
+    refuse(result.ok ? `There is no room for ${nameOf(module)}` : result.message);
   };
 
   const turn = (placement: Placement): Placement | null => {
     const next = rotateInPlace({ build, catalog: MODULES, suit, otherLoad }, placement);
-    if (next) dispatch({ type: 'put', placement: next });
-    else setNotice(`There is no room to turn ${nameOf(placement.module as ModuleId)}`);
+    if (next) {
+      dispatch({ type: 'put', placement: next });
+      sound.play('turn');
+    } else refuse(`There is no room to turn ${nameOf(placement.module as ModuleId)}`);
     return next;
   };
 
@@ -405,7 +426,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     setKind(next);
   };
 
-  const remove = () => chosen && dispatch({ type: 'remove', id: chosen.id });
+  const remove = () => chosen && discard(chosen.id);
 
   // Zooming and panning. One finger pans once zoomed in; two fingers zoom and pan.
   const touches = useRef(new Map<number, Point>());
@@ -524,7 +545,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const result = check(ghost.placement);
     if (!result.ok) hint = result.message;
   }
-  if (!hint && armed) hint = `Tap the grid to place ${nameOf(armed.module)}`;
+  const about = !hint && armed ? armed.module : null;
 
   const keep = (next: Loot): boolean => {
     setLoot(next);
@@ -551,7 +572,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
 
   return (
     <>
-      <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''}`}>
+      <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''} ${armed ? 'is-armed' : ''}`}>
         <header class="top">
           <h1 class="unseen">Gun and shield builder</h1>
           <div class="kinds" role="group" aria-label="What to build">
@@ -562,8 +583,15 @@ export function Builder({ mode, onMode }: BuilderProps) {
               Shield
             </TabButton>
           </div>
-          <p class="hint" role="status">
-            {hint}
+          <p class={`hint ${about ? 'about-module' : ''}`} role="status">
+            {about ? (
+              <>
+                <b class="roomy-only">{nameOf(about)}: </b>
+                {MODULES[about].description}
+              </>
+            ) : (
+              hint
+            )}
           </p>
           <Meter label="Weight" value={Math.max(0, load.weight)} cap={suit.weightCap} />
           <Meter label="Power" value={Math.max(0, load.idlePower)} cap={suit.idlePowerCap} />
@@ -634,7 +662,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
           <TabButton class="upright-only" active={tab === 'modules'} onPress={() => setTab('modules')}>
             Modules
           </TabButton>
-          <TabButton active={tab === 'details'} disabled={!chosen} onPress={() => setTab('details')}>
+          <TabButton active={tab === 'details'} disabled={!inspected} onPress={() => setTab('details')}>
             Details
           </TabButton>
           <TabButton active={tab === 'results'} onPress={() => setTab('results')}>
@@ -646,14 +674,15 @@ export function Builder({ mode, onMode }: BuilderProps) {
         </div>
 
         <aside>
-          {chosen && (
+          {inspected && (
             <Inspector
-              placement={worn[kind].placements.find((p) => p.id === chosen.id) ?? chosen}
-              onConfigure={(config) => dispatch({ type: 'configure', id: chosen.id, config })}
+              placement={worn[kind].placements.find((p) => p.id === inspected.id) ?? asWorn(inspected)}
+              placed={chosen !== null}
+              onConfigure={(config) => dispatch({ type: 'configure', id: inspected.id, config })}
               onUpgrade={
-                isLegendary(chosen.module as ModuleId) || (mode === 'gear' && isLootModule(chosen.module as ModuleId))
+                isLegendary(inspected.module as ModuleId) || (mode === 'gear' && isLootModule(inspected.module as ModuleId))
                   ? () => {
-                      setImproving(chosen.module as ModuleId);
+                      setImproving(inspected.module as ModuleId);
                       setDialog('upgrades');
                     }
                   : undefined

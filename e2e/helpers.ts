@@ -10,9 +10,11 @@ export const palette = (page: Page, name: string): Locator =>
 export const module = (page: Page, name: string): Locator =>
   page.getByRole('group', { name: /^(Gun|Shield) grid$/ }).getByRole('button', { name: startsWith(name) });
 
-/** On an upright phone only one group of modules shows at a time, so this opens the right one. */
+/** On an upright phone only one group of modules shows at a time, in a tab of its own, so this opens the right one. */
 export async function showInPalette(page: Page, name: string): Promise<Locator> {
   const item = palette(page, name);
+  const tab = page.getByRole('button', { name: 'Modules', exact: true });
+  if (await tab.isVisible()) await tab.click();
   const groups = page.getByRole('group', { name: 'Kind of module' }).getByRole('button');
   for (const group of await groups.all()) {
     if (await item.isVisible()) break;

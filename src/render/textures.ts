@@ -28,6 +28,21 @@ export function glowShape(color: string, radius: number, points: [number, number
   return Texture.from(c.canvas);
 }
 
+/** A white streak pointing right, to be tinted. */
+export function streak(length: number, width: number): Texture {
+  const c = canvas(length);
+  const gradient = c.createLinearGradient(-length / 2, 0, length / 2, 0);
+  gradient.addColorStop(0, '#ffffff00');
+  gradient.addColorStop(0.75, '#ffffff');
+  c.strokeStyle = gradient;
+  c.lineWidth = width;
+  c.lineCap = 'round';
+  c.moveTo(-length / 2 + width, 0);
+  c.lineTo(length / 2 - width, 0);
+  c.stroke();
+  return Texture.from(c.canvas);
+}
+
 export function glowDot(color: string, radius: number): Texture {
   const c = canvas(radius * 2);
   const gradient = c.createRadialGradient(0, 0, 0, 0, 0, radius);

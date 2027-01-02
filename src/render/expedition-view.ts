@@ -1,8 +1,8 @@
 import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
-import { channelState, type Expedition } from '../sim/combat/expedition.ts';
+import { LOOKS } from '../level-look.ts';
+import { channelState, type Expedition, type ExpeditionStep, type Pickup } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
 import { BELT, CART, CHANNEL, CRATE_REACH, CRATE_SECONDS, DARK, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../sim/content/expedition.ts';
-import type { LevelId } from '../sim/content/levels.ts';
 import type { Prize } from '../sim/content/loot.ts';
 import { createRandom } from '../sim/random.ts';
 import { STORY } from '../story.ts';
@@ -11,21 +11,6 @@ import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
 import { Darkness, type Light } from './darkness.ts';
 
-/** One for each stretch. */
-const COLORS: Readonly<Record<LevelId, readonly [number, number, number]>> = {
-  plain: [0x5cf2d6, 0x6fd4ff, 0x9d9bff],
-  nests: [0xffd08a, 0xff9a5c, 0xff6f5c],
-  swarm: [0xffe45c, 0xffb03c, 0xff7ab8],
-  ash: [0xb9b2c9, 0xffa07a, 0xff7a4a],
-  pipes: [0x7fe0c8, 0x8fc8ff, 0xffb066],
-  forge: [0xffb066, 0xff8a3c, 0xff5c3c],
-  yard: [0xb0a8c8, 0x8fb0d8, 0xc9a08f],
-  belts: [0x8fb0d8, 0xffd24f, 0xff9a5c],
-  press: [0xc9b8ff, 0x9db4ff, 0xff8a9a],
-  ice: [0xbfeaff, 0x8fd0ff, 0x7fa8ff],
-  dark: [0x8f86c8, 0x7a6fb8, 0x6a5aa8],
-  heart: [0xc88aff, 0xff7ab8, 0xff5c8a],
-};
 const LAIR = 0xff4a4a;
 const CRATE = 0xffe45c;
 const EXIT = 0x5cf2d6;
@@ -41,6 +26,17 @@ const VALVE_COLOR = 0x8fe8ff;
 const SCRAP = 0xb9b2c9;
 const CORE = 0xff5c8a;
 export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0xd8d2e6, rare: 0x6fb4ff, epic: 0xd58cff, legendary: 0xffb02e };
+/** How a find shows from afar: a beam of light this high and wide. */
+const BEAMS: Readonly<Record<Exclude<Prize['tier'], 'common'>, { height: number; width: number; wave: number; sparks: number }>> = {
+  rare: { height: 110, width: 7, wave: 90, sparks: 12 },
+  epic: { height: 210, width: 11, wave: 160, sparks: 28 },
+  legendary: { height: 340, width: 18, wave: 260, sparks: 60 },
+};
+const BEAM_PARTS = 8;
+/** Arrows to rare finds, the nearest first. Better ones always get one. */
+const MOST_RARE_MARKERS = 2;
+/** What a beaten boss leaves stays hidden this far around it until it blows up. */
+const BOSS_HIDES = 260;
 /** Crates further than this are left for you to find. */
 const CRATE_SIGHT = 1300;
 /** More than any screen shows from the player to its edge. */
@@ -49,6 +45,10 @@ const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brut
 
 export class ExpeditionView extends BattleView<Expedition> {
   private readonly darkness: Darkness | null = null;
+  private readonly beams = new Graphics({ blendMode: 'add' });
+  private readonly known = new WeakSet<Pickup>();
+  /** Good finds that have just dropped. */
+  private fresh: (Pickup & { kind: 'module' })[] = [];
 
   static async create(parent: HTMLElement, run: Expedition): Promise<ExpeditionView> {
     return new ExpeditionView(await createApp(parent, GROUND), run, MOST_ALIVE);
@@ -57,6 +57,7 @@ export class ExpeditionView extends BattleView<Expedition> {
   protected constructor(app: Application, run: Expedition, numbers: Readonly<Partial<Record<EnemyKind, number>>>) {
     super(app, run, numbers);
     this.world.addChildAt(ground(run), 0);
+    this.world.addChildAt(this.beams, this.world.getChildIndex(this.targets) + 1);
     if (!run.level.dark) return;
     this.darkness = new Darkness();
     // Shots and the player are above it.
@@ -65,7 +66,51 @@ export class ExpeditionView extends BattleView<Expedition> {
 
   override draw(ahead: number, elapsed: number): void {
     this.darkness?.draw(this.arena.player, this.lights());
+    if (!this.comingApart) for (const { x, y, found } of this.fresh.splice(0)) this.celebrate(found.tier, { x, y });
+    this.drawBeams();
     super.draw(ahead, elapsed);
+  }
+
+  override record(result: ExpeditionStep): void {
+    super.record(result);
+    for (const { tier } of result.found) this.celebrate(tier, this.arena.player);
+    if (result.killed.length === 0) return;
+    for (const p of this.arena.pickups) {
+      if (p.kind !== 'module' || this.known.has(p)) continue;
+      this.known.add(p);
+      if (p.found.tier !== 'common') this.fresh.push(p);
+    }
+  }
+
+  /** Rings and sparks for a good find, as it drops and as you take it. */
+  private celebrate(tier: Prize['tier'], { x, y }: { x: number; y: number }): void {
+    const color = TIER_COLORS[tier];
+    const { wave, sparks } = tier === 'common' ? { wave: 50, sparks: 6 } : BEAMS[tier];
+    this.addWave(wave, color, { x, y });
+    this.burst({ x, y, count: sparks, color, speed: 200 + wave * 2, seconds: 0.7, size: 1 });
+  }
+
+  /** Whether it is still inside a boss that is coming apart. */
+  private hidden({ x, y }: { x: number; y: number }): boolean {
+    const boss = this.comingApart;
+    return boss !== null && Math.hypot(x - boss.x, y - boss.y) < BOSS_HIDES;
+  }
+
+  /** Light standing on every good find, so it can be seen over a crowd. */
+  private drawBeams(): void {
+    this.beams.clear();
+    for (const p of this.arena.pickups) {
+      if (p.kind !== 'module' || p.found.tier === 'common' || Math.abs(p.y - this.arena.player.y) > PICKUP_SIGHT || this.hidden(p)) continue;
+      const { height, width } = BEAMS[p.found.tier];
+      const color = TIER_COLORS[p.found.tier];
+      const shine = 0.85 + 0.15 * Math.sin(this.time * 5 + p.x);
+      const part = height / BEAM_PARTS;
+      for (let i = 0; i < BEAM_PARTS; i++) {
+        const alpha = (1 - i / BEAM_PARTS) * shine;
+        this.beams.rect(p.x - width, p.y - part * (i + 1), width * 2, part).fill({ color, alpha: alpha * 0.32 });
+        this.beams.rect(p.x - width * 0.3, p.y - part * (i + 1), width * 0.6, part).fill({ color, alpha: alpha * 0.85 });
+      }
+    }
   }
 
   override destroy(): void {
@@ -176,6 +221,7 @@ export class ExpeditionView extends BattleView<Expedition> {
       if (!open) this.dial(x, y, CRATE_REACH, progress / CRATE_SECONDS, CRATE);
     }
     for (const { x, y, progress } of exits) {
+      if (this.hidden({ x, y })) continue;
       g.circle(x, y, EXIT_REACH - 8).fill({ color: EXIT, alpha: 0.06 + beat * 0.06 });
       this.dial(x, y, EXIT_REACH, progress / EXIT_SECONDS, EXIT);
       // An arrow out of the ground.
@@ -183,7 +229,7 @@ export class ExpeditionView extends BattleView<Expedition> {
     }
     for (const p of pickups) {
       // Hundreds can be left behind, all of them out of sight.
-      if (Math.abs(p.y - player.y) > PICKUP_SIGHT) continue;
+      if (Math.abs(p.y - player.y) > PICKUP_SIGHT || this.hidden(p)) continue;
       if (p.kind === 'scrap') {
         g.rect(p.x - 3, p.y - 3, 6, 6).fill({ color: SCRAP });
         continue;
@@ -210,7 +256,14 @@ export class ExpeditionView extends BattleView<Expedition> {
     if (nestsLeft.length > 0) this.pointAtEnemy(nestsLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), 1.5);
     if (valvesLeft.length > 0) this.pointAt({ ...valvesLeft.reduce((a, b) => (far(b) < far(a) ? b : a)), radius: 0 }, VALVE_COLOR, 1.5);
     for (const crate of crates) if (!crate.open && far(crate) < CRATE_SIGHT) this.pointAt({ ...crate, radius: 0 }, CRATE);
-    for (const p of pickups) if (p.kind === 'module' && p.found.tier === 'legendary') this.pointAt({ ...p, radius: 0 }, TIER_COLORS.legendary, 1.5);
+    const rare: Pickup[] = [];
+    for (const p of pickups) {
+      if (p.kind !== 'module' || this.hidden(p)) continue;
+      const { tier } = p.found;
+      if (tier === 'rare' && far(p) < CRATE_SIGHT) rare.push(p);
+      if (tier === 'epic' || tier === 'legendary') this.pointAt({ ...p, radius: 0 }, TIER_COLORS[tier], tier === 'epic' ? 1.25 : 1.5);
+    }
+    for (const p of rare.sort((a, b) => far(a) - far(b)).slice(0, MOST_RARE_MARKERS)) this.pointAt({ ...p, radius: 0 }, TIER_COLORS.rare);
     const exit = exits.reduce((a, b) => (far(b) < far(a) ? b : a), exits[zone]);
     this.pointAt({ ...exit, radius: 0 }, EXIT, 1.5);
   }
@@ -230,7 +283,7 @@ function ground(run: Expedition): Container {
   const all = new Container();
   const g = new Graphics();
   all.addChild(g);
-  const colors = COLORS[haul.level];
+  const colors = LOOKS[haul.level].colors;
   const { parts } = STORY.levels[haul.level];
   const border = (name: string, line: number, color: number) => {
     g.moveTo(0, line).lineTo(size.width, line).stroke({ width: 5, color, alpha: 0.6 });

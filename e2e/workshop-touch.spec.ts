@@ -45,6 +45,33 @@ test('duplicates raise a module, and every copy with it, in a tap and a hold', a
   await expect(bench(page).getByRole('listitem').first()).toContainText('Explosion generator');
 });
 
+test('the whole tile charges up and goes off, and says what the module does', async ({ page }) => {
+  await begin(page, 100, { generator: { common: 9, rare: 0, epic: 0 } });
+  await page.getByRole('button', { name: 'Upgrades' }).tap();
+  const tile = row(page, 'Explosion generator');
+  await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
+  await expect(tile).toContainText('Adds 20 charge. Runs very hot');
+  await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
+  await expect(tile).not.toContainText('Adds 20 charge');
+
+  const box = (await add(page, 'Explosion generator').boundingBox())!;
+  const fingers = await Fingers.on(page);
+  const press = () => fingers.down({ id: 1, x: box.x + 30, y: box.y + 20 });
+  await press();
+  await expect(tile).toHaveClass(/is-charging/);
+  await expect(tile).toHaveClass(/is-raised/);
+  await expect(tile).not.toHaveClass(/is-charging/);
+  await fingers.up();
+  await expect(page.getByTestId('scrap')).toHaveText('70');
+  // Letting go too soon is nothing to celebrate, even right after an upgrade.
+  await press();
+  await expect(tile).toHaveClass(/is-charging/);
+  await fingers.up();
+  await expect(tile).not.toHaveClass(/is-charging/);
+  await expect(tile).not.toHaveClass(/is-raised/);
+  await expect(page.getByTestId('scrap')).toHaveText('70');
+});
+
 test('an upgrade takes holding, by finger or key, and a mark shows when one is ready', async ({ page }) => {
   await begin(page, 30, { generator: { common: 4, rare: 0, epic: 0 } });
   const upgrades = page.getByRole('button', { name: /^Upgrades/ });

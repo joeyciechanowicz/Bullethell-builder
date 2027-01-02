@@ -127,34 +127,49 @@ button:has(> .ready-dot) {
   line-height: 1.15;
 }
 
-/* The row charges up along with the button. */
-.workshop-list .picture {
-  position: relative;
-}
-
-.picture::before {
-  content: '';
-  position: absolute;
-  inset: 50%;
-  width: 60px;
-  height: 60px;
-  margin: -30px;
-  border-radius: 50%;
-  background: conic-gradient(var(--tier, var(--accent)) var(--full), transparent 0);
-  mask: radial-gradient(closest-side, transparent calc(100% - 4px), #000 calc(100% - 3px));
-  opacity: 0;
-}
-
 @property --full {
   syntax: '<percentage>';
   inherits: false;
   initial-value: 0%;
 }
 
-.is-charging .picture::before {
+.tile {
+  position: relative;
+  isolation: isolate;
+}
+
+/* Hold its button, and all of the tile fills up, from the left. */
+.tile::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 7px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--tier, var(--accent)) 14%, transparent),
+    color-mix(in srgb, var(--tier, var(--accent)) 46%, transparent) calc(var(--full) - 3px),
+    #fffdf0 var(--full),
+    transparent 0
+  );
+  opacity: 0;
+}
+
+.tile.is-charging::before {
   --full: 100%;
   opacity: 1;
   transition: --full var(--hold) linear;
+}
+
+/* One thing with the rest of the tile, so what fills up passes behind it. */
+.tile .hold.is-charging {
+  border-color: var(--tier, var(--accent));
+  background: none;
+  color: var(--ink);
+}
+
+.tile .hold::before {
+  display: none;
 }
 
 .is-charging .module-picture {
@@ -171,17 +186,84 @@ button:has(> .ready-dot) {
   }
 }
 
-.is-raised {
-  animation: flash 0.7s ease-out;
+.tile.is-charging {
+  border-color: var(--tier, var(--accent));
+  animation: swell var(--hold) ease-in forwards;
 }
 
-.is-raised .module-picture {
+@keyframes swell {
+  to {
+    box-shadow: 0 0 22px color-mix(in srgb, var(--tier, var(--accent)) 70%, transparent);
+    scale: 1.025;
+  }
+}
+
+.tile.is-raised {
+  z-index: 1;
+  animation: go-off 0.6s ease-out;
+}
+
+.tile.is-raised .module-picture {
   animation: pop 0.45s ease-out;
 }
 
-@keyframes flash {
+@keyframes go-off {
   from {
-    box-shadow: 0 0 22px var(--tier, var(--accent));
+    background-color: var(--tier, var(--accent));
+    box-shadow: 0 0 40px var(--tier, var(--accent));
+    scale: 1.025;
+  }
+  35% {
+    scale: 1.05;
+  }
+}
+
+.tile-burst {
+  position: absolute;
+  inset: -1px;
+  pointer-events: none;
+}
+
+/* A shine across it. */
+.tile-burst::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 8px;
+  background: linear-gradient(105deg, transparent 40%, #fffdf0b0 50%, transparent 60%) 130% 0 / 250% 100% no-repeat;
+  opacity: 0;
+  animation: shine 0.6s ease-out;
+}
+
+/* Its outline flies off. */
+.tile-burst::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 3px solid var(--tier, var(--accent));
+  border-radius: 8px;
+  opacity: 0;
+  animation: fly-off 0.5s ease-out;
+}
+
+@keyframes shine {
+  from {
+    background-position: 130% 0;
+    opacity: 1;
+  }
+  to {
+    background-position: -30% 0;
+    opacity: 1;
+  }
+}
+
+@keyframes fly-off {
+  from {
+    opacity: 1;
+  }
+  to {
+    inset: -12px;
+    opacity: 0;
   }
 }
 
@@ -199,12 +281,6 @@ button:has(> .ready-dot) {
   pointer-events: none;
 }
 
-/* Around the button, which is what you were looking at. */
-.suit-list .burst {
-  --reach: 74px;
-  left: calc(100% - 62px);
-}
-
 .burst::before {
   content: '';
   position: absolute;
@@ -217,7 +293,8 @@ button:has(> .ready-dot) {
   animation: ring 0.55s ease-out;
 }
 
-.burst i {
+.burst i,
+.tile-burst i {
   position: absolute;
   width: 10px;
   height: 3px;
@@ -227,6 +304,10 @@ button:has(> .ready-dot) {
   opacity: 0;
   transform: rotate(var(--turn)) translateX(calc(var(--reach, 52px) * var(--far)));
   animation: fly 0.6s ease-out;
+}
+
+.tile-burst i {
+  --reach: 34px;
 }
 
 @keyframes ring {
@@ -243,7 +324,7 @@ button:has(> .ready-dot) {
 @keyframes fly {
   from {
     opacity: 1;
-    transform: rotate(var(--turn)) translateX(14px);
+    transform: rotate(var(--turn)) translateX(calc(var(--reach, 52px) * 0.25));
   }
   60% {
     opacity: 1;
@@ -480,6 +561,40 @@ button:has(> .ready-dot) {
   }
 }
 
+/* Ready for the module you picked. */
+.is-armed .grid-floor {
+  fill: #2a2619;
+  animation: invite 1.4s ease-in-out infinite;
+}
+
+@keyframes invite {
+  50% {
+    fill: #17141a;
+  }
+}
+
+/* A new stretch of the level. */
+.level-badge {
+  animation: reach 0.6s ease-out;
+}
+
+@keyframes reach {
+  from {
+    filter: drop-shadow(0 0 14px currentcolor);
+    scale: 1.5;
+  }
+}
+
+.danger.is-full {
+  animation: throb 0.9s ease-in-out infinite;
+}
+
+@keyframes throb {
+  50% {
+    opacity: 0.5;
+  }
+}
+
 /* The next level to beat beckons. */
 .node.open i {
   animation: next 2s ease-in-out infinite;
@@ -510,9 +625,9 @@ button:has(> .ready-dot) {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* All but a button filling up, which shows how long to hold. */
+  /* All but what fills up, which shows how long to hold. */
   *,
-  :not(.hold)::before,
+  :not(.hold, .tile)::before,
   ::after {
     animation: none !important;
     transition: none !important;

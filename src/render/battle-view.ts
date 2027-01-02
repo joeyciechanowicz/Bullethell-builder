@@ -1,9 +1,10 @@
-import { type Application, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
+import { type Application, type Container, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
 import { AIM_SECONDS, type Battle, type BattleStep, type Enemy, ENEMY_SHOT_RADIUS } from '../sim/combat/battle.ts';
 import { BOSS_KINDS, type FoeKind, FOES, isBoss } from '../sim/content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../sim/content/enemies.ts';
-import { ArenaView, CHILLED, OFFSCREEN, polygon } from './arena-view.ts';
-import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
+import { ArenaView, CHILLED, OFFSCREEN, PLAYER_COLOR, polygon } from './arena-view.ts';
+import { type Burst, paceAfter, type SlowMotion, Sparks } from './sparks.ts';
+import { glowDot, glowShape, streak, TEXTURE_SCALE } from './textures.ts';
 
 const star = (tips: number, inner: number): [number, number][] =>
   polygon(tips * 2).map(([x, y], i) => (i % 2 ? [x * inner, y * inner] : [x * 1.12, y * 1.12]));
@@ -59,8 +60,30 @@ const POP_SECONDS = 0.3;
 /** Seconds an enemy takes to fade in, so none appears out of nowhere. */
 const FADE_IN = 0.5;
 
+const MOST_SPARKS = 500;
+/** Hits that give off sparks, in one step. More would only hide the fight. */
+const MOST_HIT_SPARKS = 4;
+/** Enemies at least this large shake the ground as they fall. */
+const HEAVY = 20;
+
+/** Seconds in which a beaten boss comes apart, before it blows up. */
+const COMING_APART = 0.9;
+/** Between the small explosions all over it. */
+const CRACKLE = 0.085;
+const BOSS_SLOWED: SlowMotion = { seconds: 1.5, pace: 0.3 };
+const FALL_SLOWED: SlowMotion = { seconds: 0.7, pace: 0.35 };
 
 const MARKER_INSET = 18;
+
+/** A boss that has been beaten, and is about to blow up. */
+interface Finale {
+  x: number;
+  y: number;
+  radius: number;
+  kind: FoeKind;
+  age: number;
+  crackles: number;
+}
 
 interface Pop {
   x: number;
@@ -94,6 +117,13 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
   /** A red tint over the whole screen. Rises and fades smoothly, so it never flickers. */
   private readonly hurtTint = new Sprite(Texture.WHITE);
   private pain = 0;
+  private readonly sparks = new Sparks(MOST_SPARKS);
+  private readonly sparkPool: Particle[];
+  private finale: Finale | null = null;
+  /** A single white flash, which only ever fades. */
+  private readonly flare = new Sprite(Texture.WHITE);
+  private slowed: (SlowMotion & { since: number }) | null = null;
+  private fallen = false;
 
   protected constructor(app: Application, fight: B, numbers: Readonly<Partial<Record<EnemyKind, number>>>) {
     super(app, fight);
@@ -104,23 +134,76 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     }
     this.enemyShots = this.pool(this.keep(glowDot(ENEMY_SHOT, ENEMY_SHOT_RADIUS * 2)), MAX_ENEMY_SHOTS);
     this.targets.addChild(this.popLayer);
+    this.sparkPool = this.pool(this.keep(streak(22, 4)), MOST_SPARKS, this.world, 'add');
+    // Just above whatever they fly off.
+    this.world.setChildIndex(this.world.children[this.world.children.length - 1], this.world.getChildIndex(this.targets) + 1);
     this.world.addChild(this.bubble, this.healthBar);
     this.hurtTint.tint = HURT_COLOR;
-    app.stage.addChild(this.hurtTint, this.markers);
+    this.flare.alpha = 0;
+    app.stage.addChild(this.hurtTint, this.flare, this.markers);
   }
 
   override record(result: BattleStep): void {
     super.record(result);
-    for (const { target, burn } of result.damage) if (!burn) this.struck.set(target as Enemy, 1);
+    const { player } = this.arena;
+    let hits = 0;
+    for (const { target, burn } of result.damage) {
+      if (burn) continue;
+      const enemy = target as Enemy;
+      // From the side that was hit.
+      if (!this.struck.has(enemy) && hits++ < MOST_HIT_SPARKS) {
+        const back = Math.atan2(player.y - enemy.y, player.x - enemy.x);
+        const at = { x: enemy.x + Math.cos(back) * enemy.radius, y: enemy.y + Math.sin(back) * enemy.radius };
+        this.sparks.add({ ...at, count: 2, color: 0xfff0b0, speed: 260, seconds: 0.22, size: 0.6, toward: back });
+      }
+      this.struck.set(enemy, 1);
+    }
     for (const enemy of result.killed) {
       this.struck.delete(enemy);
       const { x, y, radius, kind } = enemy;
-      if (this.pops.length < MAX_POPS) this.pops.push({ x, y, radius, color: LOOKS[kind].color, age: 0 });
+      const { color } = LOOKS[kind];
+      if (isBoss(kind)) {
+        this.finale = { x, y, radius, kind, age: 0, crackles: 0 };
+        this.slow(BOSS_SLOWED);
+        continue;
+      }
+      if (this.pops.length < MAX_POPS) this.pops.push({ x, y, radius, color, age: 0 });
+      this.sparks.add({
+        x, y, color, count: Math.min(16, Math.round(3 + radius * 0.35)), speed: 190 + radius * 9, seconds: 0.5, size: 0.7 + radius / 40,
+        toward: Math.atan2(y - player.y, x - player.x),
+      });
+      if (radius >= HEAVY) this.jolt(0.25);
     }
+    if (this.arena.health === 0 && !this.fallen) {
+      this.fallen = true;
+      this.burst({ ...player, count: 50, color: PLAYER_COLOR, speed: 480, seconds: 0.9, size: 1.3 });
+      this.addWave(170, 0x5cf2d6);
+      this.jolt(0.8);
+      this.slow(FALL_SLOWED);
+    }
+    if (result.hurt > 4) this.jolt(result.hurt / 45);
     for (const mark of result.landed) this.addWave(mark.radius, mark.damage === 0 ? STEAM : mark.share ? SHARED_DANGER : DANGER, mark);
     for (const radius of result.pulses) this.addWave(radius, BUBBLE_COLOR);
     if (this.arena.shield.caught) this.caught = 1;
     this.pain = Math.min(1, this.pain + result.hurt / 25);
+  }
+
+  /** How fast time should pass. */
+  get pace(): number {
+    return this.slowed ? paceAfter(this.slowed.since, this.slowed) : 1;
+  }
+
+  /** Whether a beaten boss has yet to blow up. */
+  protected get comingApart(): Finale | null {
+    return this.finale;
+  }
+
+  protected burst(burst: Burst): void {
+    this.sparks.add(burst);
+  }
+
+  private slow(motion: SlowMotion): void {
+    if (!this.calm) this.slowed = { ...motion, since: 0 };
   }
 
   /** Points at whatever matters beyond the edge of the screen. */
@@ -144,6 +227,10 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       p.tint = e.burning > 0.5 ? BURNING : e.chilled > 0.5 ? CHILLED : boss?.body === e && boss.furious ? FURIOUS : 0xffffff;
       p.alpha = veiled ? 0.15 : Math.min(1, e.age / FADE_IN);
     }
+    // Slow motion is for looking at, so it doesn't slow this down.
+    const real = elapsed / this.pace;
+    if (this.slowed && (this.slowed.since += real) >= this.slowed.seconds) this.slowed = null;
+    if (this.finale) this.drawFinale(this.finale, real, used);
     for (const [kind, pool] of this.pools) for (let i = used[kind]; i < pool.length; i++) pool[i].x = OFFSCREEN;
 
     this.enemyShots.forEach((p, i) => {
@@ -154,6 +241,9 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     });
 
     this.drawPops(elapsed);
+    this.drawSparks(elapsed);
+    this.flare.alpha = Math.max(0, this.flare.alpha - real * 1.1);
+    this.flare.setSize(this.app.screen.width, this.app.screen.height);
     this.drawBubble(elapsed);
     this.drawHealth();
     this.markers.clear();
@@ -250,16 +340,64 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     this.ground.moveTo(x - size * way, y - size).lineTo(x, y).lineTo(x - size * way, y + size).stroke({ width: 4, color, alpha });
   }
 
-  private pool(texture: Texture, size: number): Particle[] {
-    const layer = new ParticleContainer({ dynamicProperties: { position: true, rotation: true, vertex: true, color: true } });
+  private pool(texture: Texture, size: number, parent: Container = this.targets, blendMode: 'normal' | 'add' = 'normal'): Particle[] {
+    const layer = new ParticleContainer({ blendMode, dynamicProperties: { position: true, rotation: true, vertex: true, color: true } });
     const scale = 1 / TEXTURE_SCALE;
     const particles = Array.from(
       { length: size },
       () => new Particle({ texture, anchorX: 0.5, anchorY: 0.5, scaleX: scale, scaleY: scale, x: OFFSCREEN }),
     );
     layer.addParticle(...particles);
-    this.targets.addChild(layer);
+    parent.addChild(layer);
     return particles;
+  }
+
+  /** It trembles and cracks, then goes up all at once. */
+  private drawFinale(finale: Finale, real: number, used: Record<FoeKind, number>): void {
+    const { x, y, radius, kind } = finale;
+    const { color } = LOOKS[kind];
+    finale.age += real;
+    if (finale.age >= COMING_APART) {
+      this.finale = null;
+      for (const reach of [170, 320, 520]) this.addWave(reach, Number(`0x${color.slice(1)}`), finale);
+      this.sparks.add({ x, y, color, count: 130, speed: 1050, seconds: 1.5, size: 2.2 });
+      this.sparks.add({ x, y, color: 0xffffff, count: 50, speed: 620, seconds: 1, size: 1.5 });
+      this.jolt(1);
+      if (!this.calm) this.flare.alpha = 0.5;
+      return;
+    }
+    const share = finale.age / COMING_APART;
+    for (; finale.crackles * CRACKLE < finale.age; finale.crackles++) {
+      const angle = finale.crackles * 2.4;
+      const at = { x: x + Math.cos(angle) * radius * 0.8, y: y + Math.sin(angle) * radius * 0.8 };
+      this.sparks.add({ ...at, count: 9, color: finale.crackles % 2 ? color : 0xffffff, speed: 420, seconds: 0.45, size: 1.1, toward: angle });
+      this.pops.push({ ...at, radius: radius * 0.45, color: '#ffffff', age: 0 });
+      this.jolt(0.2 + share * 0.3);
+    }
+    const body = this.pools.get(kind)![0];
+    used[kind] = 1;
+    const tremble = this.calm ? 0 : 2 + share * 6;
+    body.x = x + Math.sin(finale.age * 90) * tremble;
+    body.y = y + Math.cos(finale.age * 77) * tremble;
+    body.scaleX = body.scaleY = (1 + share * 0.25) / TEXTURE_SCALE;
+    body.tint = 0xffffff;
+    body.alpha = 1;
+  }
+
+  private drawSparks(elapsed: number): void {
+    this.sparks.step(elapsed);
+    this.sparks.all.forEach((spark, i) => {
+      const p = this.sparkPool[i];
+      if (!spark) return void (p.x = OFFSCREEN);
+      const left = 1 - spark.age / spark.seconds;
+      p.x = spark.x;
+      p.y = spark.y;
+      p.rotation = Math.atan2(spark.vy, spark.vx);
+      p.scaleX = (spark.size * (0.4 + 0.6 * left)) / TEXTURE_SCALE;
+      p.scaleY = (spark.size * left) / TEXTURE_SCALE;
+      p.tint = spark.color;
+      p.alpha = Math.min(1, left * 1.6);
+    });
   }
 
   private drawPops(elapsed: number): void {

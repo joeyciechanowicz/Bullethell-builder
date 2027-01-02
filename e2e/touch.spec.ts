@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { LEVEL_IDS, LOOT_MODULES } from '../src/sim/content/levels.ts';
-import { LEGENDARIES } from '../src/sim/content/modules.ts';
+import { LEGENDARIES, MODULES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { encodeBuild } from '../src/storage/build-code.ts';
 import { Fingers } from './fingers.ts';
@@ -201,6 +201,21 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     expect(await cutOff(page, upright ? '.top button, .top .meter, .tools button, .tabs button' : '.top button, .top .meter, .tabs button', edges)).toEqual([]);
     if (upright) await everyGroupFits(page, edges);
 
+    // Whatever a module has to say when you pick it.
+    await (await showInPalette(page, 'Bullet feeder')).tap();
+    const texts = Object.values(MODULES).map((m) => m.description);
+    const hint = page.getByRole('status');
+    await expect(hint).toContainText(MODULES.feeder.description);
+    const long = await hint.evaluate((e, texts) => {
+      const was = [...e.childNodes];
+      const over = texts.filter((text) => (e.replaceChildren(text), e.scrollHeight > e.clientHeight + 1));
+      e.replaceChildren(...was);
+      return over;
+    }, texts);
+    expect(long).toEqual([]);
+    expect(await gridHeight()).toBeCloseTo(before, 0);
+    await palette(page, 'Bullet feeder').tap();
+
     await page.locator('.tabs button').last().tap();
     await expect(page.getByTestId('dps')).toHaveText('74');
     expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
@@ -263,10 +278,10 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     expect(await cutOff(page, 'dialog h2, .cluster-name *, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
-    expect(await cutOff(page, '.range-top button, .range-top strong, .haul, .range .meter span, .range-help', edges)).toEqual([]);
+    expect(await cutOff(page, '.range-top button, .level-badge, .danger, .haul, .range .meter span, .range-help', edges)).toEqual([]);
 
     await page.keyboard.down('KeyW');
-    await expect(page.getByTestId('zone')).toHaveText('The Heart', { timeout: 30_000 });
+    await expect(page.getByTestId('boss')).toHaveText('The Heart', { timeout: 30_000 });
     await page.keyboard.up('KeyW');
     await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
     await expect(page.getByTestId('overload')).toHaveText(/^\d+ s$/);
@@ -342,7 +357,11 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
     for (const node of await nodes.all()) {
       await node.tap();
       await expect(node).toHaveAttribute('aria-pressed', 'true');
-      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *, .level-facts p, .level-facts li, .dialog-action button`, edges)).toEqual([]);
+      // Its emblem sits inside its circle.
+      const [circle, emblem] = await Promise.all([node.locator('i').boundingBox(), node.locator('.level-emblem').boundingBox()]);
+      expect(emblem!.x).toBeGreaterThan(circle!.x);
+      expect(emblem!.width).toBeLessThan(circle!.width * 0.7);
+      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *:not(path), .level-facts p, .level-facts li, .dialog-action button`, edges)).toEqual([]);
     }
   }
 });

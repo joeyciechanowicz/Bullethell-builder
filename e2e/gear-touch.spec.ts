@@ -37,6 +37,33 @@ test('a new player has a working gun and shield, and only the modules they own',
   await expect(module(page, 'Collector')).toHaveCount(1);
 });
 
+test('tapping a module says what it does, in the list and on the grid', async ({ page }) => {
+  await page.goto('/');
+  const item = await showInPalette(page, 'Radiator');
+  await item.tap();
+  await expect(message(page)).toHaveText(/Vents heat from whatever it touches/);
+  // Its numbers too, before it is placed.
+  await page.getByRole('button', { name: 'Details' }).tap();
+  const details = page.getByRole('region', { name: 'Selected module' });
+  await expect(details).toContainText('Radiator');
+  await expect(details).toContainText('Tap the grid to place it');
+  await page.getByRole('button', { name: 'Modules', exact: true }).tap();
+  await item.tap();
+  await expect(message(page)).toHaveText('');
+
+  await module(page, 'Explosion generator').tap();
+  await expect(details).toContainText('Adds 20 charge. Runs very hot');
+  await expect(item).toBeHidden();
+  // Tapping beside it brings the list back, and placing something keeps it there.
+  const beside = await cellAt(page, 0.5, 0.5);
+  await page.touchscreen.tap(beside.x, beside.y);
+  await expect(item).toBeVisible();
+  await takeOff(page, 'Accelerator');
+  await put(page, 'Radiator', 0.5, 1);
+  await expect(module(page, 'Radiator')).toHaveCount(1);
+  await expect(item).toBeVisible();
+});
+
 test('a module can be placed as often as it fits, on the gun and the shield', async ({ page }) => {
   await page.goto('/');
   await takeOff(page, 'Accelerator');

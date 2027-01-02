@@ -8,6 +8,7 @@ import { createRandom } from '../sim/random.ts';
 import { STORY } from '../story.ts';
 import { Dialog } from './Dialogs.tsx';
 import { gradeName } from './grades.tsx';
+import { LevelEmblem } from './LevelEmblem.tsx';
 
 /** Where the three levels of a cluster are, in percent of the map. */
 const PLACES: readonly [x: number, y: number][] = [[17, 66], [50, 42], [83, 66]];
@@ -103,7 +104,10 @@ export function StarMap({ loot, practice, blocked, first, onStart, onClose }: St
                       aria-label={`${STORY.levels[id].name}${beaten(id) ? ', beaten' : open(id) ? '' : ', locked'}`}
                       onClick={() => choose(id)}
                     >
-                      <i aria-hidden="true">{beaten(id) ? '✓' : open(id) ? LEVEL_IDS.indexOf(id) + 1 : ''}</i>
+                      <i aria-hidden="true">
+                        <LevelEmblem level={id} />
+                        {beaten(id) && <b>✓</b>}
+                      </i>
                       <span>{STORY.levels[id].name}</span>
                     </button>
                   ))}

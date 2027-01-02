@@ -6,6 +6,8 @@ import { FixedStep } from './fixed-step.ts';
 const REPORT_INTERVAL = 100;
 
 export interface ArenaScene {
+  /** How fast time passes, for slow motion. */
+  readonly pace?: number;
   draw(ahead: number, elapsed: number): void;
   destroy(): void;
 }
@@ -34,7 +36,7 @@ export function runArena<Scene extends ArenaScene>(parent: HTMLElement, run: Are
     let reportedAt = 0;
     const frame = (now: number) => {
       request = requestAnimationFrame(frame);
-      const elapsed = now - last;
+      const elapsed = (now - last) * (opened.pace ?? 1);
       last = now;
       const commands = controls.read();
       const ahead = clock.advance(elapsed, () => run.step(commands, opened));
