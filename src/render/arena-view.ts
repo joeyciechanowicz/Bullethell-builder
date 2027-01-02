@@ -3,6 +3,7 @@ import type { Arena, ArenaSize, StepResult } from '../sim/combat/arena.ts';
 import type { Arc } from '../sim/combat/effects.ts';
 import type { Blast, Target } from '../sim/combat/projectiles.ts';
 import { MINE_SECONDS, TICKS_PER_SECOND } from '../sim/content/tuning.ts';
+import { IconLayer } from './icon-layer.ts';
 import { glowDot, glowShape, TEXTURE_SCALE } from './textures.ts';
 
 export const GROUND = 0x0c0a10;
@@ -87,6 +88,8 @@ export abstract class ArenaView<A extends Arena = Arena> {
   /** Bursts outwards when a shot the ring was counting down to leaves. */
   private readonly release = new Graphics();
   protected readonly ground = new Graphics();
+  /** On the ground, above whatever is drawn there. */
+  protected readonly signs = new IconLayer();
   private readonly blastLayer = new Graphics();
   private blasts: (Wave & { age: number; color?: number; inwards?: boolean })[] = [];
   private readonly arcLayer = new Graphics();
@@ -124,7 +127,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.release.circle(0, 0, RING_RADIUS).stroke({ width: 4, color: RING_COLOR });
     this.release.alpha = 0;
 
-    this.world.addChild(floor(arena.size), this.ground, this.targets, this.blastLayer, this.shotLayer, this.arcLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
+    this.world.addChild(floor(arena.size), this.ground, this.signs.container, this.targets, this.blastLayer, this.shotLayer, this.arcLayer, this.targetMark, this.ring, this.release, this.player, this.flash);
     app.stage.addChild(this.world);
   }
 
@@ -179,6 +182,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
     this.drawRing(ahead, elapsed);
 
     this.ground.clear();
+    this.signs.clear();
     this.drawGround();
     this.drawPools();
     this.drawMines();
@@ -205,6 +209,7 @@ export abstract class ArenaView<A extends Arena = Arena> {
   destroy(): void {
     this.app.destroy({ removeView: true }, { children: true });
     for (const texture of this.textures) texture.destroy(true);
+    this.signs.destroy();
   }
 
   /** Fills a ring around the player, reaching full as the next shot leaves. */

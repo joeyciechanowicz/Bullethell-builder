@@ -228,7 +228,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         view.covered = coveredBy(gauges.current);
         const { zone, health, haul, player, boss } = run;
         setHud({
-          zone, health, room: run.shield.pipeline.room, gun: readGun(run.gun, suit),
+          zone, health, room: run.shield.room, gun: readGun(run.gun, suit),
           scrap: haul.scrap, cores: haul.cores, modules: countModules(haul), danger: run.danger, nests: run.nestsLeft.length, valves: run.valvesLeft.length,
           boss: boss?.awake ? boss.body.health / boss.body.maxHealth : null,
           overload: boss?.awake && boss.untilOverload !== null ? Math.max(0, Math.ceil(boss.untilOverload)) : null,

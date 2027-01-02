@@ -1,3 +1,4 @@
+import type { Blow } from './ailments.ts';
 import { type FoeKind, FOES, isBoss } from './bosses.ts';
 import { ENEMIES, type EnemyKind } from './enemies.ts';
 
@@ -34,8 +35,13 @@ export const REHEARSAL = { minutes: 5, crates: 12 };
 /** What an enemy's health counts as for effects that take or give a share of it. Bosses have far more than anyone else. */
 export const healthForShares = (kind: FoeKind, most: number): number => (isBoss(kind) ? (most * ENEMIES.brute.health) / FOES[kind].health : most);
 
-/** Cracks in the ground that erupt every so often while you are near. `share` is how much of their health enemies lose. */
-export const VENT = { radius: 85, seconds: 5, fuse: 1.2, damage: 17, share: 0.5, sight: 900 };
+/*
+ * Every hazard strikes a blow, which no shield stops, and leaves you with the same ailment as the boss of its level.
+ * `share` is how much of their health enemies lose to it.
+ */
+
+/** Cracks in the ground that erupt every so often while you are near, and whenever you step on one. */
+export const VENT = { radius: 92, seconds: 5, fuse: 1.2, blow: { damage: 22, ailment: 'burn', throws: true } as Blow, share: 0.5, sight: 900 };
 /** Molten bands right across the map. Each cools and flares up by turns. */
 export const CHANNEL = {
   height: 120,
@@ -43,9 +49,8 @@ export const CHANNEL = {
   safe: 3,
   warning: 0.9,
   hot: 1.9,
-  /** For the player, every so many seconds. */
-  damage: 9,
-  every: 0.35,
+  /** For the player, again and again for as long as they stay. */
+  blow: { damage: 14, ailment: 'burn' } as Blow,
   /** Burn for enemies, as a share of their health each second. */
   burn: 0.9,
 };
@@ -61,21 +66,23 @@ export const BELT = {
   seconds: 2.6,
   radius: 80,
   fuse: 1.1,
-  damage: 20,
+  blow: { damage: 45, ailment: 'stun' } as Blow,
   share: 0.8,
   sight: 900,
 };
-/** Carts that charge through wherever you are. `share` is how much of their health enemies in the way lose. */
+/** Trains that charge through wherever you are heading. */
 export const CART = {
   seconds: 6.5,
   /** Shows its way for this long first. */
   aim: 1.15,
   radius: 38,
-  speed: 800,
+  speed: 850,
+  /** From its front to its back. */
+  length: 210,
   /** How far off it starts, and how far it goes. */
-  from: 620,
-  way: 1350,
-  damage: 24,
+  from: 660,
+  way: 1700,
+  blow: { damage: 35, ailment: 'stun', throws: true } as Blow,
   share: 0.8,
 };
 /** Nobody can turn or stop quickly on ice, except in the snow around crates and exits. */
@@ -93,18 +100,37 @@ export const DARK = {
   /** Seconds you can see someone for after hitting them, or after they fire. Burning gives them away as well. */
   lit: 1.6,
 };
-/** Waves that run down the map with one gap in them. `share` is how much of their health enemies lose. */
+/** Waves that run down the map with one gap in them, which is never where you are. */
 export const PULSE = {
   seconds: 7.5,
   speed: 250,
   height: 34,
   gap: 230,
-  /** How far off it starts, how far it goes, and how far from you the gap can be. */
+  /** How far off it starts, and how far it goes. */
   from: 640,
   way: 1500,
-  stray: 210,
-  damage: 22,
+  /** How far to the side of you the middle of the gap is. */
+  aside: { nearest: 165, furthest: 250 },
+  blow: { damage: 26, ailment: 'dizzy' } as Blow,
   share: 0.6,
+};
+
+/** What comes down around you every so often: one where you are, one where you are heading, and the others anywhere near. */
+export interface Fall {
+  seconds: number;
+  count: number;
+  spread: number;
+  radius: number;
+  fuse: number;
+  blow: Blow;
+  share: number;
+}
+export type FallKind = 'steam' | 'sparks' | 'icicles' | 'flares';
+export const FALLS: Readonly<Record<FallKind, Fall>> = {
+  steam: { seconds: 6, count: 3, spread: 190, radius: 62, fuse: 1.25, blow: { damage: 16, ailment: 'strip' }, share: 0.35 },
+  sparks: { seconds: 5.5, count: 3, spread: 200, radius: 70, fuse: 1.2, blow: { damage: 20, ailment: 'jam' }, share: 0.45 },
+  icicles: { seconds: 5.5, count: 4, spread: 220, radius: 60, fuse: 1.5, blow: { damage: 22, ailment: 'slow' }, share: 0.5 },
+  flares: { seconds: 5.5, count: 3, spread: 210, radius: 70, fuse: 1.3, blow: { damage: 22, ailment: 'blind' }, share: 0.45 },
 };
 /** Valves turn for as long as you stay near, and slowly turn back when you leave. */
 export const VALVE = {

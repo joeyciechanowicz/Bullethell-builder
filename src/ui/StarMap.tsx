@@ -9,7 +9,7 @@ import { STORY } from '../story.ts';
 import { Dialog } from './Dialogs.tsx';
 import { gradeName } from './grades.tsx';
 import { Amount, Icon } from './Icon.tsx';
-import { LevelEmblem, levelSigns } from './LevelEmblem.tsx';
+import { AilmentIcon, LevelEmblem, levelSigns } from './LevelEmblem.tsx';
 import { breakable, ModulePicture } from './Palette.tsx';
 
 /** Where the three levels of a cluster are, in percent of the map. */
@@ -213,9 +213,10 @@ function Facts({ loot, practice, place: { level, threat }, rehearse, onRehearse 
             <Icon name="legendary" /> Legendary
           </span>
         )}
-        {levelSigns(level).map(({ icon, text }) => (
+        {levelSigns(level).map(({ icon, text, ailment }) => (
           <span key={icon}>
             <Icon name={icon} /> {text}
+            {ailment && <AilmentIcon ailment={ailment} />}
           </span>
         ))}
       </p>

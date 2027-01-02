@@ -80,7 +80,7 @@ function watchOut({ player, marks, channels, carts, wrecks, waves, speed }: Expe
   for (const c of carts) {
     const ahead = (player.x - c.x) * Math.cos(c.angle) + (player.y - c.y) * Math.sin(c.angle);
     const aside = (player.y - c.y) * Math.cos(c.angle) - (player.x - c.x) * Math.sin(c.angle);
-    if (ahead < -60 || ahead > c.way + 60 || Math.abs(aside) > CART.radius + 45) continue;
+    if (ahead < -CART.length - 60 || ahead > c.way + 60 || Math.abs(aside) > CART.radius + 45) continue;
     const side = aside < 0 ? -1 : 1;
     moveX += -Math.sin(c.angle) * side * 4;
     moveY += Math.cos(c.angle) * side * 4;

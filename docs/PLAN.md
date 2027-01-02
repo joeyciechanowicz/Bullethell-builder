@@ -434,6 +434,7 @@ tests with both mouse and emulated touch.
 | 27. Clarity | What a module does on tapping it, an emblem for each level, and whole tiles that go off | You know what a module does and where you are without reading a manual |
 | 28. Fewer words | Every text cut, shortened or turned into a picture | You can play from start to finish without reading a sentence |
 | 29. Breakthroughs | Upgrades that change what a module does, smaller boosts, parts in crates, and hunting | Most trips home bring an upgrade you can feel, and a stronger gun comes from the workshop, not from crates |
+| 30. Hazards that hurt | Blows that no shield stops, each with an ailment, on every level after the Rim and from every boss | You have to dodge in the best gear there is, and a player who dodges wins as often as before |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -490,14 +491,14 @@ Twelve levels in four clusters, one after another.
 | Rim, swarms | Landing | Open ground | Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
 | | Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | Broodmother | Generator, igniter, mine layer, arc coil |
 | | Hive | Narrow and crowded, with carriers that burst into swarmers | Hive | Collector, absorber, deflector plate, reflector |
-| Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | Bellows | Radiator, coolant pump, heat pipe, heat sink |
-| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | Governor | Accelerator, merger, gate, plasma |
+| Furnaces, heat | Ash Fields | Vents erupt under whoever steps on them, and guns cool a third slower | Bellows | Radiator, coolant pump, heat pipe, heat sink |
+| | Pipeworks | Narrow. Hold 3 valves while enemies close in and steam bursts out around you, or the lair stays shut | Governor | Accelerator, merger, gate, plasma |
 | | Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | Kiln | Heat feeder, furnace accelerator, wildfire |
-| Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | Crane | Heavy feeder, compressor |
+| Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs, and sparks jump from the ground | Crane | Heavy feeder, compressor |
 | | Assembly Line | Moving belts carry you, enemies and loot to a press at one end | Foreman | Crossover, overflow valve, warhead |
-| | Ram | Carts charge through wherever you are, and through whoever is in the way | Ram | Rail barrel, napalm, storm |
-| Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Snow around crates and exits gives grip. Guns cool half as fast again | Glacier | Chiller, nova ring, brittle, thermal shock |
-| | Blackout | You only see what is near or lit, and the gun only aims at that | Lantern | Delay coil, pulse emitter, superconductor |
+| | Ram | Trains charge through wherever you are heading, and through whoever is in the way | Ram | Rail barrel, napalm, storm |
+| Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Icicles come down. Snow around crates and exits gives grip. Guns cool half as fast again | Glacier | Chiller, nova ring, brittle, thermal shock |
+| | Blackout | You only see what is near or lit, and the gun only aims at that. Flares blind you | Lantern | Delay coil, pulse emitter, superconductor |
 | | Heart | Each beat sends a wave down the level, with one gap | Heart | Resonator, heat engine, shatter |
 
 **Threat.** Once every level of a cluster is beaten, all of it opens at Threat 2. Beating all of it there opens
@@ -520,9 +521,36 @@ opened can be played again. Each step, on top of the last:
   Threat 8 and 2 at Threat 12.
 - **The aim**: the Rim at Threat 4 should be about as hard as the Deep at Threat 1, and pay as well.
 
+**Shields are for shots and touches. Everything else has to be dodged.** What a level does to you, and what bosses do
+besides shooting, are **blows**:
+
+- **No shield stops a blow.** It takes the same health on every level and at every Threat, 14 to 45 out of 100, as
+  better gear would make it harmless otherwise. Plating still helps.
+- **Each leaves you with one ailment**, which is drawn on the ground before it lands, on your ship afterwards, and beside
+  the hazard on the star map:
+
+| Ailment | What it does | For | Level hazard | Bosses |
+|---|---|---|---|---|
+| On fire | 5 health a second | 3 s | Vents, lava | Bellows, Kiln, Heart |
+| Shield down | The shield catches nothing | 3 s | Steam | Sentry, Governor |
+| Gun jammed | The gun stops | 3 s | Sparks | Crane, Ram |
+| Stunned | You can neither move nor shoot | 0.9 s | Presses, trains | Foreman, Ram, Heart |
+| Frozen | 40% slower | 2 s | Icicles | Broodmother, Glacier |
+| Blinded | You see 110 units, and the gun no further | 4 s | Flares | Lantern |
+| Dizzy | You walk another way than you steer, and it swings back | 2.4 s | Waves | Hive, Heart |
+
+- **A level teaches its boss**: its hazard leaves the same ailment as one of the boss's attacks. The Rim has no hazards.
+- **Walking on without looking is no dodge.** Trains, icicles and the like aim at where you are heading as well as where
+  you are, and the gap in a wave is never where you stand.
+- **Every blow can be dodged by the heaviest build**, and one can't lead to the next: none lands within half a second
+  of the last or while you are stunned, and you can't be stunned again for 3 seconds.
+- Standing still in a hazard kills within 5 to 45 seconds, whatever you wear. Before, a good shield took all of it.
+- In simulated runs, a player who dodges wins about as often as before in the same gear.
+
 **Everything on a level that hurts you hurts enemies too**, so it can be turned against them:
 
-- **Vents** erupt every 5 seconds after a warning of 1.2, and take half the health of any enemy on them.
+- **Vents** erupt every 5 seconds after a warning of 1.2, or as you step on them, and fling you off. They take half the
+  health of any enemy on them.
 - **Channels** are safe for 3 seconds and hot for 1.9, and set fire to enemies that cross while hot.
 - **Valves** take 12 seconds of standing near, and slip back slowly when you leave. Enemies come 2.6 times as fast
   meanwhile. The steam at the end takes 70% of the health of every enemy around, and doesn't hurt you.
@@ -531,13 +559,15 @@ opened can be played again. Each step, on top of the last:
   can hit, and holds its fire when there is nobody.
 - **Belts** carry whatever is on them at a little less than the slowest walk. The press at the end comes down every 2.6
   seconds and takes 80% of the health of enemies under it. Loot stops just short of it.
-- **Carts** come every 6.5 seconds, after showing their way for 1.15, and take 80% of the health of enemies they hit.
+- **Trains** come every 6.5 seconds, after showing their way for 1.15, and take 80% of the health of enemies they hit.
   They leave you alone while you wait at a crate or an exit.
 - **Bulwarks**, the new enemy of the Ironworks, give 3 armour to everyone else near them.
 - **Ice** is 20% faster than walking, and takes about a second to stop or turn on. Snow is as firm as anywhere else.
 - **In the dark**, the gun aims at whoever is within 250 units, on fire, or was hit in the last 1.6 seconds. Shots,
   explosions, crates and whatever could hurt you give light.
-- **Waves** come every 7.5 seconds with a gap near you, which the slowest build can reach. They take 60% of the health
+- **Steam, sparks, icicles and flares** come down every 6 seconds or so: one where you are, one where you are heading and
+  one or two nearby. They take 35 to 50% of the health of enemies, and never land where you have to wait.
+- **Waves** come every 7.5 seconds with a gap to one side of you, which the slowest build can reach. They take 60% of the health
   of enemies outside it, and leave you alone while you wait at a crate or an exit.
 - **Stalkers**, the new enemy of the Deep, swell up and then leap at where you were. Stepping aside is enough.
 - None of it counts against bosses for more than it would against a brute, and none of it reaches a crate or an exit.
@@ -594,12 +624,12 @@ choice, but only beating it opens the next level.
 
 | Boss | What it does | Below half health, it adds | Bring |
 |---|---|---|---|
-| Sentry | Slow rings and small fans of shots | A spiral of shots | Anything. It is the first |
+| Sentry | Slow rings and small fans of shots, and two beams that turn | A spiral of shots | Anything. It is the first |
 | Broodmother | Lays nests, up to three at once. Fans of shots, and marks that explode | Swarms called to its side | Enough damage to clear nests as well |
-| Hive | Rings and fans of shots, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
+| Hive | Rings and fans of shots, marks that explode, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
 | Bellows | Breathes in to drag you close, then sets off the ground around it. Fans of shots | Breathes out to push you off, then a spiral of shots | A light build, that can run in time |
 | Governor | Walls of shots with one gap, marks that explode, and cinders called to its side | More walls, and faster | Damage while you line up with the gap |
-| Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build, or a strong shield |
+| Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build |
 | Crane | Drops wrecks on you, which stay, and rings and fans too thick to dodge | More wrecks at once, and a spiral of shots | Hide behind what it dropped. It crushes wrecks it walks into |
 | Foreman | Moves the floor under you, and stamps every other square. Calls a bulwark at a time to armour it | A spiral of shots while the floor moves | Something that hits many at once, for the bulwarks |
 | Ram | Shows a line, then charges along it and throws out shots. Lines of explosions and wide fans | Four quick charges in a row | Heavy hits or burn, as it is armoured |
@@ -608,6 +638,7 @@ choice, but only beating it opens the next level.
 | Heart | Never moves. Beams that turn around it, walls of shots, stamps, and stalkers | Lines of explosions, and a spiral of shots | Damage while you keep walking |
 
 - **You know who waits before you set out**, so you can build for it.
+- **Shots are for your shield. Marks, beams, charges and running into a boss are blows**, which no shield stops.
 - **Every attack gives a warning**, and they come in the same order, so a boss can be learned. Even the
   heaviest build has time to walk off marked ground.
 - **Lots of health**, and tougher with danger like everyone else, apart from those that guard the way on. Boosts that take

@@ -15,6 +15,8 @@ export class Shield {
   incoming = 0;
   /** Damage that found no room in a collector. */
   missed = 0;
+  /** Catches nothing while this is set. */
+  down = false;
   /** Set by the last step: whether anything was caught. */
   caught = false;
   private catching = false;
@@ -30,9 +32,14 @@ export class Shield {
     return 1 - (this.missed + this.pipeline.totals.leaked) / this.incoming;
   }
 
+  /** Share of it that still has room, from 0 to 1. */
+  get room(): number {
+    return this.down ? 0 : this.pipeline.room;
+  }
+
   hit(damage: number): void {
     this.incoming += damage;
-    if (this.pipeline.receive(damage)) {
+    if (!this.down && this.pipeline.receive(damage)) {
       this.catching = true;
       return;
     }

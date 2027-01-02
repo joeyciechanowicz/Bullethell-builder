@@ -73,7 +73,7 @@ export class BattleSounds {
     });
   }
 
-  private hearBattle(battle: Battle, { killed, hurt, landed, pulses }: BattleStep): void {
+  private hearBattle(battle: Battle, { killed, hurt, landed, pulses, blows }: BattleStep): void {
     const { play } = this;
     for (const { kind, radius } of killed) {
       if (isBoss(kind)) {
@@ -87,6 +87,10 @@ export class BattleSounds {
     }
     if (landed.length > 0) play('slam', { pitch: vary(1) });
     if (pulses.length > 0) play('blast', { volume: 0.5, pitch: 1.5 });
+    for (const { ailment } of blows) {
+      play('blow', { pitch: vary(1) });
+      if (ailment && battle.ailments.has(ailment)) play(ailment);
+    }
     if (battle.shield.caught) play('shield', { pitch: vary(1) });
     if (hurt > 1) play('hurt', { volume: clamp(hurt / 15, 0.4, 1), pitch: vary(1) });
     if (battle.boss?.awake && !this.awake) play('roar');

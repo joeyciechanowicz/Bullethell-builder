@@ -157,7 +157,7 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
         // One last frame can come after the screen has closed.
         if (!gauges.current) return;
         view.covered = coveredBy(gauges.current);
-        setHud({ health: fight.health, left: fight.left, room: fight.shield.pipeline.room, gun: readGun(fight.gun, suit) });
+        setHud({ health: fight.health, left: fight.left, room: fight.shield.room, gun: readGun(fight.gun, suit) });
         parent.dataset.player = `${Math.round(fight.player.x)},${Math.round(fight.player.y)}`;
       },
       fail: () => setProblem('Needs WebGL'),

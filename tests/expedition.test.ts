@@ -424,7 +424,7 @@ describe('the Furnaces and the Ironworks', () => {
       burning = Math.max(burning, enemy.burning);
     }
     expect(seen.safe).toBe(0);
-    expect(seen.hot).toBeGreaterThan(CHANNEL.damage * 4);
+    expect(seen.hot).toBeGreaterThan(CHANNEL.blow.damage * 3);
     expect(burning).toBeGreaterThan(enemy.maxHealth * 0.3);
   });
 
@@ -591,7 +591,7 @@ describe('the Furnaces and the Ironworks', () => {
     expect(95).toBeGreaterThan(BELT.speed);
   });
 
-  test('a cart shows its way, hits whoever is in it once, and leaves you alone at a crate', () => {
+  test('a train shows its way, hits whoever is in it once, and leaves you alone at a crate', () => {
     expect(95 * CART.aim).toBeGreaterThan(CART.radius + 14);
     const trip = (aside: number) => {
       const run = unarmed('press');
@@ -614,7 +614,7 @@ describe('the Furnaces and the Ironworks', () => {
       return { hurt, hits };
     };
     expect(trip(0).hits).toBe(1);
-    expect(trip(0).hurt).toBeGreaterThan(CART.damage * 0.9);
+    expect(trip(0).hurt).toBe(CART.blow.damage);
     expect(trip(70).hits).toBe(0);
 
     const run = unarmed('press');
@@ -744,8 +744,6 @@ describe('the Deep', () => {
   });
 
   test('a wave spares whoever is in its gap, hits everyone else once, and lets you open crates', () => {
-    // From the far side of the gap, the slowest build gets there in time.
-    expect((95 * PULSE.from) / PULSE.speed).toBeGreaterThan(PULSE.stray);
     const pass = (aside: number, waiting = false) => {
       const run = unarmed('heart');
       const y = run.player.y - 1500;

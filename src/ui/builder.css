@@ -214,6 +214,11 @@ main.preview-start {
   stroke: var(--legendary);
 }
 
+.ailment .icon {
+  width: 1.05em;
+  height: 1.05em;
+}
+
 .amount {
   display: inline-flex;
   align-items: center;

@@ -130,7 +130,7 @@ describe('bosses', () => {
     expect(brood.called.size).toBeGreaterThanOrEqual(3);
     expect(brood.marks).toBeGreaterThanOrEqual(2);
     expect(hive.called.size).toBeGreaterThanOrEqual(7);
-    expect(hive.marks).toBe(0);
+    expect(hive.marks).toBeGreaterThanOrEqual(3);
     expect(bellows.marks).toBeGreaterThanOrEqual(11);
     expect(governor.shots).toBeGreaterThan(30);
     expect(governor.called.size).toBeGreaterThanOrEqual(3);
@@ -310,7 +310,7 @@ describe('bosses', () => {
     const hurt = (aim: number) => {
       const lone = face('heart');
       const { body } = lone.boss!;
-      lone.boss!.beams = { angle: Math.PI / 2, arms: 1, turn: 0, aim, left: 5, width: 30, damage: 15 };
+      lone.boss!.beams = { angle: Math.PI / 2, arms: 1, turn: 0, aim, left: 5, width: 30, blow: { damage: 15, ailment: 'dizzy' } };
       Object.assign(lone.player, { x: body.x, y: body.y + 200 });
       lone.enemies = [body];
       return lone.step(STILL).hurt;
@@ -466,7 +466,7 @@ describe('bosses', () => {
 describe('an overload', () => {
   const GUARDS = BOSS_KINDS.filter((kind) => BOSSES[kind].overload !== undefined);
   const spot = { x: 700, y: 700 };
-  const acts = { shoot() {}, mark() {}, call() {}, drag() {}, hurt() {}, carry() {}, random: () => 0.5 } as unknown as BossActs;
+  const acts = { shoot() {}, mark() {}, call() {}, drag() {}, strike() {}, carry() {}, ahead: () => spot, random: () => 0.5 } as unknown as BossActs;
   const boss = () => {
     const b = new Boss('hive', { x: 700, y: 300, health: 100, maxHealth: 100, radius: 50, turn: 1 } as Enemy);
     b.awake = true;
