@@ -7,7 +7,8 @@ import { FiringRange } from '../sim/combat/firing-range.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
-import { CONTROLS_HELP, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
+import { MoveHint } from './MoveHint.tsx';
+import { GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 
 interface RangeScreenProps {
   loadout: Loadout;
@@ -43,7 +44,7 @@ export function RangeScreen({ loadout, suit, bench, onLeave, onFight }: RangeScr
         parent.dataset.charge = wait ? (wait.elapsedTicks / wait.totalTicks).toFixed(2) : '';
         parent.dataset.player = `${Math.round(range.player.x)},${Math.round(range.player.y)}`;
       },
-      fail: () => setProblem('This browser could not start the range. It needs WebGL.'),
+      fail: () => setProblem('Needs WebGL'),
     });
   }, [round]);
 
@@ -59,28 +60,23 @@ export function RangeScreen({ loadout, suit, bench, onLeave, onFight }: RangeScr
       <div class="range-arena" ref={arena} data-testid="arena" />
       <div class="range-top">
         <button type="button" aria-label="Back to builder" onClick={onLeave}>
-          Back<span class="roomy-only"> to builder</span>
+          Back
         </button>
         <button type="button" onClick={() => setRound(round + 1)}>
           Reset
         </button>
         <button type="button" aria-label="Fight a horde" onClick={onFight}>
-          Fight<span class="roomy-only"> a horde</span>
+          Fight
         </button>
         <div class="range-damage">
-          <strong data-testid="range-dps">{Math.round(hud.damagePerSecond)}</strong> <span class="roomy-only">damage per second</span>
-          <span class="phone-only">damage/s</span>
-          <small>Bench test: {Math.round(expected)}</small>
+          <strong data-testid="range-dps">{Math.round(hud.damagePerSecond)}</strong> damage/s
+          <small>of {Math.round(expected)}</small>
         </div>
         <div class="gauges">
           <GunGauges reading={hud.gun} />
         </div>
       </div>
-      {(problem || !hasMoved) && (
-        <p class="range-help" role="status">
-          {problem || CONTROLS_HELP}
-        </p>
-      )}
+      {problem ? <p class="range-help" role="status">{problem}</p> : !hasMoved && <MoveHint />}
     </section>
   );
 }

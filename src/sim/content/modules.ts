@@ -52,7 +52,7 @@ const defs = [
   {
     id: 'feeder',
     name: 'Bullet feeder',
-    description: 'Emits 4 slugs per second',
+    description: '4 slugs/s',
     cells: shape('#', '#'),
     inputs: [],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -66,7 +66,7 @@ const defs = [
   {
     id: 'heavy-feeder',
     name: 'Heavy feeder',
-    description: 'Emits 1 big slug per second. Good against armour, and worth accelerating',
+    description: '1 heavy slug/s',
     cells: shape('##', '##'),
     inputs: [],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -80,7 +80,7 @@ const defs = [
   {
     id: 'heat-feeder',
     name: 'Heat feeder',
-    description: 'Emits 4 slugs per second: half speed when cold, up to 4 times as fast when hot',
+    description: '4 slugs/s. ×0.5 when cold, up to ×4 when hot',
     cells: shape('#', '#'),
     inputs: [],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -94,7 +94,7 @@ const defs = [
   {
     id: 'generator',
     name: 'Explosion generator',
-    description: 'Adds 20 charge. Runs very hot',
+    description: '+20 charge. Very hot',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -119,7 +119,7 @@ const defs = [
   {
     id: 'accelerator',
     name: 'Accelerator',
-    description: 'Adds 0.25 velocity',
+    description: '+0.25 velocity',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -138,7 +138,7 @@ const defs = [
   {
     id: 'furnace-accelerator',
     name: 'Furnace accelerator',
-    description: 'Adds 0.1 velocity when cool, rising to 1 at 80% heat',
+    description: '+0.1 velocity when cool, up to +1 at 80% heat',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -158,7 +158,7 @@ const defs = [
   {
     id: 'resonator',
     name: 'Resonator',
-    description: 'Adds up to 0.5 velocity to packets close together. Needs at least 3 a second',
+    description: 'Up to +0.5 velocity, above 3 packets/s',
     cells: shape('##'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -175,7 +175,7 @@ const defs = [
   {
     id: 'compressor',
     name: 'Compressor',
-    description: 'Fuses 3 packets into one',
+    description: 'Merges 3 packets into 1',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -192,7 +192,7 @@ const defs = [
   {
     id: 'splitter',
     name: 'Splitter',
-    description: 'Divides a packet between 2 outputs',
+    description: 'Splits each packet between 2 outputs',
     cells: shape('###', '.#.'),
     inputs: [{ x: 1, y: 1, dir: S }],
     outputs: [
@@ -208,7 +208,7 @@ const defs = [
   {
     id: 'merger',
     name: 'Merger',
-    description: 'Joins 2 lines into 1, taking turns',
+    description: '2 inputs, 1 output',
     cells: shape('.#.', '###'),
     inputs: [
       { x: 0, y: 1, dir: S },
@@ -224,7 +224,7 @@ const defs = [
   {
     id: 'gate',
     name: 'Gate',
-    description: 'Releases packets at or above a set charge and turns the rest aside',
+    description: 'Sends packets one way above a set charge, the other way below',
     cells: shape('#'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [
@@ -243,7 +243,7 @@ const defs = [
   {
     id: 'crossover',
     name: 'Crossover',
-    description: 'Two lines cross in one cell. If either one jams, both do',
+    description: '2 lines cross. A jam in one blocks both',
     cells: shape('#'),
     inputs: [
       { x: 0, y: 0, dir: S },
@@ -262,7 +262,7 @@ const defs = [
   {
     id: 'overflow-valve',
     name: 'Overflow valve',
-    description: 'Turns packets aside when the way ahead is busy, so they skip it instead of jamming',
+    description: 'Diverts packets when the way ahead is busy',
     cells: shape('#'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [
@@ -279,7 +279,7 @@ const defs = [
   {
     id: 'igniter',
     name: 'Igniter',
-    description: 'Removes heat from neighbours and adds twice as much burn to the packet',
+    description: 'Turns heat from neighbours into burn, ×2',
     cells: shape('#.', '##'),
     inputs: [{ x: 1, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -293,7 +293,7 @@ const defs = [
   {
     id: 'warhead',
     name: 'Warhead',
-    description: 'Turns half the direct damage into a blast around the first enemy hit. Weak against armour',
+    description: '50% of damage becomes a blast. Weak against armour',
     cells: shape('##'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -309,7 +309,7 @@ const defs = [
   {
     id: 'chiller',
     name: 'Chiller',
-    description: 'Makes shots slow enemies down. Forces the heat into whatever it touches',
+    description: 'Shots slow enemies. Heats neighbours',
     cells: shape('#'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -322,7 +322,7 @@ const defs = [
   {
     id: 'arc-coil',
     name: 'Arc coil',
-    description: `Turns 30% of the direct damage into lightning. It ignores armour, and jumps to ${EFFECT.jumps} enemies nearby`,
+    description: `30% of damage becomes lightning. Ignores armour, jumps to ${EFFECT.jumps} enemies`,
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -337,18 +337,18 @@ const defs = [
       return { ticks: 8, heat: direct(p) * ARC_SHARE * ARC_HEAT, outputs: [{ ...p, arc: p.arc + turned }] };
     },
   },
-  trick('wildfire', 'wildfire', 'Wildfire', ['fire'], `Burning enemies that die set ${EFFECT.wildfireTargets} others on fire`),
-  trick('brittle', 'brittle', 'Brittle', ['cold'], `Slowed enemies take ${100 * EFFECT.brittle}% more damage`),
-  trick('plasma', 'plasma', 'Plasma', ['fire', 'shock'], 'Lightning sets fire to everyone it jumps to'),
-  trick('napalm', 'napalm', 'Napalm', ['fire', 'blast'], 'Explosions leave burning ground behind'),
-  trick('storm', 'storm', 'Storm', ['shock', 'blast'], `Every explosion throws lightning at ${EFFECT.stormArcs} enemies`),
-  trick('shatter', 'shatter', 'Shatter', ['cold', 'blast'], 'Explosions hurt slowed enemies twice as much'),
-  trick('superconductor', 'superconductor', 'Superconductor', ['cold', 'shock'], 'Lightning also slows, and jumps between slowed enemies'),
-  trick('thermal-shock', 'thermal', 'Thermal shock', ['fire', 'cold'], 'Hitting a slowed enemy deals all its burn at once, plus half'),
+  trick('wildfire', 'wildfire', 'Wildfire', ['fire'], `Burning enemies ignite ${EFFECT.wildfireTargets} others on death`),
+  trick('brittle', 'brittle', 'Brittle', ['cold'], `+${100 * EFFECT.brittle}% damage to slowed enemies`),
+  trick('plasma', 'plasma', 'Plasma', ['fire', 'shock'], 'Lightning ignites'),
+  trick('napalm', 'napalm', 'Napalm', ['fire', 'blast'], 'Explosions leave fire'),
+  trick('storm', 'storm', 'Storm', ['shock', 'blast'], `Explosions arc to ${EFFECT.stormArcs} enemies`),
+  trick('shatter', 'shatter', 'Shatter', ['cold', 'blast'], '×2 blast damage to slowed enemies'),
+  trick('superconductor', 'superconductor', 'Superconductor', ['cold', 'shock'], 'Lightning slows, and chains between slowed enemies'),
+  trick('thermal-shock', 'thermal', 'Thermal shock', ['fire', 'cold'], 'Hits on slowed enemies deal all their burn at once, ×1.5'),
   {
     id: 'long-barrel',
     name: 'Long barrel',
-    description: 'Fires accurately at long range',
+    description: 'Long range, accurate',
     cells: shape('#', '#', '#'),
     inputs: [{ x: 0, y: 2, dir: S }],
     outputs: [],
@@ -362,7 +362,7 @@ const defs = [
   {
     id: 'scatter-muzzle',
     name: 'Scatter muzzle',
-    description: 'Light, with short range and a wide spread',
+    description: 'Short range, wide spread',
     cells: shape('#'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [],
@@ -376,7 +376,7 @@ const defs = [
   {
     id: 'rail-barrel',
     name: 'Rail barrel',
-    description: 'Every 0.25 velocity above 1 takes the shot through one more enemy. Long and heavy',
+    description: 'Pierces 1 more enemy per 0.25 velocity above 1',
     cells: shape('#', '#', '#', '#'),
     inputs: [{ x: 0, y: 3, dir: S }],
     outputs: [],
@@ -395,7 +395,7 @@ const defs = [
   {
     id: 'nova-ring',
     name: 'Nova ring',
-    description: 'Hits everything close around you at once, at half damage. Best when surrounded',
+    description: 'Hits everything nearby. 50% damage',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [],
@@ -412,7 +412,7 @@ const defs = [
   {
     id: 'mine-layer',
     name: 'Mine layer',
-    description: 'Drops shots as mines, at 65% damage. Enemies set them off, or they go off after 6 seconds',
+    description: 'Drops mines. 65% damage, 6 s fuse',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [],
@@ -426,7 +426,7 @@ const defs = [
   {
     id: 'radiator',
     name: 'Radiator',
-    description: 'Vents heat from whatever it touches',
+    description: 'Cools neighbours',
     cells: shape('#', '#'),
     inputs: [],
     outputs: [],
@@ -438,7 +438,7 @@ const defs = [
   {
     id: 'coolant-pump',
     name: 'Coolant pump',
-    description: 'Cools neighbours strongly, but uses power',
+    description: 'Cools neighbours fast',
     cells: shape('#', '#'),
     inputs: [],
     outputs: [],
@@ -451,7 +451,7 @@ const defs = [
   {
     id: 'heat-pipe',
     name: 'Heat pipe',
-    description: 'Carries heat 8 times faster than touching does, from hot to cold. Gets rid of none itself',
+    description: 'Moves heat between neighbours ×8 faster',
     cells: shape('#', '#', '#'),
     inputs: [],
     outputs: [],
@@ -464,7 +464,7 @@ const defs = [
   {
     id: 'heat-sink',
     name: 'Heat sink',
-    description: 'Soaks up a huge amount of heat, but takes minutes to shed it. Best for short fights',
+    description: 'Stores a lot of heat. Cools slowly',
     cells: shape('##', '##'),
     inputs: [],
     outputs: [],
@@ -477,7 +477,7 @@ const defs = [
   {
     id: 'heat-engine',
     name: 'Heat engine',
-    description: 'Turns heat from neighbours over 50% into battery power',
+    description: 'Turns heat from neighbours above 50% into battery',
     cells: shape('#', '#'),
     inputs: [],
     outputs: [],
@@ -490,7 +490,7 @@ const defs = [
   {
     id: 'collector',
     name: 'Collector',
-    description: 'Takes hits into the shield. Up to 6 can wait; more go straight to you',
+    description: 'Catches hits. Holds 6',
     cells: shape('##'),
     inputs: [],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -503,7 +503,7 @@ const defs = [
   {
     id: 'deflector',
     name: 'Deflector plate',
-    description: 'Takes 4 off every hit, almost instantly. Stops small hits, but barely helps with big ones',
+    description: '−4 damage per hit. Fast',
     cells: shape('##'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -518,7 +518,7 @@ const defs = [
   {
     id: 'absorber',
     name: 'Absorber',
-    description: 'Removes up to 15 damage from a hit and turns it into heat. Slow: 2 hits a second',
+    description: '−15 damage per hit, turned into heat. 2 hits/s',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -533,7 +533,7 @@ const defs = [
   {
     id: 'delay-coil',
     name: 'Delay coil',
-    description: 'Holds up to 6 packets for 1.5 seconds each, to spread out a burst',
+    description: 'Holds up to 6 packets for 1.5 s',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -546,7 +546,7 @@ const defs = [
   {
     id: 'reflector',
     name: 'Reflector',
-    description: 'Fires what is left of a hit at the nearest enemy. Runs hot',
+    description: 'Fires leftover damage at the nearest enemy. Hot',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [],
@@ -566,7 +566,7 @@ const defs = [
   {
     id: 'pulse-emitter',
     name: 'Pulse emitter',
-    description: 'Stores damage absorbed by whatever it touches. At 40, it shoves nearby enemies away',
+    description: 'Stores damage absorbed by neighbours. Pushes enemies away at 40',
     cells: shape('##', '##'),
     inputs: [],
     outputs: [],
@@ -579,7 +579,7 @@ const defs = [
   {
     id: 'siphon',
     name: 'Siphon',
-    description: 'Charges the battery with every hit absorbed by what it touches',
+    description: 'Hits absorbed by neighbours charge the battery',
     cells: shape('#', '#'),
     inputs: [],
     outputs: [],
@@ -589,12 +589,12 @@ const defs = [
     venting: 8,
     most: 1,
     siphon: { energyPerDamage: 1.5 },
-    empowers: { by: 0.2, does: (times) => `Charges the battery ${20 * times}% more` },
+    empowers: { by: 0.2, does: (times) => `+${20 * times}% battery charge` },
   },
   {
     id: 'echo-chamber',
     name: 'Echo chamber',
-    description: 'Every fourth packet comes out twice. None is ever echoed more than once',
+    description: 'Every 4th packet comes out twice',
     cells: shape('#', '#'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -604,13 +604,13 @@ const defs = [
     venting: 8,
     most: 1,
     echo: { every: 4 },
-    empowers: { by: 0.3, does: (times) => `Echoes are ${30 * times}% stronger, and hotter` },
+    empowers: { by: 0.3, does: (times) => `+${30 * times}% echo strength and heat` },
     process: (p) => ({ ticks: 4, outputs: [p] }),
   },
   {
     id: 'sunheart',
     name: 'Sunheart',
-    description: 'Adds 40 charge and never overheats. Its heat goes into whatever it touches',
+    description: '+40 charge. Never overheats, but heats neighbours',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -621,7 +621,7 @@ const defs = [
     most: 1,
     fireproof: true,
     conducts: 3,
-    empowers: { by: 0.1, does: (times) => `Adds ${10 * times}% more charge` },
+    empowers: { by: 0.1, does: (times) => `+${10 * times}% charge` },
     process: (p, { efficiency, bonus }) => {
       const added = SUNHEART_CHARGE * efficiency * bonus;
       return { ticks: 12, nominalDamage: SUNHEART_CHARGE, outputs: [{ ...p, charge: p.charge + added, momentum: p.momentum + added }] };
@@ -630,7 +630,7 @@ const defs = [
   {
     id: 'singularity-barrel',
     name: 'Singularity barrel',
-    description: 'Each shot drags everything near what it hits together. Made for blasts',
+    description: 'Shots pull enemies together',
     cells: shape('##', '##'),
     inputs: [{ x: 0, y: 1, dir: S }],
     outputs: [],
@@ -639,13 +639,13 @@ const defs = [
     heatCapacity: 100,
     venting: 9,
     most: 1,
-    empowers: { by: 0.15, does: (times) => `Drags from ${15 * times}% further, and faster` },
+    empowers: { by: 0.15, does: (times) => `+${15 * times}% pull` },
     process: (p, { bonus }) => ({ ticks: 6, shot: shot(p, 1, { pellets: 1, spread: 0.02, range: 0.9, pull: SINGULARITY_PULL * bonus }) }),
   },
   {
     id: 'phase-link',
     name: 'Phase link',
-    description: 'Comes in two ends. Whatever goes into one comes out of the other',
+    description: '2 ends. In one, out the other',
     cells: shape('#'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],
@@ -655,7 +655,7 @@ const defs = [
     venting: 4,
     most: 2,
     linked: true,
-    empowers: { by: 0.1, does: (times) => `Adds ${LINK_DAMAGE * 0.1 * times} damage, for heat and power` },
+    empowers: { by: 0.1, does: (times) => `+${LINK_DAMAGE * 0.1 * times} damage. Uses heat and power` },
     process: (p, { bonus, efficiency }) => {
       const damage = LINK_DAMAGE * (bonus - 1);
       return { ticks: 2, nominalDamage: damage, outputs: [{ ...p, momentum: p.momentum + damage * efficiency }] };
@@ -670,7 +670,7 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
   return {
     id,
     name,
-    description: 'Carries packets across a gap',
+    description: 'Carries packets',
     cells: shape('#'),
     inputs: [{ x: 0, y: 0, dir: S }],
     outputs: [{ x: 0, y: 0, dir: exit }],
@@ -689,7 +689,7 @@ function trick<Id extends string>(id: Id, does: Trick, name: string, needs: read
   return {
     id,
     name,
-    description: `Needs ${needs.map((n) => ELEMENT_NAMES[n]).join(' and ')}. ${effect}`,
+    description: `Needs ${needs.map((n) => ELEMENT_NAMES[n]).join(' + ')}. ${effect}`,
     cells: size === 1 ? shape('#') : shape('#', '#'),
     inputs: [{ x: 0, y: size - 1, dir: S }],
     outputs: [{ x: 0, y: 0, dir: N }],

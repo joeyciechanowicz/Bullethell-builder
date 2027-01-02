@@ -17,8 +17,8 @@ const TRICK_NAMES: Readonly<Record<Trick, string>> = {
 /** Shorter waits are just packets taking turns. */
 const NOTABLE_WAIT = 6;
 const percent = (share: number) => `${Math.round(share * 100)}%`;
-const BONUS = `${percent(COOL_EFFICIENCY - 1)} more damage`;
-const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
+const BONUS = `+${percent(COOL_EFFICIENCY - 1)} damage`;
+const PENALTY = `−${percent(1 - HOT_EFFICIENCY)} damage`;
 
 /** Only some modules do more when cool and less when hot. */
 function dependsOnEfficiency(module: string): boolean {
@@ -31,11 +31,11 @@ export function HeatKey() {
   return (
     <p class="quiet key">
       <span style={{ '--swatch': '#2f6fb0' }}>
-        Under {percent(COOL_BELOW)} heat: adds {BONUS}
+        &lt; {percent(COOL_BELOW)}: {BONUS}
       </span>
       <span style={{ '--swatch': '#b06a1c' }}>Normal</span>
       <span style={{ '--swatch': '#d2362c' }}>
-        Over {percent(HOT_ABOVE)}: adds {PENALTY}
+        &gt; {percent(HOT_ABOVE)}: {PENALTY}
       </span>
     </p>
   );
@@ -46,14 +46,14 @@ export function seconds(tick: number): string {
 }
 
 function causeText(build: Build, cause: Cause): string {
-  if (cause.type === 'full-loop') return 'the loop is full';
+  if (cause.type === 'full-loop') return 'loop is full';
   const name = nameOf(build, cause.placementId);
-  if (cause.type === 'unconnected') return `${name} has an exit that leads nowhere`;
-  return cause.type === 'overheated' ? `${name} is overheated` : `${name} is busy`;
+  if (cause.type === 'unconnected') return `${name}: open output`;
+  return cause.type === 'overheated' ? `${name} overheated` : `${name} busy`;
 }
 
 function problemText(build: Build, problem: Problem): string {
-  if (problem.type === 'battery') return 'The battery ran out';
+  if (problem.type === 'battery') return 'Battery empty';
   const name = nameOf(build, problem.placementId);
   return problem.type === 'overheated' ? `${name} overheated` : `Jam: ${causeText(build, problem.cause)}`;
 }
@@ -65,17 +65,17 @@ interface ProblemListProps {
 }
 
 export function ProblemList({ build, problems, onOpen }: ProblemListProps) {
-  if (problems.length === 0) return <p class="quiet">Nothing goes wrong in these 30 seconds.</p>;
+  if (problems.length === 0) return <p class="quiet">No problems</p>;
   return (
-    <section aria-label="What goes wrong">
-      <h2>What goes wrong</h2>
+    <section aria-label="Problems">
+      <h2>Problems</h2>
       <ul>
         {problems.map((p) => (
           <li key={`${p.type}${p.firstTick}`}>
             <button type="button" class="problem" onClick={() => onOpen(p)}>
               {problemText(build, p)}
               <small>
-                {p.count > 1 ? `${p.count} times, first at` : 'At'} {seconds(p.firstTick)} s
+                {p.count > 1 && `×${p.count}, `}{seconds(p.firstTick)} s
               </small>
             </button>
           </li>
@@ -95,11 +95,11 @@ interface ModulePanelProps {
 
 export function ModulePanel({ run, build, status, followed, onFollow }: ModulePanelProps) {
   const stuck = run.whyStuck(status.placementId);
-  let doing = { idle: 'Waiting for work', working: 'Working', blocked: '' }[status.state];
-  if (stuck) doing = `Can't pass its packet on: ${causeText(build, stuck)}`;
-  if (status.overheated) doing = `Shut down until it cools to ${percent(RESTART_BELOW)}`;
+  let doing = { idle: 'Idle', working: 'Working', blocked: '' }[status.state];
+  if (stuck) doing = `Stuck: ${causeText(build, stuck)}`;
+  if (status.overheated) doing = `Overheated. Restarts at ${percent(RESTART_BELOW)}`;
   const band = heatBand(status.temperature);
-  const effect = status.overheated || band === 'warm' || !dependsOnEfficiency(status.module) ? '' : `, adds ${band === 'cool' ? BONUS : PENALTY}`;
+  const effect = status.overheated || band === 'warm' || !dependsOnEfficiency(status.module) ? '' : `, ${band === 'cool' ? BONUS : PENALTY}`;
   return (
     <section aria-label="Selected module">
       <h2>{nameOf(build, status.placementId)}</h2>
@@ -123,8 +123,8 @@ export function ModulePanel({ run, build, status, followed, onFollow }: ModulePa
 
 function describe({ momentum, burn, blast, chill, arc, tricks }: Packet): string {
   const parts = [`${tidy(momentum)} damage`];
-  if (blast > 0) parts.push(`${tidy(blast)} of it blast`);
-  if (arc > 0) parts.push(`${tidy(arc)} of it lightning`);
+  if (blast > 0) parts.push(`${tidy(blast)} blast`);
+  if (arc > 0) parts.push(`${tidy(arc)} lightning`);
   if (burn > 0) parts.push(`${tidy(burn)} burn`);
   if (chill > 0) parts.push(`${tidy(chill)} chill`);
   if (tricks) parts.push(...(Object.keys(tricks) as Trick[]).map((trick) => TRICK_NAMES[trick]));
@@ -153,7 +153,7 @@ export function PacketPanel({ run, build, trace, onNextStop, onFollowNext }: Pac
     return (
       <section aria-label="Followed packet">
         <h2>Packet</h2>
-        <p class="quiet">Not made yet at this point.</p>
+        <p class="quiet">Not made yet</p>
       </section>
     );
   }
@@ -163,11 +163,11 @@ export function PacketPanel({ run, build, trace, onNextStop, onFollowNext }: Pac
       <h2>Packet {trace.id}</h2>
       {end ? (
         <button type="button" onClick={onFollowNext} disabled={run.finished}>
-          Follow a new packet
+          New packet
         </button>
       ) : (
         <button type="button" onClick={onNextStop} disabled={run.finished}>
-          Run to its next module
+          Next module
         </button>
       )}
       <ol class="history" aria-label="History, newest first">
@@ -179,7 +179,7 @@ export function PacketPanel({ run, build, trace, onNextStop, onFollowNext }: Pac
         )}
         {end?.type === 'burst' && (
           <li class="bad">
-            <strong>Jammed and burst into heat</strong>
+            <strong>Jammed</strong>
           </li>
         )}
         {historyRows(build, trace.steps)}
@@ -194,7 +194,7 @@ function historyRows(build: Build, steps: TraceStep[]): ComponentChildren[] {
   let passed: TraceStep[] = [];
   const closePassed = () => {
     if (passed.length === 0) return;
-    const text = passed.length === 1 ? nameOf(build, passed[0].placementId) : `Passed through ${passed.length} modules`;
+    const text = passed.length === 1 ? nameOf(build, passed[0].placementId) : `${passed.length} modules`;
     rows.push(
       <li key={`pass${passed[0].arrivedAt}`} class="unchanged">
         {text}
@@ -227,7 +227,7 @@ function notesFor(build: Build, step: TraceStep): string[] {
   const { before, after } = step;
   const notes: string[] = [];
   if (step.split) notes.push('split in two');
-  if (step.joined > 0) notes.push(`joined ${step.joined} others`);
+  if (step.joined > 0) notes.push(`merged ${step.joined + 1}`);
   if (before && after && !step.split && step.joined === 0) {
     if (after.charge !== before.charge) notes.push(`+${tidy(after.charge - before.charge)} charge`);
     const speed = (p: Packet) => Math.round((p.momentum / p.charge) * 100) / 100;
@@ -241,7 +241,7 @@ function notesFor(build: Build, step: TraceStep): string[] {
   const needs = module ? (MODULES[module as ModuleId] as ModuleDef).needs : undefined;
   if (needs && before && after) {
     const lacking = needs.filter((element) => !carries(before, element)).map((element) => ELEMENT_NAMES[element]);
-    notes.push(lacking.length > 0 ? `does nothing without ${lacking.join(' or ')}` : 'at work');
+    notes.push(lacking.length > 0 ? `needs ${lacking.join(' + ')}` : 'working');
   }
   if (!before) notes.unshift(module && MODULES[module as ModuleId].echo ? 'an echo' : 'new slug');
   if (step.efficiency !== null && module && dependsOnEfficiency(module)) {
@@ -252,6 +252,6 @@ function notesFor(build: Build, step: TraceStep): string[] {
     notes.push(`held for ${((step.finishedAt - step.arrivedAt) / 60).toFixed(1)} s`);
   }
   const waited = step.leftAt !== null && step.finishedAt !== null ? step.leftAt - step.finishedAt : 0;
-  if (waited >= NOTABLE_WAIT) notes.push(`waited ${(waited / 60).toFixed(1)} s to leave`);
+  if (waited >= NOTABLE_WAIT) notes.push(`waited ${(waited / 60).toFixed(1)} s`);
   return notes;
 }

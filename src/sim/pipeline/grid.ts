@@ -77,7 +77,7 @@ export function checkPlacement(
 
   const cells = placeShape(def, placement).cells;
   if (cells.some((c) => c.x < 0 || c.y < 0 || c.x >= build.width || c.y >= build.height)) {
-    return fail('out-of-bounds', `${def.name} does not fit inside the grid here`);
+    return fail('out-of-bounds', 'Outside the grid');
   }
 
   const others = build.placements.filter((p) => p.id !== placement.id);
@@ -85,12 +85,12 @@ export function checkPlacement(
     const otherDef = moduleDef(catalog, other);
     const taken = placeShape(otherDef, other).cells;
     if (cells.some((c) => taken.some((t) => t.x === c.x && t.y === c.y))) {
-      return fail('overlap', `${otherDef.name} is in the way`);
+      return fail('overlap', `Blocked by ${otherDef.name}`);
     }
   }
 
   if (def.most && others.filter((p) => p.module === placement.module).length >= def.most) {
-    return fail('one-of-a-kind', def.most === 1 ? `There is only one ${def.name}` : `There are only ${def.most} ends to a ${def.name}`);
+    return fail('one-of-a-kind', `${def.name}: ${def.most} at most`);
   }
 
   // Moving a module adds no load, so it stays possible even when the suit is overloaded.
@@ -100,11 +100,11 @@ export function checkPlacement(
   const weight = hundredths(load.weight + otherLoad.weight + def.weight);
   // Something that lightens the load is never too heavy.
   if (def.weight > 0 && weight > suit.weightCap) {
-    return fail('too-heavy', `Needs ${weight} weight; your suit carries ${suit.weightCap}`);
+    return fail('too-heavy', `Too heavy: ${weight}/${suit.weightCap}`);
   }
   const idlePower = hundredths(load.idlePower + otherLoad.idlePower + def.idlePower);
   if (def.idlePower > 0 && idlePower > suit.idlePowerCap) {
-    return fail('too-much-power', `Needs ${idlePower} power; your suit supplies ${suit.idlePowerCap}`);
+    return fail('too-much-power', `Not enough power: ${idlePower}/${suit.idlePowerCap}`);
   }
   return { ok: true };
 }
@@ -223,31 +223,31 @@ export function layoutWarnings(build: Build, catalog: ModuleCatalog, kind: GridK
     if (!nodes.some((n) => found(n.def))) warnings.push({ placementId: null, message });
   };
   if (kind === 'gun') {
-    need((def) => def.feeder, 'Nothing feeds this gun');
-    need((def) => def.process && def.outputs.length === 0, 'This gun has no barrel');
+    need((def) => def.feeder, 'No feeder');
+    need((def) => def.process && def.outputs.length === 0, 'No barrel');
   } else {
     // You can go without a shield, so an empty one is fine.
     if (nodes.length === 0) return [];
-    need((def) => def.collector, 'Nothing catches hits');
-    need((def) => def.stopsHits, 'Nothing absorbs or reflects hits');
+    need((def) => def.collector, 'No collector');
+    need((def) => def.stopsHits, 'No absorber or reflector');
   }
   for (const node of nodes) {
     const placementId = node.placement.id;
     const { inputs, outputs } = connections(node);
-    if (node.def.linked && !node.partner) warnings.push({ placementId, message: `${node.def.name} needs its other end` });
+    if (node.def.linked && !node.partner) warnings.push({ placementId, message: `${node.def.name}: place the other end` });
     // In a shield, open outputs are the way out.
     if (kind === 'gun' && outputs.includes(false)) {
-      warnings.push({ placementId, message: `${node.def.name} has an output that leads nowhere` });
+      warnings.push({ placementId, message: `${node.def.name}: open output` });
     }
     if (inputs.length > 0 && !inputs.includes(true)) {
-      warnings.push({ placementId, message: `${node.def.name} has nothing feeding it` });
+      warnings.push({ placementId, message: `${node.def.name}: no input` });
     }
   }
   for (const node of nodes) {
     if (!node.def.pulse && !node.def.siphon) continue;
     // Reflectors send hits back, so they have nothing to store.
     const charged = node.neighbours.some(({ index }) => nodes[index].def.stopsHits && nodes[index].def.outputs.length > 0);
-    if (!charged) warnings.push({ placementId: node.placement.id, message: `${node.def.name} touches nothing that absorbs hits` });
+    if (!charged) warnings.push({ placementId: node.placement.id, message: `${node.def.name}: no absorber next to it` });
   }
   return warnings;
 }

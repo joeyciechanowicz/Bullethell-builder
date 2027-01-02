@@ -2,7 +2,7 @@ import type { ComponentChildren, TargetedKeyboardEvent, TargetedMouseEvent } fro
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { sound } from '../audio/player.ts';
 
-/** How long "Keep holding" shows after letting go too soon. */
+/** How long the reminder shows after letting go too soon. */
 const REMINDER = 1400;
 /** Seconds the sound of charging lasts by itself. */
 const CHARGE_SOUND = 1.1;
@@ -97,7 +97,7 @@ export function HoldButton({ label, disabled = false, seconds, onCharge, onDone,
       <span class="hold-label">{children}</span>
       {reminding && (
         <span class="hold-reminder" role="status">
-          Keep holding
+          Hold
         </span>
       )}
     </button>

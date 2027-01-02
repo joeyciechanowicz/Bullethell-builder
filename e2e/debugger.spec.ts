@@ -21,13 +21,13 @@ test('plays, pauses, and steps both ways', async ({ page }) => {
 test('leads from a problem to its cause', async ({ page }) => {
   await page.goto('/');
   const debug = await openDebugger(page);
-  await debug.getByRole('button', { name: /^Jam: Explosion generator is overheated/ }).click();
+  await debug.getByRole('button', { name: /^Jam: Explosion generator overheated/ }).click();
   const chosen = debug.getByRole('region', { name: 'Selected module' });
   await expect(chosen).toContainText('Explosion generator');
-  await expect(chosen).toContainText('Shut down until it cools to 40%');
+  await expect(chosen).toContainText('Overheated. Restarts at 40%');
   // The module before it says what it is waiting for.
   await debug.getByRole('button', { name: 'Left-turn conduit' }).click();
-  await expect(chosen).toContainText("Can't pass its packet on: Explosion generator is overheated");
+  await expect(chosen).toContainText("Stuck: Explosion generator overheated");
   await page.keyboard.press('Escape');
   await expect(debug).toHaveCount(0);
 });
@@ -38,7 +38,7 @@ test('follows a packet from feeder to barrel', async ({ page }) => {
   const debug = await openDebugger(page);
   await debug.getByLabel('Time').fill('0');
   await expect(debug.getByText('Not made yet')).toBeVisible();
-  const next = debug.getByRole('button', { name: 'Run to its next module' });
+  const next = debug.getByRole('button', { name: 'Next module' });
   await debug.getByRole('button', { name: 'Step', exact: true }).click();
   const history = debug.getByRole('list', { name: /History/ });
   await expect(history).toContainText('new slug');
@@ -46,7 +46,7 @@ test('follows a packet from feeder to barrel', async ({ page }) => {
   await expect(history.getByText('Fired')).toBeVisible();
   // It takes three laps to reach the gate's 60 charge.
   await expect(history.getByText('Explosion generator')).toHaveCount(3);
-  await debug.getByRole('button', { name: 'Follow a new packet' }).click();
+  await debug.getByRole('button', { name: 'New packet' }).click();
   await expect(history.getByText('Fired')).toHaveCount(0);
 });
 
@@ -56,7 +56,7 @@ test('a gun with nothing wrong says so, and the slider reaches the end', async (
   await page.goto('/');
   await load(page, 'Cooled loop');
   const debug = await openDebugger(page);
-  await expect(debug.getByText('Nothing goes wrong')).toBeVisible();
+  await expect(debug.getByText('No problems')).toBeVisible();
   await debug.getByLabel('Time').press('End');
   await expect.poll(() => debugTime(page)).toBe(30);
   await expect(debug.getByRole('button', { name: 'Step', exact: true })).toBeDisabled();

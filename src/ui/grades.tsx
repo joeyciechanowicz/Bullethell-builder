@@ -23,14 +23,12 @@ export function Grade({ grade }: { grade: number }) {
   );
 }
 
-/** What upgrades have done for a module so far. */
-export function gainText(module: ModuleId, grade: number): string {
-  const gain = `${Math.round(gainAt(grade) * 100)}%`;
-  const { gains, idlePower } = MODULES[module];
-  if (gains === 'damage') return `${gain} more damage`;
-  if (gains === 'effect') return `${gain} stronger effect`;
-  if (gains === 'blocking') return `blocks ${gain} more`;
-  return idlePower > 0 ? `${gain} less weight and power` : `${gain} lighter`;
+/** What upgrades do for a module at this grade, or what the next one changes. */
+export function gainText(module: ModuleId, grade: number, next?: number): string {
+  const { gains = 'weight', idlePower } = MODULES[module];
+  const gain = (at: number) => `${gains === 'weight' ? '−' : '+'}${Math.round(gainAt(at) * 100)}%`;
+  const what = gains === 'weight' ? (idlePower > 0 ? 'weight, power' : 'weight') : gains === 'blocking' ? 'blocked' : gains;
+  return `${next === undefined || grade === 0 ? '' : `${gain(grade)} → `}${gain(next ?? grade)} ${what}`;
 }
 
 export const countTraits = (traits: readonly Trait[], trait: Trait): number => traits.filter((t) => t === trait).length;
@@ -39,21 +37,18 @@ export const countTraits = (traits: readonly Trait[], trait: Trait): number => t
 export function traitText(module: ModuleId, trait: Trait, times: number): string {
   const { empowers, most = 1 } = MODULES[module];
   const share = (amount: number) => (amount * times) / most;
-  const each = most > 1 ? 'Each end ' : '';
-  const start = (text: string) => (each ? each + text : text[0].toUpperCase() + text.slice(1));
+  const each = most > 1 ? ' per end' : '';
   switch (trait) {
     case 'power':
       return empowers!.does(times);
     case 'cooling':
-      return start(`sheds ${share(TRAIT_VENTING)} more heat/s`);
+      return `+${share(TRAIT_VENTING)} cooling/s${each}`;
     case 'lightness':
-      return start(`weighs ${share(TRAIT_WEIGHT)} less, even below 0`);
+      return `−${share(TRAIT_WEIGHT)} weight${each}`;
     case 'speed':
-      return `It and all it touches work ${Math.round(TRAIT_HASTE * times * 100)}% faster`;
+      return `+${Math.round(TRAIT_HASTE * times * 100)}% speed, neighbours too`;
     case 'thrift':
-      return start(`uses ${share(TRAIT_IDLE_POWER)} less${each ? '' : ' power'}, even below 0`);
+      return `−${share(TRAIT_IDLE_POWER)} power${each}`;
   }
 }
 
-export const scrapText = (scrap: number): string => `${scrap.toLocaleString('en')} scrap`;
-export const coresText = (cores: number): string => `${cores} ${cores === 1 ? 'core' : 'cores'}`;

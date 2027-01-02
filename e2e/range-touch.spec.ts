@@ -6,7 +6,7 @@ for (const [hand, side] of [['left', 0.2], ['right', 0.8]] as const) {
   test(`a ${hand} thumb moves while the gun fires by itself`, async ({ page }) => {
     await page.goto('/');
     await openRange(page);
-    await expect(page.getByText('fires at the nearest enemy')).toBeVisible();
+    await expect(page.getByRole('img', { name: 'Hold and push to move' })).toBeVisible();
     await expect.poll(() => rangeDps(page)).toBeGreaterThan(10);
     const start = await playerAt(page);
     const { width, height } = page.viewportSize()!;

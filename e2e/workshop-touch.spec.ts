@@ -26,12 +26,12 @@ test('duplicates raise a module, and every copy with it, in a tap and a hold', a
   // Whatever can be upgraded comes first.
   const first = bench(page).getByRole('listitem').first();
   await expect(first).toContainText('Explosion generator');
-  await expect(first).toContainText('Ready: 4% more damage than new');
+  await expect(first).toContainText('+4% damage');
   await hold(page, add(page, 'Explosion generator'));
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(first.getByRole('img', { name: 'Common 2★' })).toBeVisible();
   await expect(add(page, 'Explosion generator')).toBeDisabled();
-  await expect(first).toContainText('Needs 3 more common');
+  await expect(first).toContainText('Needs 3 common');
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect.poll(() => dps(page)).toBeGreaterThan(74);
 
@@ -39,9 +39,9 @@ test('duplicates raise a module, and every copy with it, in a tap and a hold', a
   await expect((await showInPalette(page, 'Explosion generator')).locator('.stars')).toContainText('2★');
   await module(page, 'Explosion generator').tap();
   await page.getByRole('button', { name: 'Details' }).tap();
-  await expect(page.getByRole('region', { name: 'Selected module' })).toContainText('4% more damage');
+  await expect(page.getByRole('region', { name: 'Selected module' })).toContainText('+4% damage');
   // Straight to the same module.
-  await page.getByRole('button', { name: 'Upgrade it' }).tap();
+  await page.getByRole('button', { name: 'Upgrade', exact: true }).tap();
   await expect(bench(page).getByRole('listitem').first()).toContainText('Explosion generator');
 });
 
@@ -50,9 +50,9 @@ test('the whole tile charges up and goes off, and says what the module does', as
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   const tile = row(page, 'Explosion generator');
   await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
-  await expect(tile).toContainText('Adds 20 charge. Runs very hot');
+  await expect(tile).toContainText('+20 charge. Very hot');
   await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
-  await expect(tile).not.toContainText('Adds 20 charge');
+  await expect(tile).not.toContainText('+20 charge');
 
   const box = (await add(page, 'Explosion generator').boundingBox())!;
   const fingers = await Fingers.on(page);
@@ -81,7 +81,7 @@ test('an upgrade takes holding, by finger or key, and a mark shows when one is r
   await expect(bench(page).getByRole('button', { name: /^Suit/ })).not.toContainText('ready');
   const button = add(page, 'Explosion generator');
   await button.tap();
-  await expect(button).toContainText('Keep holding');
+  await expect(button).toContainText('Hold');
   await hold(page, button, 200);
   // Scrolling the list, with a finger that happened to start on the button.
   const at = (await button.boundingBox())!;
@@ -123,7 +123,7 @@ test('copies saved with levels of their own become one, the best, with the rest 
   for (const part of await moment.locator('strong, .module-picture, > span:last-child').all()) await expect(part).toBeInViewport({ ratio: 1 });
   await enjoy(page);
   await expect(row(page, 'Absorber').getByRole('img', { name: 'Rare 1★' })).toBeVisible();
-  await expect(row(page, 'Radiator')).toContainText('Needs 3 more rare, or 43 more common');
+  await expect(row(page, 'Radiator')).toContainText('Needs 3 rare or 43 common');
   expect((await stored(page)).modules).toMatchObject({ absorber: { grade: 5, spare: 0 }, radiator: { grade: 5, spare: 5 } });
 });
 

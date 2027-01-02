@@ -5,6 +5,7 @@ import { isLegendary, LEGENDARIES, MODULES, type ModuleId, worksIn } from '../si
 import { moduleDef, placeShape } from '../sim/pipeline/grid.ts';
 import type { GridKind, Trait } from '../sim/pipeline/types.ts';
 import { gradeName, TIER_NAMES } from './grades.tsx';
+import { Amount } from './Icon.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import { usePress } from './Tool.tsx';
 
@@ -88,8 +89,8 @@ export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removin
                     </b>
                   )}
                   <small>
-                    <span>Weight {tenths(def.weight)}</span>
-                    {def.idlePower !== 0 && <span>Power {tenths(def.idlePower)}</span>}
+                    <Amount icon="weight" value={tenths(def.weight)} label="weight" />
+                    {def.idlePower !== 0 && <Amount icon="power" value={tenths(def.idlePower)} label="power" />}
                   </small>
                 </span>
               </button>
@@ -97,7 +98,7 @@ export function Palette({ kind, owned, gradeOf, traitsOf, usedUp, armed, removin
           })}
         </section>
       ))}
-      {removing && <p class="palette-remove">Drop here to remove</p>}
+      {removing && <p class="palette-remove">Remove</p>}
     </nav>
   );
 }

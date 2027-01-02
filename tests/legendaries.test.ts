@@ -142,7 +142,7 @@ describe('siphon', () => {
   test('does nothing for what it does not touch, and says so', () => {
     const apart = { ...touching, placements: touching.placements.map((p) => (p.module === 'siphon' ? { ...p, x: 4 } : p)) };
     expect(charged(apart, 10).gain).toBeLessThan(0);
-    expect(layoutWarnings(apart, MODULES, 'shield')).toMatchObject([{ message: 'Siphon touches nothing that absorbs hits' }]);
+    expect(layoutWarnings(apart, MODULES, 'shield')).toMatchObject([{ message: 'Siphon: no absorber next to it' }]);
     expect(layoutWarnings(touching, MODULES, 'shield')).toEqual([]);
   });
 
@@ -310,10 +310,10 @@ describe('phase link', () => {
   test('says what is missing', () => {
     const messages = (keep: (id: string) => boolean) =>
       layoutWarnings({ ...joined, placements: joined.placements.filter((p) => keep(p.id)) }, MODULES).map((w) => [w.placementId, w.message]);
-    expect(messages((id) => id !== 'phase-link-2')).toContainEqual(['phase-link-1', 'Phase link needs its other end']);
+    expect(messages((id) => id !== 'phase-link-2')).toContainEqual(['phase-link-1', 'Phase link: place the other end']);
     // The exit that leads nowhere is the far one.
-    expect(messages((id) => id !== 'scatter-muzzle-3')).toContainEqual(['phase-link-2', 'Phase link has an output that leads nowhere']);
-    expect(messages((id) => id !== 'feeder-0')).toContainEqual(['phase-link-1', 'Phase link has nothing feeding it']);
+    expect(messages((id) => id !== 'scatter-muzzle-3')).toContainEqual(['phase-link-2', 'Phase link: open output']);
+    expect(messages((id) => id !== 'feeder-0')).toContainEqual(['phase-link-1', 'Phase link: no input']);
   });
 });
 
