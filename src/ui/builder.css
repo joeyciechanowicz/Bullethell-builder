@@ -1174,6 +1174,77 @@ dialog:has(.star-map) {
   background: var(--good);
 }
 
+.inspector header {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.inspector header p {
+  line-height: 1.25;
+}
+
+.inspector header button {
+  flex: none;
+  padding-inline: 10px;
+  white-space: nowrap;
+}
+
+.learns .unseen {
+  right: 0;
+}
+
+.learns {
+  position: relative;
+  font-size: 14px;
+  line-height: 1.3;
+}
+
+.learns.is-locked {
+  color: var(--quiet);
+}
+
+.workshop-list .gains {
+  color: var(--ink);
+}
+
+.gains b {
+  color: var(--good);
+}
+
+.hunted,
+.gained,
+.road {
+  color: var(--good);
+}
+
+.workshop-list .hunt {
+  grid-column: 1 / -1;
+}
+
+.arrivals {
+  display: grid;
+  gap: 6px;
+  list-style: none;
+}
+
+.arrivals li {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--raised);
+  line-height: 1.25;
+  text-align: left;
+}
+
+.arrivals small,
+.found-note small {
+  display: block;
+}
+
 .shaper-list {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
@@ -1852,7 +1923,7 @@ dialog::backdrop {
   }
 
   .choices {
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
   }
 
   .choice {

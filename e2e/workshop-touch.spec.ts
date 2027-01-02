@@ -21,25 +21,27 @@ async function begin(page: Page, scrap: number, modules: object): Promise<void> 
 
 test('duplicates raise a module, and every copy with it, in a tap and a hold', async ({ page }) => {
   await begin(page, 100, { generator: { common: 4, rare: 0, epic: 0 } });
-  await expect(page.getByTestId('dps')).toHaveText('74');
+  await expect(page.getByTestId('dps')).toHaveText('122');
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   // Whatever can be upgraded comes first.
   const first = bench(page).getByRole('listitem').first();
   await expect(first).toContainText('Explosion generator');
-  await expect(first).toContainText('Ready: 4% more damage than new');
+  await expect(first).toContainText('Ready: 8% more damage than new');
+  // What it would do for the gun you wear.
+  await expect(first).toContainText(/122 damage\/s → 1[2-9]\d damage\/s/);
   await hold(page, add(page, 'Explosion generator'));
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(first.getByRole('img', { name: 'Common 2★' })).toBeVisible();
   await expect(add(page, 'Explosion generator')).toBeDisabled();
-  await expect(first).toContainText('Needs 3 more common');
+  await expect(first).toContainText('Needs 1 more common');
   await page.getByRole('button', { name: 'Close' }).tap();
-  await expect.poll(() => dps(page)).toBeGreaterThan(74);
+  await expect.poll(() => dps(page)).toBeGreaterThan(122);
 
   await page.reload();
   await expect((await showInPalette(page, 'Explosion generator')).locator('.stars')).toContainText('2★');
   await module(page, 'Explosion generator').tap();
   await page.getByRole('button', { name: 'Details' }).tap();
-  await expect(page.getByRole('region', { name: 'Selected module' })).toContainText('4% more damage');
+  await expect(page.getByRole('region', { name: 'Selected module' })).toContainText('8% more damage');
   // Straight to the same module.
   await page.getByRole('button', { name: 'Upgrade it' }).tap();
   await expect(bench(page).getByRole('listitem').first()).toContainText('Explosion generator');
@@ -111,30 +113,56 @@ test('screen readers, which cannot hold, upgrade with a press', async ({ page })
 
 test('copies saved with levels of their own become one, the best, with the rest as duplicates', async ({ page }) => {
   await begin(page, 1000, { absorber: Array.from({ length: 15 }, (_, i) => (i === 4 ? 1 : i === 0 ? 3 : 0)), radiator: { common: 5, rare: 1, epic: 0 } });
-  // The rare radiator goes on by itself, so 4 less 18% comes off the 40 the first set weighs.
-  await expect(page.getByRole('group', { name: 'Weight: 39.3 of 40' })).toBeVisible();
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   // A fifth star leads to the next tier.
   await expect(row(page, 'Absorber').getByRole('img', { name: 'Common 5★' })).toBeVisible();
   await hold(page, add(page, 'Absorber'));
   const moment = page.getByTestId('moment');
-  await expect(moment).toContainText('Rare!');
-  await expect(moment).toContainText('Absorber: ');
+  await expect(moment).toContainText('Cold plates');
+  await expect(moment).toContainText('Rare Absorber. Makes a third of the heat');
   for (const part of await moment.locator('strong, .module-picture, > span:last-child').all()) await expect(part).toBeInViewport({ ratio: 1 });
   await enjoy(page);
   await expect(row(page, 'Absorber').getByRole('img', { name: 'Rare 1★' })).toBeVisible();
-  await expect(row(page, 'Radiator')).toContainText('Needs 3 more rare, or 43 more common');
-  expect((await stored(page)).modules).toMatchObject({ absorber: { grade: 5, spare: 0 }, radiator: { grade: 5, spare: 5 } });
+  await expect(row(page, 'Radiator')).toContainText('Needs 2 more rare, or 17 more common');
+  expect((await stored(page)).modules).toMatchObject({ absorber: { grade: 5, spare: 1 }, radiator: { grade: 5, spare: 5 } });
+});
+
+test('a module says what it will learn, and can be hunted for', async ({ page }) => {
+  await begin(page, 100, { generator: { common: 6, rare: 0, epic: 0 } });
+  await page.getByRole('button', { name: 'Upgrades' }).tap();
+  const tile = row(page, 'Explosion generator');
+  await expect(tile).toContainText('At Rare: Safety valve, 50% found');
+  await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
+  await expect(tile).toContainText('Rare: Safety valve. Blows off heat');
+  await expect(tile).toContainText('Epic: Twin core.');
+  await expect(tile).toContainText(/and \d+ damage\/s at Rare/);
+  await tile.getByRole('button', { name: /^Hunt for this/ }).tap();
+  await expect(tile).toContainText('Every crate has a part for it');
+  expect((await stored(page)).hunted).toBe('generator');
+  // Only one at a time, and it can be called off.
+  const other = row(page, 'Bullet feeder');
+  await other.getByRole('button', { name: /^Bullet feeder/ }).tap();
+  await other.getByRole('button', { name: /^Hunt for this/ }).tap();
+  await expect(tile).not.toContainText('Hunting');
+  await other.getByRole('button', { name: /^Stop hunting/ }).tap();
+  expect((await stored(page)).hunted).toBeNull();
+});
+
+test('breakthrough guns say what they are waiting for, and whether you have it', async ({ page }) => {
+  await begin(page, 0, { generator: { common: 0, rare: 1, epic: 0 } });
+  await page.getByRole('button', { name: 'Builds' }).tap();
+  await expect(row(page, 'Double charge')).toContainText('✓ Your explosion generator is Rare');
+  await expect(row(page, 'Twin stream')).toContainText('Comes alive with a rare bullet feeder');
 });
 
 test('the test lab can try every module at any level', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('gun-builder.mode', '"lab"'));
   await page.goto('/');
-  await expect(page.getByTestId('dps')).toHaveText('74');
+  await expect(page.getByTestId('dps')).toHaveText('122');
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   await page.getByRole('button', { name: 'Epic 5★' }).tap();
   await page.getByRole('button', { name: 'Close' }).tap();
-  await expect(page.getByTestId('dps')).toHaveText('182');
+  await expect(page.getByTestId('dps')).toHaveText('3645');
   await page.reload();
-  await expect(page.getByTestId('dps')).toHaveText('182');
+  await expect(page.getByTestId('dps')).toHaveText('3645');
 });

@@ -2,11 +2,11 @@ import { describe, expect, test } from 'vitest';
 import { bank, type Loot, missing, owned, startingLoot, withStartingSet } from '../src/sim/collection.ts';
 import { gradeOf, SCRAP_VALUE, worthOf } from '../src/sim/content/loot.ts';
 import { MODULES } from '../src/sim/content/modules.ts';
-import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
+import { FIRST_GUN, STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { BEST_GRADE, SUITS } from '../src/sim/content/tuning.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
 
-const [gun] = STARTERS;
+const gun = FIRST_GUN;
 const [shield] = STARTER_SHIELDS;
 const named = (name: string) => [...STARTERS, ...STARTER_SHIELDS].find((s) => s.name === name)!.build;
 const nothing = { level: 'plain' as const, threat: 1, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
@@ -65,13 +65,13 @@ describe('having modules', () => {
     const found = (['common', 'rare', 'common', 'epic', 'rare'] as const).map((tier) => ({ module: 'gate' as const, tier }));
     const worth = [found, [...found].reverse()].map((modules) => bank(startingLoot(), { ...nothing, modules }).modules.gate!);
     expect(worth[0]).toEqual(worth[1]);
-    expect(worthOf(worth[0].grade) + worth[0].spare).toBe(1 + 16 + 1 + 256 + 16);
+    expect(worthOf(worth[0].grade) + worth[0].spare).toBe(1 + 11 + 1 + 121 + 11);
   });
 
   test('duplicates of a finished module become scrap', () => {
-    const loot: Loot = { ...startingLoot(), modules: { gate: { grade: BEST_GRADE, spare: 0 }, merger: { grade: BEST_GRADE - 1, spare: 500 } } };
+    const loot: Loot = { ...startingLoot(), modules: { gate: { grade: BEST_GRADE, spare: 0 }, merger: { grade: BEST_GRADE - 1, spare: 100 } } };
     const after = bank(loot, { ...nothing, modules: [{ module: 'gate', tier: 'rare' }, { module: 'merger', tier: 'epic' }, { module: 'merger', tier: 'epic' }] });
-    expect(after.modules).toEqual({ gate: { grade: BEST_GRADE, spare: 0 }, merger: { grade: BEST_GRADE - 1, spare: 1012 } });
+    expect(after.modules).toEqual({ gate: { grade: BEST_GRADE, spare: 0 }, merger: { grade: BEST_GRADE - 1, spare: 342 } });
     expect(after.scrap).toBe(SCRAP_VALUE.rare);
   });
 });

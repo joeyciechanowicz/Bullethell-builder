@@ -14,12 +14,13 @@ const STILL = { moveX: 0, moveY: 0 };
 const gun = (name: string): Build => STARTERS.find((s) => s.name === name)!.build;
 const EMPTY: Build = { width: 6, height: 6, placements: [] };
 const PLAIN_SHOT = shotWith();
-const FINE: Condition = { health: 100, mostHealth: 100, heat: 0.5 };
+const FINE: Condition = { health: 100, mostHealth: 100 };
+const PART = { module: 'feeder', tier: 'common' } as const;
 
 function runWith(build: Build, boosts: Partial<Record<BoostId, number>>, shield?: Build): Expedition {
   const run = new Expedition({ gun: build, shield }, MODULES, SUITS.late, 1000, { level: 'plain' });
   for (const [boost, level] of Object.entries(boosts)) {
-    run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
+    run.offer = { choices: [{ boost: boost as BoostId, level }], part: PART };
     run.choose(0);
   }
   return run;
@@ -63,7 +64,7 @@ describe('boosts', () => {
     // The same as having had that much more time.
     const longer = shootAt(gun('Cooled loop'), {}, 20 * (1 + 2 * BOOST.overclock)).damage;
     expect(shootAt(gun('Cooled loop'), { overclock: 2 }).damage / longer).toBeCloseTo(1, 1);
-    expect(more({ 'twin-shot': 1 })).toBeGreaterThan(1.1);
+    expect(more({ 'twin-shot': 1 })).toBeGreaterThan(1.07);
     const burner = shootAt(gun('Burner'), {});
     expect(shootAt(gun('Burner'), { stoke: 2 }).burn / burner.burn).toBeCloseTo(1 + 2 * BOOST.stoke, 1);
     const cold = (boosts: Partial<Record<BoostId, number>>) => {
@@ -89,7 +90,7 @@ describe('boosts', () => {
     const after = shootAt(build, { overclock: 3, 'heavy-rounds': 3, 'twin-shot': 3, stoke: 3, catalyst: 3, chain: 3 }, 20, 30);
     expect(after.hot).toBeLessThanOrEqual(before.hot + 0.03);
     expect(after.jams).toBeLessThanOrEqual(before.jams + 1);
-    expect(after.damage).toBeGreaterThan(before.damage * 1.5);
+    expect(after.damage).toBeGreaterThan(before.damage * 1.25);
   });
 
   test('that help the player do so', () => {
@@ -97,7 +98,7 @@ describe('boosts', () => {
     const { speed } = run;
     expect(runWith(EMPTY, { 'light-feet': 2 }).speed).toBeCloseTo(speed * (1 + 2 * BOOST.lightFeet));
     run.health = 30;
-    run.offer = { choices: [{ boost: 'patch-up', level: 1 }], scrap: 0 };
+    run.offer = { choices: [{ boost: 'patch-up', level: 1 }], part: PART };
     run.choose(0);
     expect(run.health).toBe(30 + BOOST.patchUp);
     expect(run.boosts.list).toEqual([]);
@@ -107,6 +108,13 @@ describe('boosts', () => {
       return run.step(STILL).hurt;
     };
     expect(hurt({ plating: 2 })).toBeCloseTo(hurt({}) * (1 - 2 * BOOST.plating));
+  });
+
+  test('help a gun along, but never stand in for a better one', () => {
+    const all = { overclock: 3, 'heavy-rounds': 3, 'twin-shot': 3 };
+    expect(shootAt(gun('Cooled loop'), all).damage / plain.damage).toBeLessThan(2.6);
+    // None of them cools the gun, as that is what building it is about.
+    for (const { build } of STARTERS) expect(runWith(build, Object.fromEntries(BOOST_IDS.map((id) => [id, 1]))).gun.cooling).toBe(1);
   });
 
   test('say what they do at every level', () => {
@@ -143,12 +151,10 @@ describe('what a crate offers', () => {
   const ELEMENTS = ['stoke', 'deep-freeze', 'wide-blasts', 'chain', 'catalyst'] as const;
 
   test('is never useless', () => {
-    const cold = seen(offers('Frost nova', { ...FINE, heat: 0.1 }));
-    for (const id of ['drill', 'coolant', 'patch-up'] as const) expect(cold.has(id), id).toBe(false);
+    const cold = seen(offers('Frost nova', FINE));
+    for (const id of ['drill', 'patch-up'] as const) expect(cold.has(id), id).toBe(false);
     const hurt = seen(offers('Burner', { ...FINE, health: 40 }));
-    for (const id of ['drill', 'coolant', 'patch-up'] as const) expect(hurt.has(id), id).toBe(true);
-    // Cooling would only slow this one down.
-    expect(seen(offers('Furnace', { ...FINE, heat: 0.9 })).has('coolant')).toBe(false);
+    for (const id of ['drill', 'patch-up'] as const) expect(hurt.has(id), id).toBe(true);
   });
 
   test('makes effects stronger only if your gun has them', () => {

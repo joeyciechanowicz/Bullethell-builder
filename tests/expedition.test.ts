@@ -104,14 +104,27 @@ describe('expedition', () => {
     expect(run.offer).toBeNull();
   });
 
-  test('there is scrap for those who want no boost', () => {
+  test('there is a part for those who want no boost, and you carry it like any other', () => {
     const run = setOut();
     stayAt(run, run.crates[0], 2);
-    const { scrap } = run.offer!;
+    const { part } = run.offer!;
+    const { speed } = run;
+    expect(run.level.stretches[0].modules).toContain(part.module);
     run.choose(null);
     expect(run.boosts.list).toEqual([]);
-    expect(scrap).toBeGreaterThan(0);
-    expect(run.haul.scrap).toBe(scrap);
+    expect(run.haul.modules).toEqual([part]);
+    expect(run.speed).toBeLessThan(speed);
+  });
+
+  test('every crate has a part for the module you are hunting, even far from where it is found', () => {
+    const run = new Expedition({ gun: STARTERS[0].build }, MODULES, SUITS.early, 1000, { level: 'plain', seed: 1, hunted: 'storm' });
+    for (const crate of run.crates.slice(0, 4)) {
+      stayAt(run, crate, 2);
+      if (!run.offer) continue;
+      expect(run.offer.part.module).toBe('storm');
+      run.choose(null);
+    }
+    expect(run.haul.modules.filter((m) => m.module === 'storm').length).toBeGreaterThan(0);
   });
 
   test('the last guard of a crate drops a module, and the others only might', () => {
@@ -178,7 +191,7 @@ describe('expedition', () => {
     // About as many levels as every crate on the map gives, spent as well as they can be.
     const boosts = { overclock: 3, 'heavy-rounds': 3, 'twin-shot': 3, drill: 3, plating: 3, 'light-feet': 3 };
     for (const [boost, level] of Object.entries(boosts)) {
-      run.offer = { choices: [{ boost: boost as BoostId, level }], scrap: 0 };
+      run.offer = { choices: [{ boost: boost as BoostId, level }], part: { module: 'feeder', tier: 'common' } };
       run.choose(0);
     }
     // Well into the run already, as the quiet start takes long to simulate.
@@ -367,14 +380,9 @@ describe('the Furnaces and the Ironworks', () => {
     for (const level of ['plain', 'nests', 'swarm'] as const) expect(setOut(1, level)).toMatchObject({ vents: [], channels: [], valves: [] });
   });
 
-  test('guns cool more slowly where it is hot, on top of any boost', () => {
+  test('guns cool more slowly where it is hot', () => {
     expect(setOut(1, 'plain').gun.cooling).toBe(1);
-    const run = setOut(1, 'ash');
-    expect(run.gun.cooling).toBeCloseTo(0.67);
-    run.offer = { choices: [{ boost: 'coolant', level: 1 }], scrap: 0 };
-    run.choose(0);
-    expect(run.gun.cooling).toBeCloseTo(0.67 * run.boosts.cooling);
-    expect(run.boosts.cooling).toBeGreaterThan(1);
+    expect(setOut(1, 'ash').gun.cooling).toBeCloseTo(0.67);
   });
 
   test('a vent warns first, then hurts you and your enemies alike', () => {
@@ -851,7 +859,7 @@ describe('the star map', () => {
 
   test.each(['plain', 'nests'] as const)('%s can be beaten with the first suit', (level) => {
     const raised = (build: Build, grade: number) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
-    const [name, grade] = { plain: ['Simple repeater', 0], nests: ['Twin charge', 1] }[level] as [string, number];
+    const [name, grade] = { plain: ['Simple repeater', 0], nests: ['Burner', 2] }[level] as [string, number];
     const gun = raised(STARTERS.find((s) => s.name === name)!.build, grade);
     const won = [1, 2, 3].some((seed) => {
       const run = new Expedition({ gun, shield: raised(STARTER_SHIELDS[0].build, grade) }, MODULES, SUITS.early, 1000, { level, seed });
@@ -879,10 +887,10 @@ test.each([['ash', 4], ['pipes', 6], ['yard', 9], ['belts', 10], ['ice', 11], ['
 
 /** The last level of each cluster, with what is enough for the levels before it, and what farming then leads to. */
 const BARRIERS = [
-  ['swarm', ['Burner', 2, 'early'], ['Cooled loop', 4, 'mid']],
-  ['forge', ['Cooled loop', 5, 'mid'], ['Recycler', 7, 'late']],
+  ['swarm', ['Burner', 2, 'early'], ['Cooled loop', 5, 'mid']],
+  ['forge', ['Cooled loop', 5, 'mid'], ['Recycler', 10, 'late']],
   ['press', ['Cooled loop', 9, 'mid'], ['Recycler', 10, 'late']],
-  ['heart', ['Cooled loop', 11, 'late'], ['Rail needle', 14, 'late']],
+  ['heart', ['Cooled loop', 10, 'late'], ['Rail needle', 14, 'late']],
 ] as const;
 
 describe('the end of a cluster', () => {
@@ -947,11 +955,11 @@ describe('Threat', () => {
     }
   });
 
-  test('standing still is never safe for long, even in the best gear on the easiest level', () => {
+  test('standing still is never safe for long, even in the best gear, unless the level is far beneath it', () => {
     const best = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade: 14 })) });
     const gun = best(STARTERS.find((s) => s.name === 'Recycler')!.build);
     const shield = best(STARTER_SHIELDS.find((s) => s.name === 'Shockwave shield')!.build);
-    for (const [threat, minutes] of [[1, 15], [8, 5]]) {
+    for (const [threat, minutes] of [[8, 15], [12, 5]]) {
       const run = new Expedition({ gun, shield }, MODULES, SUITS.late, 1000, { level: 'plain', threat });
       while (run.outcome === 'out there' && run.seconds < minutes * 60) run.step(STILL);
       expect(run.outcome).toBe('lost');

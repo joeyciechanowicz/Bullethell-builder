@@ -18,7 +18,8 @@ first: is building weapons this way fun and deep enough to carry half the game?
 | Combat | Horde shooter |
 | Death | Lose that run's haul, keep your equipped gear |
 | Loot | Modules, found as loot. A small set is there from the start |
-| Upgrades | Each module has one level. Duplicates raise it through common, rare and epic, with 5 stars in each. Legendaries are one of a kind and get their own upgrades |
+| Upgrades | Each module has one level. Duplicates raise it through common, rare and epic, with 5 stars in each. **At rare and epic it learns something new.** Legendaries are one of a kind and get their own upgrades |
+| Where strength comes from | What you build and bring home. Crates only help a good gun along |
 | Look | Neon vector, drawn in code |
 | Tech | TypeScript and PixiJS |
 | Main device | **A phone, held upright.** The game is optimised for mobile first; larger screens get the same game with more room |
@@ -54,7 +55,10 @@ or is needed to understand the game.
   you do. A star takes 0.6 seconds, and a new tier or a legendary upgrade 1.1. A press from a screen
   reader, which can't hold, goes straight ahead.
 - **The bigger the step, the bigger the moment.** A star gives sparks. Reaching rare or epic, or
-  upgrading a legendary, fills the screen for up to 3 seconds (`Moment`), and a tap skips it.
+  upgrading a legendary, fills the screen for up to 3 seconds (`Moment`), and a tap skips it. For a tier it names the
+  breakthrough.
+- **Every find says what it is for**: how far along its module is to the next breakthrough. Getting home names those you
+  can now make.
 - **One colour per tier everywhere**: blue for rare, purple for epic, orange for legendary.
 - **Loot is dealt out one by one, the best last.** Scrap counts up.
 - **A green dot leads to whatever you can afford.**
@@ -414,6 +418,7 @@ tests with both mouse and emulated touch.
 | 25. Combat effects | Sparks, boss deaths, and finds you can spot from afar | Beating a boss feels like the high point of a run, and it still runs at 60 frames per second on a phone |
 | 26. Sound | Fights, upgrades, loot and building, and a mute button | You can tell a heavy gun from a fast one with your eyes shut, and an hour of it doesn't annoy |
 | 27. Clarity | What a module does on tapping it, an emblem for each level, and whole tiles that go off | You know what a module does and where you are without reading a manual |
+| 28. Breakthroughs | Upgrades that change what a module does, smaller boosts, parts in crates, and hunting | Most trips home bring an upgrade you can feel, and a stronger gun comes from the workshop, not from crates |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -486,17 +491,18 @@ opened can be played again. Each step, on top of the last:
 
 | | Each step of Threat |
 |---|---|
-| Enemy and boss health | ×1.5 |
-| Damage they do | ×1.15 |
+| Enemy and boss health | ×1.6 |
+| Damage they do | ×1.25 |
 | Scrap | +80% of what the level pays at first |
 | Chance of a rare, of an epic | +10 and +1.2 points |
 | Cores | One more from the boss every second step, and more often from guards |
 
 - **Health and damage grow faster than any gun can**, so everyone meets a Threat they cannot beat. In simulated runs, a
-  strong ready-made gun and shield with every module finished, but no legendaries, beat Landing at Threat 9 but not at
-  12, and the Hive at 4 but not at 5. Players can build better ones.
-- **Standing still never works for long.** In the same gear it lasts 10 to 14 minutes on Landing at Threat 1, for less than
-  400 scrap, 2 to 4 minutes at Threat 8 and 11 seconds at Threat 16.
+  strong ready-made gun and shield with every module finished, but no legendaries, beat Landing at Threat 12 but not at
+  14, and the Hive at 6 but not at 8. Players can build better ones.
+- **Standing still never pays.** In the same gear it is safe on Landing at Threat 1, but brings in less than 200 scrap in
+  half an hour, where a trip of 4 minutes brings in several hundred. It ends after about 22 minutes at Threat 4, 13 at
+  Threat 8 and 2 at Threat 12.
 - **The aim**: the Rim at Threat 4 should be about as hard as the Deep at Threat 1, and pay as well.
 
 **Everything on a level that hurts you hurts enemies too**, so it can be turned against them:
@@ -529,25 +535,30 @@ A line or two shows before a level and after beating it, and never has to be wai
 
 ### Boosts
 
-Stand on a crate, and choose 1 of 3 boosts, or some scrap instead. Each has 3 levels, and choosing
-it again raises it. Each stretch has 5 or 6 crates, the first near the start.
+Stand on a crate, and choose 1 of 3 boosts, or **a part to take home instead**: help now, or getting stronger for good.
+Each boost has 3 levels, and choosing it again raises it. Each stretch has 5 or 6 crates, the first near the start.
+
+The part is a module from this stretch, twice as likely to be rare or epic as one you find lying around. If you are
+[hunting](#breakthroughs) for a module, every part is that one. It weighs on you like any other loot, and is lost if you fall.
 
 | Boost | For each level | Offered |
 |---|---|---|
-| Overclock | The whole gun runs 20% faster, cooling included | Always |
-| Heavy rounds | Shots deal 25% more damage, burn included | Always |
-| Twin shot | A second shot beside the first, with 30% of its damage | Always |
+| Overclock | The whole gun runs 10% faster, cooling included | Always |
+| Heavy rounds | Shots deal 12% more damage, burn included | Always |
+| Twin shot | A second shot beside the first, with 12% of its damage | Always |
 | Drill | Shots go through one more enemy | If shots fly |
-| Coolant | The gun sheds heat 40% faster | If the gun gets warm |
-| Plating | Hits hurt 20% less | Always |
-| Light feet | You move 12% faster | Always |
-| Patch up | Restores 40 health, once | If hurt |
-| Stoke | Fire burns 70% hotter | If the gun makes fire |
-| Deep freeze | Shots are 50% colder, so enemies stay slow for longer | If it makes cold |
-| Wide blasts | Explosions reach 20% further | If it makes explosions |
+| Plating | Hits hurt 10% less | Always |
+| Light feet | You move 8% faster | Always |
+| Patch up | Restores 35 health, once | If hurt |
+| Stoke | Fire burns 25% hotter | If the gun makes fire |
+| Deep freeze | Shots are 30% colder, so enemies stay slow for longer | If it makes cold |
+| Wide blasts | Explosions reach 12% further | If it makes explosions |
 | Chain | Lightning jumps to one more enemy | If it makes lightning |
-| Catalyst | Every mix is 50% stronger | If it has a mix |
+| Catalyst | Every mix is 20% stronger | If it has a mix |
 
+- **Crates help a gun along, and never stand in for a better one.** They used to multiply damage by up to 5, which drowned
+  out what you had built. All of them together now come to about 2.5.
+- **None of them cools the gun.** Coolant did, and was worth more than anything you could build. Heat is a puzzle for the grid.
 - **Crates never add an effect**, only strengthen those you built. The grid decides what your gun does.
 - **If your gun has effects, one of the 3 is for them** until those are all at their highest level. The crate says which
   module it helps.
@@ -557,8 +568,9 @@ it again raises it. Each stretch has 5 or 6 crates, the first near the start.
 - **Deeper crates are better**: some boosts there go up two levels at once.
 - Effects are a share of the damage, never a chance for each hit, so fast and slow guns gain alike.
 - Wildfire grows with the health of enemies, so tougher enemies alone would never outgrow it. That is why danger also
-  makes enemies hit harder, by half as much as it toughens them. With all the plain boosts a map can give, staying ends
-  within about 15 minutes.
+  makes enemies hit harder, by half as much as it toughens them. Each cluster hits harder than the last too (`FEROCITY`),
+  or upgraded shields would outgrow it. With all the plain boosts a map can give, staying ends
+  within about 15 minutes for the first gun.
 
 ### Bosses
 
@@ -595,7 +607,7 @@ choice, but only beating it opens the next level.
 **The last boss of each cluster is a barrier.** The levels before it should take one or two tries, and this one a few
 trips back for better gear:
 
-- **It has far more health**, 5 to 7 times as much as the others of its cluster have by the time you reach them.
+- **It has far more health**, 7 to 10 times as much as the others of its cluster, on top of what its level adds.
 - **It overloads after 90 seconds in its lair**, and then hits twice as hard again every 8 seconds. So the question is how
   much damage your gun does, not how long you can dodge. The clock is beside its name, and only winds back as it mends.
 - **It is as tough however long you took to reach it.** Otherwise luck on the way would decide, and not your gear.
@@ -610,23 +622,23 @@ Each has one home level, listed under [Levels](#levels). Everyone starts with so
 shield. Weight, power, heat and room are what limit a build, not how many copies you own.
 
 You begin with the bullet feeder, generator, accelerator, scatter muzzle, radiator, collector and
-absorber. The simplest gun and shield weigh exactly what the first suit can carry.
+absorber. The first gun and shield, radiator included, just fit the first suit.
 
 ### Stars and tiers
 
 **Each module has one level**, and every copy you place is at that level. It climbs through three
 tiers, **common, rare and epic**, with **5 stars** in each.
 
-- **Duplicates you bring home raise it.** 3 of the same tier fill its bar, and a full bar and some
+- **Duplicates you bring home raise it.** 2 of the same tier fill its bar, and a full bar and some
   scrap add one star. After 5 stars comes the next tier.
 - **You always have the best you have found.** A rare one takes over from a common one at once, and
   all that went into the old one counts as duplicates.
-- Lower tiers count for less: 16 commons are worth a rare, and 16 rares an epic.
-- Each step adds a little: more damage or blocking for modules that do it, less weight and power for
-  the rest. A 5-star epic is 50% better than a new common. The modules in a gun add to each other,
-  so one made only of those does 1.6 to 2.6 times the damage.
-- An upgrade never makes a module itself hotter, heavier or hungrier. A better generator does send
-  bigger packets, which are more work for a plain accelerator.
+- Lower tiers count for less: 11 commons are worth a rare, and 11 rares an epic.
+- **Each star adds 8%** of what the module does when new: damage, blocking or cooling. Modules with nothing like that get
+  3.5% lighter and thriftier instead. The modules in a gun add to each other.
+- **An upgrade never makes anything hotter, heavier or hungrier.** Heat and power go by what a packet would be with new
+  modules (`cost` in `src/sim/pipeline/packet.ts`), so all of the gain is yours.
+- The workshop says what each upgrade would do for the gun or shield you wear.
 - Duplicates of a finished module turn into scrap.
 
 | Tier | Scrap for each step | Scrap for a duplicate of a finished module |
@@ -635,20 +647,37 @@ tiers, **common, rare and epic**, with **5 stars** in each.
 | Rare | 150 | 40 |
 | Epic | 600 | 200 |
 
-On the old map, a simulated trip to the first zone brings home about 80 scrap, one through two zones about
-500 and one to the deepest about 2,000. A 5-star epic takes about 9,000 along the way, if most of it
-comes from the deepest zone.
-
 | Goal | Finds, if all of them are common |
 |---|---|
-| 5-star common | 13 |
-| 1-star rare | 16 |
-| 1-star epic | 256 |
-| 5-star epic | 3,328 |
+| 5-star common | 9 |
+| 1-star rare | 11 |
+| 1-star epic | 121 |
+| 5-star epic | 1,089 |
 
-Harder levels also drop rares and epics, each worth many commons. On the old map, late gear used to bring
-home 4 commons, 2 rares and 0.4 epics of a wanted deep module each time, which makes a 5-star epic
-about 25 runs of farming. It is meant to be a serious effort.
+Harder levels and a higher Threat drop rares and epics, each worth many commons.
+
+### Breakthroughs
+
+**Every module learns something new on reaching rare, and again at epic.** Stars make a gun better at what it does already.
+Breakthroughs make guns work that didn't before, and that is what farming is for.
+
+| Module | At rare | At epic |
+|---|---|---|
+| Bullet feeder | Slugs with 3 times the charge, so a gun needs no generator | 6 times the charge |
+| Explosion generator | Blows off heat in time, so it never overheats | Twice the charge |
+| Splitter | Each half gains charge, so splitting again and again pays | 18 charge for each half |
+| Igniter | Twice the burn from the same heat | 30 burn even when cold |
+| Heat pipe | Gets rid of heat, like a radiator | Whatever it touches never shuts down |
+| Mixes, such as plasma | Bring one of their two effects along | Twice as strong |
+
+All 80 are in `src/sim/content/breakthroughs.ts`.
+
+- **None makes an existing gun worse.** `tests/breakthroughs.test.ts` tries each in every ready-made gun and shield.
+- **Breakthrough guns** are ready-made, and each is built around one of them: two generators in a row that only the safety
+  valve keeps running, or a tree of splitters with nothing else in it. They do 1.5 to 15 times the damage once the module
+  they need gets there. They are listed under Builds from the start, as something to work towards.
+- **Hunting** is for getting there. Pick a module in the workshop, and the part in every crate is that module, on any level.
+  Without that you depend on the luck of the draw.
 
 ### Legendaries
 
@@ -713,7 +742,7 @@ What one upgrade does. Phase link shares cooling, lightness and low power betwee
 
 | Part | From and to | Early steps, scrap | Later steps, scrap | Their cores |
 |---|---|---|---|---|
-| Weight limit | 40 to 140, by 10 | 80, 160, 300, 500 | 800, 1200, 1800, 2500, 3500, 5000 | 1, 1, 2, 2, 3, 4 |
+| Weight limit | 45 to 145, by 10 | 80, 160, 300, 500 | 800, 1200, 1800, 2500, 3500, 5000 | 1, 1, 2, 2, 3, 4 |
 | Power limit | 20 to 90, by 10 | 100, 250, 500 | 1000, 1800, 3000, 4500 | 1, 2, 3, 4 |
 | Battery | 60 to 240, by 30, and 15 more recharge | 100, 300 | 700, 1500, 2500, 4000 | 1, 2, 2, 3 |
 | Gun grid | 6 x 6, 8 x 6, 9 x 7, 10 x 8 | 600 | 2500, 6000 | 3, 8 |
@@ -729,28 +758,29 @@ last until well after the Heart, with stars and legendaries competing for the sa
 ### Pacing
 
 `npm run pacing` plays the whole game from an empty save, over and over. The simulated player starts with the first gun,
-changes it a little after every trip and keeps what is better, and spends all it finds. After two tries at a level it goes
-back twice for whatever its gun needs most. On average, over 8 playthroughs, all of which beat the Heart:
+changes it a little after every trip and keeps what is better, spends all it finds, and hunts for what its gun needs most.
+After two tries at a level it goes back twice for more. On average, over 8 playthroughs, all of which beat the Heart:
 
 | Level | Tries | Trips back | Minutes in it, with the trips back | Minutes so far | Upgrades of what it wears, out of 14 |
 |---|---|---|---|---|---|
 | Landing | 1 | 0 | 3 | 3 | 0 |
-| The Nests | 1 | 0 | 5 | 8 | 1 |
-| **The Hive** | 3 | 1.8 | 22 | 30 | 3 |
-| Ash Fields | 1.4 | 0.3 | 8 | 38 | 4 |
-| Pipeworks | 1.3 | 0 | 6 | 44 | 4 |
-| **The Kiln** | 4.1 | 3 | 42 | 86 | 6 |
-| Scrapyard | 1.3 | 0 | 6 | 92 | 6 |
-| The Line | 1.4 | 0.3 | 9 | 101 | 6 |
-| **The Ram** | 3.8 | 2.5 | 46 | 146 | 7 |
-| Frozen Sea | 1.1 | 0 | 6 | 152 | 7 |
-| Blackout | 1 | 0 | 5 | 158 | 7 |
-| **The Heart** | 4.3 | 2.8 | 47 | 204 | 7 |
+| The Nests | 1.6 | 0.3 | 8 | 12 | 2 |
+| **The Hive** | 2 | 0.8 | 12 | 24 | 4 |
+| Ash Fields | 1 | 0 | 5 | 28 | 5 |
+| Pipeworks | 1.1 | 0 | 7 | 35 | 6 |
+| **The Kiln** | 2 | 0.8 | 17 | 52 | 7 |
+| Scrapyard | 1 | 0 | 4 | 56 | 7 |
+| The Line | 1.2 | 0.2 | 7 | 63 | 7 |
+| **The Ram** | 1.9 | 0.5 | 15 | 77 | 7 |
+| Frozen Sea | 1 | 0 | 4 | 81 | 8 |
+| Blackout | 1 | 0 | 3 | 84 | 8 |
+| **The Heart** | 1.6 | 0.2 | 11 | 95 | 8 |
 
-- **The whole game takes it 16 to 51 trips, 35 on average**, or about 3.4 hours of expeditions. Before the barriers it took
-  24 trips and under 2 hours, and it was never stuck. People also build, look around and make mistakes, so they
-  should take longer.
-- **It varies a lot.** The same barrier can take one try or over twenty, depending on what drops and which gun it comes up with.
+- **The whole game takes it 16 to 25 trips, 19 on average**, or about 1.6 hours of expeditions. Before breakthroughs it took
+  35 trips and 3.4 hours. People also build, look around and make mistakes, so they should take longer.
+- **Farming pays off.** From the Kiln on, 11 of the 12 trips back that got home brought a new breakthrough.
+- **A breakthrough is what gets you past a barrier.** With everything at 5-star rare, the ready-made Recycler loses to the Kiln.
+  One star later, at epic, it wins in 4 minutes.
 - **A ready-made gun can get past every barrier too**, with a grid and modules farmed for long enough: the Heart takes
   nearly finished ones. A better design needs far less, which is the point of the game.
 - Simulations run without graphics at about 250 times real speed on each processor core. The steps are the real ones,

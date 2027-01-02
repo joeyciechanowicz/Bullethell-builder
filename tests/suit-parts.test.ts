@@ -48,7 +48,7 @@ describe('the suit', () => {
   test('is paid for one part at a time', () => {
     const loot = improveSuit(rich(200, 0), 'weight');
     expect(loot).toMatchObject({ scrap: 120, suit: { ...FIRST_SUIT, weight: 1 } });
-    expect(suitAt(loot.suit).weightCap).toBe(50);
+    expect(suitAt(loot.suit).weightCap).toBe(55);
     expect(improveSuit(loot, 'weight')).toBe(loot); // The second costs 160.
     expect(suitPrice(rich(0, 0), 'gun')).toEqual({ scrap: 600, cores: 0 });
   });

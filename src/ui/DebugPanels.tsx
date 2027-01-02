@@ -13,6 +13,7 @@ import { nameOf } from './Panels.tsx';
 const TRICK_NAMES: Readonly<Record<Trick, string>> = {
   plasma: 'plasma', shatter: 'shatter', napalm: 'napalm', storm: 'storm',
   superconductor: 'superconductor', thermal: 'thermal shock', wildfire: 'wildfire', brittle: 'brittle',
+  surge: 'surge', dense: 'dense', charged: 'charged', bypass: 'turned aside', forked: 'forked', wide: 'wide blasts',
 };
 /** Shorter waits are just packets taking turns. */
 const NOTABLE_WAIT = 6;
@@ -23,7 +24,7 @@ const PENALTY = `${percent(1 - HOT_EFFICIENCY)} less damage`;
 /** Only some modules do more when cool and less when hot. */
 function dependsOnEfficiency(module: string): boolean {
   const at = (efficiency: number) =>
-    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, input: 0, config: {}, bonus: 1, held: [] });
+    MODULES[module as ModuleId].process?.(plainPacket(100), { efficiency, temperature: 0.5, sinceLast: 1, input: 0, config: {}, bonus: 1, held: [], stats: (MODULES[module as ModuleId] as ModuleDef).stats ?? {}, shield: false });
   return JSON.stringify(at(1)) !== JSON.stringify(at(0.5));
 }
 
@@ -132,7 +133,7 @@ function describe({ momentum, burn, blast, chill, arc, tricks }: Packet): string
 }
 
 function asPacket({ damage, ...rest }: Shot): Packet {
-  return { ...rest, momentum: damage };
+  return { ...rest, cost: 0, momentum: damage };
 }
 
 /** One decimal at most, and none when it adds nothing. */

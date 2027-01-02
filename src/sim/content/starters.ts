@@ -1,4 +1,5 @@
 import type { Build, GridKind, ModuleConfig, Rotation } from '../pipeline/types.ts';
+import { gradeOf, type Tier } from './loot.ts';
 import type { ModuleId } from './modules.ts';
 import { STAGE_GRIDS, type SUITS } from './tuning.ts';
 
@@ -24,7 +25,12 @@ export interface Starter {
   hint: string;
   suit: keyof typeof SUITS;
   build: Build;
+  /** The module whose breakthrough it is built around. Without that it is hardly a gun. */
+  needs?: { module: ModuleId; tier: Exclude<Tier, 'common'> };
 }
+
+/** The grade a module has to reach for a build to come into its own. */
+export const gradeNeeded = ({ tier }: NonNullable<Starter['needs']>): number => gradeOf(tier);
 
 export const STARTERS: readonly Starter[] = [
   {
@@ -304,6 +310,95 @@ export const STARTERS: readonly Starter[] = [
   },
 ];
 
+/** What everyone sets out with the first time. */
+export const FIRST_GUN: Starter = {
+  name: 'Cooled repeater',
+  hint: 'The simple repeater, with a radiator to keep the generator going',
+  ...on(
+    'gun',
+    'early',
+    ['feeder', 1, 5, 1],
+    ['conduit-left', 3, 5, 1],
+    ['generator', 3, 3],
+    ['accelerator', 3, 1],
+    ['scatter-muzzle', 3, 0],
+    ['radiator', 2, 3],
+  ),
+};
+
+/** Guns that only one breakthrough makes worth building. They are goals to work towards. */
+export const BREAKTHROUGH_GUNS: readonly Starter[] = [
+  {
+    name: 'Double charge',
+    hint: 'Two generators in a row. Their safety valves do all the cooling',
+    needs: { module: 'generator', tier: 'rare' },
+    ...on('gun', 'early', ['feeder', 1, 5, 1], ['conduit-left', 3, 5, 1], ['generator', 3, 3], ['generator', 3, 1], ['scatter-muzzle', 3, 0]),
+  },
+  {
+    name: 'Twin stream',
+    hint: 'Two lines of heavy slugs. No generator, hardly any heat, and light enough to run with',
+    needs: { module: 'feeder', tier: 'rare' },
+    ...on(
+      'gun',
+      'early',
+      ['feeder', 1, 4],
+      ['accelerator', 1, 2],
+      ['scatter-muzzle', 1, 1],
+      ['feeder', 4, 4],
+      ['accelerator', 4, 2],
+      ['scatter-muzzle', 4, 1],
+    ),
+  },
+  {
+    name: 'Spark tree',
+    hint: 'All of its damage comes from splitting. Uses next to no power',
+    needs: { module: 'splitter', tier: 'rare' },
+    ...on(
+      'gun',
+      'early',
+      ['feeder', 2, 5, 3],
+      ['conduit-right', 1, 5, 3],
+      ['splitter', 0, 3],
+      ['scatter-muzzle', 0, 2],
+      ['splitter', 1, 1],
+      ['scatter-muzzle', 1, 0],
+      ['scatter-muzzle', 3, 0],
+    ),
+  },
+  {
+    name: 'Lone spark',
+    hint: 'Plasma without an igniter: lightning that burns everyone it jumps to',
+    needs: { module: 'plasma', tier: 'rare' },
+    ...on(
+      'gun',
+      'mid',
+      ['feeder', 1, 5, 1],
+      ['conduit-left', 3, 5, 1],
+      ['generator', 3, 3],
+      ['arc-coil', 3, 1],
+      ['conduit-right', 3, 0],
+      ['plasma', 4, 0, 1],
+      ['scatter-muzzle', 6, 0, 1],
+      ['radiator', 2, 3],
+    ),
+  },
+  {
+    name: 'Torches',
+    hint: 'Two pilot lights that need no heat to burn. Everything it touches goes up in flames',
+    needs: { module: 'igniter', tier: 'epic' },
+    ...on(
+      'gun',
+      'early',
+      ['feeder', 1, 4],
+      ['igniter', 0, 2],
+      ['scatter-muzzle', 0, 1],
+      ['feeder', 4, 4],
+      ['igniter', 3, 2],
+      ['scatter-muzzle', 3, 1],
+    ),
+  },
+];
+
 export const STARTER_SHIELDS: readonly Starter[] = [
   {
     name: 'Basic shield',
@@ -413,4 +508,7 @@ export const SHOWCASES: Readonly<Record<GridKind, readonly Starter[]>> = {
   ],
 };
 
-export const ALL_STARTERS: Readonly<Record<GridKind, readonly Starter[]>> = { gun: STARTERS, shield: STARTER_SHIELDS };
+export const ALL_STARTERS: Readonly<Record<GridKind, readonly Starter[]>> = {
+  gun: [FIRST_GUN, ...STARTERS, ...BREAKTHROUGH_GUNS],
+  shield: STARTER_SHIELDS,
+};

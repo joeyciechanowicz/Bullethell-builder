@@ -20,6 +20,7 @@ test('plays, pauses, and steps both ways', async ({ page }) => {
 
 test('leads from a problem to its cause', async ({ page }) => {
   await page.goto('/');
+  await load(page, 'Simple repeater');
   const debug = await openDebugger(page);
   await debug.getByRole('button', { name: /^Jam: Explosion generator is overheated/ }).click();
   const chosen = debug.getByRole('region', { name: 'Selected module' });

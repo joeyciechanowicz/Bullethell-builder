@@ -137,7 +137,7 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     hint: 'It sets the ground off under you. Travel light, or bring a strong shield',
     radius: 50,
     speed: 40,
-    health: 31000,
+    health: 20000,
     overload: 90,
     armour: 0,
     touchDamage: 20,

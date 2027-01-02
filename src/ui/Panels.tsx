@@ -4,7 +4,9 @@ import { DEFAULT_GATE_THRESHOLD, isLegendary, MODULES, type ModuleId } from '../
 import { ELEMENT_NAMES } from '../sim/content/effects.ts';
 import { moduleDef, placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
-import { countTraits, gainText, Grade, TierName, traitText } from './grades.tsx';
+import { tierOf, TIERS } from '../sim/content/loot.ts';
+import { learned } from '../sim/pipeline/graded.ts';
+import { countTraits, gainText, Grade, Learns, TierName, traitText } from './grades.tsx';
 
 const SIDES = ['up', 'right', 'down', 'left'];
 
@@ -231,31 +233,41 @@ export function Inspector({ placement, placed, onConfigure, onUpgrade }: Inspect
   const changed = (['power', 'speed'] as const).filter((trait) => traits.includes(trait));
   return (
     <section class="inspector" aria-label="Selected module">
-      <h2>{def.name}</h2>
-      {grade > 0 && (
-        <p>
-          <Grade grade={grade} /> {gainText(module as ModuleId, grade)}
-        </p>
-      )}
+      <header>
+        <div>
+          <h2>{def.name}</h2>
+          {grade > 0 && (
+            <p>
+              <Grade grade={grade} /> <small class="gained">{gainText(module as ModuleId, grade)}</small>
+            </p>
+          )}
+        </div>
+        {onUpgrade && (
+          <button type="button" onClick={onUpgrade}>
+            Upgrade it
+          </button>
+        )}
+      </header>
       {isLegendary(module as ModuleId) && (
         <p>
           <TierName tier="legendary" /> {traits.length > 0 ? `${MODULES[module as ModuleId].name}, upgraded ${traits.length} times`.replace(' 1 times', ' once') : 'One of a kind'}
         </p>
       )}
       <p>{def.description}</p>
+      {learned(def, grade).map((breakthrough, i) => (
+        <Learns key={breakthrough.name} tier={TIERS[i + 1]} breakthrough={breakthrough} reached />
+      ))}
+      {onUpgrade && def.breakthroughs && tierOf(grade) !== 'epic' && (
+        <Learns tier={TIERS[TIERS.indexOf(tierOf(grade)) + 1]} breakthrough={def.breakthroughs[TIERS.indexOf(tierOf(grade))]} reached={false} />
+      )}
       {changed.map((trait) => (
         <p key={trait}>{traitText(module as ModuleId, trait, countTraits(traits, trait))}</p>
       ))}
-      <p class="quiet">{placed ? 'Press it twice to turn it' : 'Tap the grid to place it'}</p>
       {placed && def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
       <p class="quiet">
-        Weight {def.weight} · Power {def.idlePower} · Sheds {def.venting} heat per second
+        Weight {def.weight} · Power {def.idlePower} · Sheds {Math.round(def.venting)} heat per second
+        {!placed && '. Tap the grid to place it'}
       </p>
-      {onUpgrade && (
-        <button type="button" onClick={onUpgrade}>
-          Upgrade it
-        </button>
-      )}
     </section>
   );
 }

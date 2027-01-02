@@ -1,8 +1,8 @@
-import { type Prize, STARS, starsOf, tierOf } from '../sim/content/loot.ts';
+import { type Prize, STARS, starsOf, type Tier, tierOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { TRAIT_HASTE, TRAIT_IDLE_POWER, TRAIT_VENTING, TRAIT_WEIGHT } from '../sim/content/traits.ts';
-import { gainAt } from '../sim/pipeline/graded.ts';
-import type { Trait } from '../sim/pipeline/types.ts';
+import { gainAt, reliefAt } from '../sim/pipeline/graded.ts';
+import type { Breakthrough, Trait } from '../sim/pipeline/types.ts';
 
 export const TIER_NAMES: Record<Prize['tier'], string> = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
@@ -23,14 +23,28 @@ export function Grade({ grade }: { grade: number }) {
   );
 }
 
-/** What upgrades have done for a module so far. */
+/** What the stars have done for a module so far. */
 export function gainText(module: ModuleId, grade: number): string {
-  const gain = `${Math.round(gainAt(grade) * 100)}%`;
+  const gain = `${Math.round((MODULES[module].gains ? gainAt(grade) : reliefAt(grade)) * 100)}%`;
   const { gains, idlePower } = MODULES[module];
   if (gains === 'damage') return `${gain} more damage`;
   if (gains === 'effect') return `${gain} stronger effect`;
   if (gains === 'blocking') return `blocks ${gain} more`;
+  if (gains === 'cooling') return `cools ${gain} better`;
   return idlePower > 0 ? `${gain} less weight and power` : `${gain} lighter`;
+}
+
+/** What a module learns at a tier. Dim until it gets there. */
+export function Learns({ tier, breakthrough: { name, text }, reached }: { tier: Tier; breakthrough: Breakthrough; reached: boolean }) {
+  return (
+    <p class={`learns ${reached ? '' : 'is-locked'}`}>
+      <b class={`tier-${tier}`}>
+        {TIER_NAMES[tier]}: {name}.
+      </b>{' '}
+      {text}
+      {!reached && <span class="unseen"> (not reached yet)</span>}
+    </p>
+  );
 }
 
 export const countTraits = (traits: readonly Trait[], trait: Trait): number => traits.filter((t) => t === trait).length;

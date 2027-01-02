@@ -217,7 +217,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await palette(page, 'Bullet feeder').tap();
 
     await page.locator('.tabs button').last().tap();
-    await expect(page.getByTestId('dps')).toHaveText('74');
+    await expect(page.getByTestId('dps')).toHaveText('122');
     expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
 
     await module(page, 'Explosion generator').tap();
@@ -339,9 +339,9 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await expect(page.getByRole('button', { name: 'Upgrade Explosion generator' })).toBeEnabled();
   expect(await tooWide()).toEqual([]);
   expect(await cutOff(page, 'dialog header button, dialog .places button, .places .ready-dot, [aria-label="Upgrade Explosion generator"], .workshop-list li:first-child small', edges)).toEqual([]);
-  // Names take two lines at most, and what is missing takes one.
+  // Names take two lines at most, and what is missing, what it learns next and what a star would do take one each.
   const heights = await page.locator('.workshop-list li').evaluateAll((all) => all.map((e) => e.clientHeight));
-  expect(Math.max(...heights)).toBeLessThan(125);
+  expect(Math.max(...heights)).toBeLessThan(135);
   await page.getByRole('button', { name: 'Close' }).tap();
 
   await openGrid(page, 'Shield');
@@ -416,6 +416,42 @@ test('buying a suit fits an upright phone', async ({ page }) => {
   expect(await cutOff(page, 'dialog header button, .places button, .suit-list li *', edges)).toEqual([]);
   const tops = await dialog.getByRole('listitem').evaluateAll((all) => all.map((e) => e.clientHeight));
   expect(Math.max(...tops)).toBeLessThan(80);
+});
+
+test('the workshop and breakthrough guns fit a small phone', async ({ page }) => {
+  const edges = { top: 104, bottom: 34, left: 0, right: 0 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await reserveEdges(page, edges);
+  await page.addInitScript((ids) => {
+    localStorage.setItem('gun-builder.mode', '"gear"');
+    // Everything one step from its next breakthrough, so there is as much to say as there can be.
+    const modules = Object.fromEntries(ids.map((id, i) => [id, { grade: i % 2 ? 4 : 9, spare: 500 }]));
+    localStorage.setItem('gun-builder.loot', JSON.stringify({ started: true, scrap: 99_999, cores: 0, modules }));
+  }, LOOT_MODULES);
+  await page.goto('/');
+  // The button to upgrade it needs no scrolling, whatever the module has learned.
+  await module(page, 'Explosion generator').tap();
+  await page.getByRole('button', { name: 'Details' }).tap();
+  const details = page.getByRole('region', { name: 'Selected module' });
+  await expect(details).toContainText('Safety valve');
+  expect(await cutOff(page, '.inspector header *, .inspector .learns', edges)).toEqual([]);
+
+  await details.getByRole('button', { name: 'Upgrade it' }).tap();
+  const dialog = page.getByRole('dialog', { name: 'Upgrades' });
+  const sideways = () => dialog.evaluate((d) => d.scrollWidth - d.clientWidth);
+  expect(await sideways()).toBeLessThanOrEqual(0);
+  const tile = dialog.getByRole('listitem').first();
+  await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
+  await expect(tile.locator('.gains')).toContainText('→');
+  expect(await cutOff(page, 'dialog header button, .places button, .workshop-list li:first-child :is(p, small, button)', edges)).toEqual([]);
+  // All there is to know about one module at once, hunting for it included.
+  await expect(tile.getByRole('button', { name: /^Hunt for this/ })).toBeInViewport({ ratio: 1 });
+  await dialog.getByRole('button', { name: 'Close' }).tap();
+
+  await page.getByRole('button', { name: 'Builds' }).tap();
+  const builds = page.getByRole('dialog', { name: 'Builds' });
+  await expect(builds).toContainText('Breakthrough guns');
+  expect(await builds.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0);
 });
 
 test('upgrading legendaries fits an upright phone', async ({ page }) => {

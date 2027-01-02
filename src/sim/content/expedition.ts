@@ -120,13 +120,13 @@ export const VALVE = {
 };
 
 export const CRATE_CHOICES = 3;
+/** The part in a crate is this much likelier to be a better one than what lies around, as it costs you a boost. */
+export const PART_LUCK = 2;
 export const CRATE_SECONDS = 1.2;
 export const EXIT_SECONDS = 3;
 /** How near the middle of a crate or an exit you have to stay. */
 export const CRATE_REACH = 60;
 export const EXIT_REACH = 75;
-/** Scrap you can have instead of a boost, as a multiple of the stretch's. */
-export const SCRAP_INSTEAD = 15;
 /** Coming this near a crate brings out its guards. */
 export const GUARD_DISTANCE = 420;
 /** Scrap flies to you from this near. Modules are heavy, so you have to walk over them. */

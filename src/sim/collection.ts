@@ -1,11 +1,11 @@
 import type { Haul } from './combat/expedition.ts';
 import { type ClusterId, CLUSTERS, isLootModule, LEVEL_IDS, levelBefore, type LevelId, LEVELS } from './content/levels.ts';
-import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
-import { isLegendary, type ModuleId } from './content/modules.ts';
+import { gradeOf, SCRAP_VALUE, STAR_COST, starWorth, STARTING_SET, type Tier, TIERS, tierOf, WORTH, worthOf } from './content/loot.ts';
+import { isLegendary, MODULES, type ModuleId } from './content/modules.ts';
 import { BEST_GRADE } from './content/tuning.ts';
 import { FIRST_SUIT, type Price, SUIT_PARTS, SUIT_PRICES, type SuitLevels, type SuitPart } from './content/suit-parts.ts';
 import { RESET_REFUND, RESET_SCRAP, TRAIT_COSTS } from './content/traits.ts';
-import type { Build, GridKind, Placement, Trait } from './pipeline/types.ts';
+import type { Breakthrough, Build, GridKind, Placement, Trait } from './pipeline/types.ts';
 
 /** How far a module has come. Every copy you place is at this level. */
 export interface Level {
@@ -24,6 +24,8 @@ export interface Loot {
   legendaries: readonly ModuleId[];
   /** The upgrades chosen for each legendary, in order. */
   traits: Partial<Record<ModuleId, readonly Trait[]>>;
+  /** The module you are hunting for, which crates then have parts for. */
+  hunted?: ModuleId | null;
   /** How far each part of the suit has come. */
   suit: SuitLevels;
   /** The highest Threat at which you beat each level: its boss, and then the way home. */
@@ -31,7 +33,7 @@ export interface Loot {
 }
 
 export function startingLoot(): Loot {
-  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, suit: FIRST_SUIT, beaten: {} });
+  return withStartingSet({ scrap: 0, cores: 0, modules: {}, legendaries: [], traits: {}, hunted: null, suit: FIRST_SUIT, beaten: {} });
 }
 
 /** Adds whatever is missing of the modules everyone begins with. */
@@ -123,6 +125,46 @@ export function wear(loot: Loot, { gun, shield }: Builds): Builds {
   });
   return { gun: fill(gun), shield: fill(shield) };
 }
+
+/** How far a module is on its way to its next breakthrough. */
+export interface Road {
+  tier: Tier;
+  breakthrough: Breakthrough;
+  /** How much of what it takes you have found, from 0 to 1. */
+  progress: number;
+}
+
+/** The way to the next breakthrough, or null if it has had both. */
+export function roadAhead(loot: Loot, module: ModuleId): Road | null {
+  const level = loot.modules[module];
+  if (!level) return null;
+  const next = TIERS.indexOf(tierOf(level.grade)) + 1;
+  const breakthrough = MODULES[module].breakthroughs?.[next - 1];
+  if (!breakthrough) return null;
+  const [from, to] = [WORTH[TIERS[next - 1]], WORTH[TIERS[next]]];
+  return { tier: TIERS[next], breakthrough, progress: Math.min(1, (worthOf(level.grade) + level.spare - from) / (to - from)) };
+}
+
+/** A module that can now have a breakthrough it couldn't before. */
+export interface Arrival extends Omit<Road, 'progress'> {
+  module: ModuleId;
+  /** Whether it has it already, as a copy of that tier was found. Otherwise upgrades will get it there. */
+  learned: boolean;
+}
+
+/** Breakthroughs that what you found has brought within reach. */
+export function arrivals(before: Loot, after: Loot): Arrival[] {
+  return (Object.keys(after.modules) as ModuleId[]).flatMap((module) => {
+    const [had, has] = [roadAhead(before, module), roadAhead(after, module)];
+    if (has && has.progress >= 1 && !(had && had.tier === has.tier && had.progress >= 1)) return { module, tier: has.tier, breakthrough: has.breakthrough, learned: false };
+    const tiers = TIERS.indexOf(tierOf(gradeIn(after, module)));
+    const breakthrough = MODULES[module].breakthroughs?.[tiers - 1];
+    return breakthrough && tiers > TIERS.indexOf(tierOf(gradeIn(before, module))) ? { module, tier: TIERS[tiers], breakthrough, learned: true } : [];
+  });
+}
+
+/** Starts hunting for a module, or stops with null. */
+export const hunt = (loot: Loot, hunted: ModuleId | null): Loot => ({ ...loot, hunted });
 
 /** What the next upgrade of a module takes. */
 export interface Step {

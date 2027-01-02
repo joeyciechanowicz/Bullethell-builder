@@ -2,7 +2,13 @@
 export type Element = 'fire' | 'cold' | 'blast' | 'shock';
 
 /** What modules that need an element or two make of it. */
-export type Trick = 'plasma' | 'shatter' | 'napalm' | 'storm' | 'superconductor' | 'thermal' | 'wildfire' | 'brittle';
+export type Mix = 'plasma' | 'shatter' | 'napalm' | 'storm' | 'superconductor' | 'thermal' | 'wildfire' | 'brittle';
+
+/** What breakthroughs of modules that only route packets make shots hit harder by. Different ones add up. */
+export const EDGES = ['surge', 'dense', 'charged', 'bypass'] as const;
+
+/** Anything a packet keeps until it hits. `forked` is more enemies for lightning, and `wide` is how much further explosions reach. */
+export type Trick = Mix | (typeof EDGES)[number] | 'forked' | 'wide';
 
 export const ELEMENT_NAMES: Readonly<Record<Element, string>> = { fire: 'fire', cold: 'cold', blast: 'blast', shock: 'lightning' };
 

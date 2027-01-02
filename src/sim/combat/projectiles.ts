@@ -306,7 +306,7 @@ export class Projectiles {
   private explode<T extends Target>(
     { damage, burn, chill, arc, tricks }: Omit<Load, 'blast'>, x: number, y: number, usual: number, targets: readonly T[], strike: Strike<T>, fire = burn,
   ): void {
-    const radius = usual * this.blastReach;
+    const radius = usual * this.blastReach * (1 + (tricks?.wide ?? 0));
     this.blasts.push({ x, y, radius, burn, chill, damage, fire, tricks });
     let dealt = 0;
     this.grid.near(x, y, radius + this.biggest, (index) => {

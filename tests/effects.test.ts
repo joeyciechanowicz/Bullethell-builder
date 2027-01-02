@@ -8,7 +8,7 @@ import { EFFECT, type Trick } from '../src/sim/content/effects.ts';
 import { LEVEL_IDS, LEVELS } from '../src/sim/content/levels.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
-import { BEST_GAIN, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
+import { BEST_GRADE, GAIN_PER_STAR, SUITS, TICKS_PER_SECOND } from '../src/sim/content/tuning.ts';
 import { carries, plainPacket, sum } from '../src/sim/pipeline/packet.ts';
 import type { Build, ModuleDef, Packet, Shot } from '../src/sim/pipeline/types.ts';
 import { layout, loopGun, RIGHT, run, shotWith } from './helpers.ts';
@@ -75,10 +75,10 @@ describe('modules that need something', () => {
     expect(run(loop, 1200, 1200).shots.at(-1)!.tricks).toEqual({ brittle: 1 });
   });
 
-  test('get stronger with upgrades', () => {
+  test('get stronger with upgrades, and twice as strong at epic', () => {
     const build = line('chiller', 'brittle', 'scatter-muzzle');
     build.placements[2].grade = 14;
-    expect(run(build, 300, 300).shots.at(-1)!.tricks!.brittle).toBeCloseTo(1 + BEST_GAIN);
+    expect(run(build, 300, 300).shots.at(-1)!.tricks!.brittle).toBeCloseTo(2 * (1 + BEST_GRADE * GAIN_PER_STAR));
   });
 
   test('can each be found on a level, after what they need', () => {
@@ -92,7 +92,7 @@ describe('modules that need something', () => {
 });
 
 describe('an arc coil', () => {
-  const coil = (p: Packet) => MODULES['arc-coil'].process!(p, { efficiency: 1, temperature: 0.5, sinceLast: 1, input: 0, config: {}, bonus: 1, held: [] }).outputs![0]!;
+  const coil = (p: Packet) => MODULES['arc-coil'].process!(p, { efficiency: 1, temperature: 0.5, sinceLast: 1, input: 0, config: {}, bonus: 1, held: [], stats: MODULES['arc-coil'].stats!, shield: false }).outputs![0]!;
 
   test('turns part of the damage into lightning, adding none', () => {
     const once = coil(plainPacket(20));

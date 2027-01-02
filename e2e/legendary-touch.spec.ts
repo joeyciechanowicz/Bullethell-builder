@@ -70,7 +70,7 @@ test('the test lab upgrades them for free, straight from the grid', async ({ pag
   await begin(page, 'lab');
   await load(page, 'Sun engine');
   const dps = async () => Number(await page.getByTestId('dps').textContent());
-  await expect.poll(dps).toBeGreaterThan(200);
+  await expect.poll(dps).toBeGreaterThan(150);
   const before = await dps();
   await module(page, 'Sunheart').tap();
   await page.getByRole('button', { name: 'Details' }).tap();

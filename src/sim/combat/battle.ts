@@ -8,6 +8,7 @@ import { DARK, healthForShares } from '../content/expedition.ts';
 import { Boss, type BossActs, type Mark as BossMark } from './boss.ts';
 import type { Pull, Wall } from './projectiles.ts';
 import { Effects, type Victim } from './effects.ts';
+import type { Slam } from './shield.ts';
 import { SpatialGrid } from './spatial-grid.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -116,6 +117,8 @@ export abstract class Battle extends Arena {
   overkill = 0;
   stoppedByArmour = 0;
 
+  /** From the last step, as anyone they kill has to be counted with this one. */
+  private slams: Slam[] = [];
   /** The step being worked out. */
   private now = quietStep();
   /** Only while the gun and its shots have their turn, as it looks up where enemies are. */
@@ -223,6 +226,7 @@ export abstract class Battle extends Arena {
       if (enemy.burning === 0 || enemy.gone) continue;
       this.wound(enemy, burnOff(enemy), true, result);
     }
+    this.slam(result);
     this.discharge(result);
     this.setOff(result);
     for (const enemy of result.killed) this.effects.spread(enemy, healthForShares(enemy.kind, enemy.maxHealth));
@@ -272,11 +276,12 @@ export abstract class Battle extends Arena {
     this.touch();
     this.hatch();
     this.moveEnemyShots();
-    const { hurt, shots, pulses } = this.shield.step();
+    const { hurt, shots, pulses, slams } = this.shield.step();
     result.hurt = hurt * this.hurtShare;
     result.pulses = pulses;
     for (const radius of pulses) this.shove(radius);
     for (const shot of shots) this.shoot(shot);
+    this.slams = slams;
     this.health = Math.max(0, this.health - result.hurt);
     this.tick++;
   }
@@ -454,6 +459,18 @@ export abstract class Battle extends Arena {
       enemy.thrownX = (dx / distance) * speed;
       enemy.thrownY = (dy / distance) * speed;
     }
+  }
+
+  /** What the last pulses of the shield took from whoever they threw. */
+  private slam(result: BattleStep): void {
+    const { player } = this;
+    for (const { radius, share } of this.slams) {
+      for (const enemy of this.enemies) {
+        if (enemy.gone || Math.hypot(enemy.x - player.x, enemy.y - player.y) - enemy.radius > radius) continue;
+        this.wound(enemy, healthForShares(enemy.kind, enemy.maxHealth) * share, false, result);
+      }
+    }
+    this.slams = [];
   }
 
   /** Pulls everything near towards one spot, and never past it. Big ones barely move. */

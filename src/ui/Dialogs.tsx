@@ -1,13 +1,13 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ALL_STARTERS, SHOWCASES } from '../sim/content/starters.ts';
-import { MODULES } from '../sim/content/modules.ts';
-import { gradeOf, STARS } from '../sim/content/loot.ts';
+import { ALL_STARTERS, BREAKTHROUGH_GUNS, gradeNeeded, SHOWCASES, type Starter } from '../sim/content/starters.ts';
+import { MODULES, type ModuleId } from '../sim/content/modules.ts';
+import { gradeOf, STARS, tierOf } from '../sim/content/loot.ts';
 import { BEST_GRADE, GRID_SIZES, STAGE_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild, kindOfCode } from '../storage/build-code.ts';
-import { gradeName } from './grades.tsx';
+import { gradeName, TIER_NAMES } from './grades.tsx';
 import { SoundButton } from './SoundButton.tsx';
 import { type Builds, loadSaved, type Mode, storeSaved } from '../storage/saves.ts';
 
@@ -194,6 +194,16 @@ function Lacking({ text }: { text: string }) {
   return text ? <small class="lacking">{text}</small> : null;
 }
 
+/** The breakthrough a gun is built around, and whether you have it. */
+function Needs({ needs, grade }: { needs: NonNullable<Starter['needs']>; grade: number }) {
+  const name = MODULES[needs.module].name.toLowerCase();
+  return (
+    <small class={`tier-${needs.tier}`}>
+      {grade >= gradeNeeded(needs) ? `✓ Your ${name} is ${TIER_NAMES[tierOf(grade)]}` : `Comes alive with ${needs.tier === 'epic' ? 'an' : 'a'} ${needs.tier} ${name}`}
+    </small>
+  );
+}
+
 interface BuildsDialogProps {
   kind: GridKind;
   build: Build;
@@ -201,11 +211,13 @@ interface BuildsDialogProps {
   onMode(mode: Mode): void;
   /** What a build still needs before you can use it, or nothing. */
   lacking(build: Build): string;
+  /** How far a module has come. */
+  gradeOf(module: ModuleId): number | null;
   onLoad(build: Build, name: string, suit?: SuitId): void;
   onClose(): void;
 }
 
-export function BuildsDialog({ kind, build, mode, onMode, lacking, onLoad, onClose }: BuildsDialogProps) {
+export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLoad, onClose }: BuildsDialogProps) {
   const [saved, setSaved] = useState(loadSaved);
   const [name, setName] = useState('');
   const [pasted, setPasted] = useState('');
@@ -231,6 +243,20 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, onLoad, onClo
           : `That code is for a ${kindOfCode(text)}. Load it from the ${kindOfCode(text)} tab.`,
       );
   };
+
+  const readyMade = (starters: readonly Starter[]) =>
+    starters.map((s) => (
+      <li key={s.name}>
+        <span>
+          {s.name}
+          {s.needs && <Needs needs={s.needs} grade={gradeOf(s.needs.module) ?? 0} />}
+          {lacking(s.build) ? <Lacking text={lacking(s.build)} /> : <small>{s.hint}</small>}
+        </span>
+        <button type="button" aria-label={`Load ${s.name}`} disabled={lacking(s.build) !== ''} onClick={() => onLoad(s.build, s.name, s.suit)}>
+          Load
+        </button>
+      </li>
+    ));
 
   return (
     <Dialog title="Builds" onClose={onClose}>
@@ -319,17 +345,7 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, onLoad, onClo
 
       <h3>Starter {kind}s</h3>
       <ul class="build-list">
-        {[...ALL_STARTERS[kind], ...(mode === 'lab' ? SHOWCASES[kind] : [])].map((s) => (
-          <li key={s.name}>
-            <span>
-              {s.name}
-              {lacking(s.build) ? <Lacking text={lacking(s.build)} /> : <small>{s.hint}</small>}
-            </span>
-            <button type="button" aria-label={`Load ${s.name}`} disabled={lacking(s.build) !== ''} onClick={() => onLoad(s.build, s.name, s.suit)}>
-              Load
-            </button>
-          </li>
-        ))}
+        {readyMade([...ALL_STARTERS[kind].filter((s) => !s.needs), ...(mode === 'lab' ? SHOWCASES[kind] : [])])}
         <li>
           <span>Empty grid</span>
           <button type="button" aria-label="Load Empty grid" onClick={() => onLoad({ ...build, placements: [] }, 'Empty grid')}>
@@ -337,6 +353,13 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, onLoad, onClo
           </button>
         </li>
       </ul>
+      {kind === 'gun' && (
+        <>
+          <h3>Breakthrough guns</h3>
+          <p class="quiet">Each is built around what one module learns, and is weak without it. Hunt for that module to get there.</p>
+          <ul class="build-list">{readyMade(BREAKTHROUGH_GUNS)}</ul>
+        </>
+      )}
     </Dialog>
   );
 }

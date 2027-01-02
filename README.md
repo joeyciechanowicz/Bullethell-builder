@@ -9,12 +9,12 @@ once its checks pass. Progress is saved in your browser, so each device has its 
 **The game is optimised for mobile first**: a phone held upright, played with one thumb. See
 [what that means](docs/PLAN.md#mobile-first) before changing any screen.
 
-**Status:** steps 1 to 23 of the plan. You can build a gun and a shield by mouse, touch or keyboard,
+**Status:** steps 1 to 28 of the plan. You can build a gun and a shield by mouse, touch or keyboard,
 bench test them, shoot at dummies in the firing range, and replay the gun in the debugger to see why
 it jams or overheats. You can take both into a fight against a horde you choose, or on an expedition
-from the star map to bring home loot, with crates that strengthen what you built for that run and a boss at the end.
+from the star map to bring home loot, with crates that hold a small boost for that run or a part to take home, and a boss at the end.
 Beating a level opens the next. You build with the modules you have found, as many of each as fit,
-and duplicates raise their level. Bosses leave legendary modules, one of a kind each, and cores
+and duplicates raise their level. On reaching rare and epic a module learns something new, which makes guns work that didn't before, and you can hunt for the one you want. Bosses leave legendary modules, one of a kind each, and cores
 upgrade those one choice at a time. The last boss of each cluster takes better gear than the levels before it. The test lab has everything unlocked. Scrap and cores also buy a
 better suit and bigger grids. A beaten cluster can be made harder without end. The stress test is at `/stress.html`.
 

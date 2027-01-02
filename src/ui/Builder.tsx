@@ -5,10 +5,10 @@ import { benchTest, type BenchResult, type ShieldBenchResult, shieldTest } from 
 import { addTrait, gradeIn, type Loot, missing, owned, readyUpgrades, resetTraits, wear } from '../sim/collection.ts';
 import { isLootModule } from '../sim/content/levels.ts';
 import { isLegendary, LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
-import { STARTERS } from '../sim/content/starters.ts';
+import { FIRST_GUN } from '../sim/content/starters.ts';
 import { traitName } from '../sim/content/traits.ts';
 import { GRID_SIZES, SUITS } from '../sim/content/tuning.ts';
-import { gridAt, suitAt } from '../sim/content/suit-parts.ts';
+import { gridAt, suitAt, SUIT_STEP } from '../sim/content/suit-parts.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { hundredths } from '../sim/pipeline/graded.ts';
 import { buildLoad, checkPlacement, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
@@ -89,6 +89,9 @@ function describe(unfound: readonly ModuleId[]): string {
   return unfound.length === 0 ? '' : `Still to find: ${unfound.map((module) => MODULES[module].name).join(', ')}`;
 }
 
+/** The lowest limit you can get that is enough. */
+const limitFor = (needed: number, first: number): number => first + Math.ceil((needed - first) / SUIT_STEP) * SUIT_STEP;
+
 const addLoads = (a: Load, b: Load): Load => ({
   weight: hundredths(a.weight + b.weight),
   idlePower: hundredths(a.idlePower + b.idlePower),
@@ -115,7 +118,7 @@ const NOTHING_READY = { modules: false, legendary: false, suit: false };
 export function Builder({ mode, onMode }: BuilderProps) {
   const [loot, setLoot] = useState(loadLoot);
   const [work] = useState(() => {
-    if (mode === 'lab') return { suit: SUITS.early, notice: '', ...(loadWork('lab') ?? { builds: { gun: STARTERS[0].build, shield: NO_SHIELD } }) };
+    if (mode === 'lab') return { suit: SUITS.early, notice: '', ...(loadWork('lab') ?? { builds: { gun: FIRST_GUN.build, shield: NO_SHIELD } }) };
     const { builds, replaced } = loadGear(loot);
     return { suit: SUITS.early, builds, notice: welcome(replaced) };
   });
@@ -183,8 +186,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const { weight, idlePower } = buildLoad({ ...next, placements: next.placements.map(asWorn) }, MODULES);
     const needs = [
       !sameSize(enough, mine) && `the ${sizeText(enough)} grid`,
-      weight > suit.weightCap && `a weight limit of ${Math.ceil(weight / 10) * 10}`,
-      idlePower > suit.idlePowerCap && `a power limit of ${Math.ceil(idlePower / 10) * 10}`,
+      weight > suit.weightCap && `a weight limit of ${limitFor(weight, SUITS.early.weightCap)}`,
+      idlePower > suit.idlePowerCap && `a power limit of ${limitFor(idlePower, SUITS.early.idlePowerCap)}`,
     ].filter(Boolean);
     return [describe(missing(loot, next)), needs.length > 0 && `Needs ${needs.join(' and ')}`].filter(Boolean).join('. ');
   };
@@ -555,6 +558,20 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const over = [load.weight > suit.weightCap && 'weight', load.idlePower > suit.idlePowerCap && 'power'].filter(Boolean).join(' and ');
   const blocked = mode === 'gear' && over ? `Over your suit's ${over} limit. Remove something, or upgrade the suit.` : '';
 
+  /** What you wear would do with a module at this grade, or null if it isn't in it. */
+  const preview = useCallback(
+    (module: ModuleId, grade: number): string | null => {
+      const at = (b: Build): Build => ({ ...b, placements: b.placements.map((p) => (p.module === module ? { ...p, grade } : p)) });
+      const has = (b: Build) => b.placements.some((p) => p.module === module);
+      if (has(worn.gun)) {
+        const { damagePerSecond, burnPerSecond } = benchTest(at(worn.gun), MODULES, suit);
+        return `${Math.round(damagePerSecond + burnPerSecond)} damage/s`;
+      }
+      return has(worn.shield) ? `${percent(shieldTest(at(worn.shield), worn.gun, MODULES, suit).stopped)} blocked` : null;
+    },
+    [worn, suit],
+  );
+
   const shapeInLab = (next: Loot['traits']) => {
     setLabTraits(next);
     saveLabTraits(next);
@@ -701,7 +718,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
         {dialog === 'upgrades' && (
           <UpgradesDialog
             workshop={
-              mode === 'gear' && <Workshop loot={loot} first={improving} onLoot={keep} />
+              mode === 'gear' && <Workshop loot={loot} first={improving} preview={preview} onLoot={keep} />
             }
             shaper={
               <Shaper
@@ -747,6 +764,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
             mode={mode}
             onMode={onMode}
             lacking={lacking}
+            gradeOf={gradeOf}
             onClose={() => setDialog(null)}
             onLoad={(next: Build, name, suitId) => {
               const dressed = dress({ ...builds, [kind]: next });
@@ -782,6 +800,11 @@ export function Builder({ mode, onMode }: BuilderProps) {
           blocked={blocked}
           onLoot={keep}
           onLeave={() => setScreen(null)}
+          onUpgrade={() => {
+            setScreen(null);
+            setImproving(null);
+            setDialog('upgrades');
+          }}
         />
       )}
       {screen === 'debug' && <DebugScreen build={worn.gun} suit={suit} onLeave={() => setScreen(null)} />}

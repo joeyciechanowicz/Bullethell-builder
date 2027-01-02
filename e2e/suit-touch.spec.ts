@@ -22,7 +22,7 @@ async function openSuit(page: Page): Promise<void> {
 
 test('scrap buys a better suit and a bigger grid', async ({ page }) => {
   await begin(page, { scrap: 750 });
-  await expect(weight(page, '40 of 40')).toBeVisible();
+  await expect(weight(page, '44 of 45')).toBeVisible();
   await openSuit(page);
   await expect(dialog(page).getByRole('slider')).toHaveCount(0);
   await hold(page, buy(page, 'Weight limit'), 900);
@@ -33,12 +33,12 @@ test('scrap buys a better suit and a bigger grid', async ({ page }) => {
   await expect(buy(page, 'Gun grid')).toBeDisabled();
   await expect(buy(page, 'Gun grid')).toContainText('2,500 scrap3 cores');
   await page.getByRole('button', { name: 'Close' }).tap();
-  await expect(weight(page, '40 of 50')).toBeVisible();
+  await expect(weight(page, '44 of 55')).toBeVisible();
   const columns = () => page.locator('.grid-floor').getAttribute('width');
   expect(Number(await columns()) / 40).toBe(8);
 
   await page.reload();
-  await expect(weight(page, '40 of 50')).toBeVisible();
+  await expect(weight(page, '44 of 55')).toBeVisible();
   expect(Number(await columns()) / 40).toBe(8);
   expect(await stored(page, 'loot')).toMatchObject({ scrap: 70, suit: { weight: 1, gun: 1, shield: 0 } });
 });
@@ -47,12 +47,12 @@ test('ready-made builds say what suit they need, and never bring one along', asy
   await begin(page, { modules: { splitter: { grade: 0, spare: 0 }, merger: { grade: 0, spare: 0 }, gate: { grade: 0, spare: 0 } } });
   await page.getByRole('button', { name: 'Builds' }).tap();
   const loop = page.getByRole('listitem').filter({ hasText: 'Cooled loop' });
-  await expect(loop).toContainText('Needs the 8 × 6 grid and a weight limit of 50');
+  await expect(loop).toContainText('Needs the 8 × 6 grid and a weight limit of 55');
   await expect(loop.getByRole('button')).toBeDisabled();
   await page.getByRole('button', { name: 'Close' }).tap();
   await load(page, 'Simple repeater');
   // Once the message about loading it makes way.
-  await expect(weight(page, '40 of 40')).toBeVisible({ timeout: 8000 });
+  await expect(weight(page, '40 of 45')).toBeVisible({ timeout: 8000 });
 });
 
 test('a bigger grid makes room for builds that needed it', async ({ page }) => {
@@ -121,7 +121,7 @@ test('the test lab still has every suit for free', async ({ page }) => {
   await openSuit(page);
   await page.getByRole('button', { name: 'Late game' }).tap();
   await page.getByRole('button', { name: 'Close' }).tap();
-  await expect(weight(page, '27 of 140')).toBeVisible();
+  await expect(weight(page, '31 of 145')).toBeVisible();
   // A module can be placed in the room that adds.
   await expect(page.locator('.grid-floor')).toHaveAttribute('width', '400');
   expect((await cellAt(page, 9.5, 7.5)).x).toBeLessThan(375);

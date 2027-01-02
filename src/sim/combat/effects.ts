@@ -94,7 +94,7 @@ export class Effects<T extends Victim> {
     scene.hit(target, (damage - arc) * by);
     if (arc === 0) return;
     scene.wound(target, arc * by, false);
-    this.leap(target, arc * by, this.jumps, EFFECT.jumpReach, tricks, target);
+    this.leap(target, arc * by, this.jumps + (tricks?.forked ?? 0), EFFECT.jumpReach, tricks, target);
   }
 
   /** What follows from everything that hit in this step. */
