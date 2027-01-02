@@ -4,7 +4,7 @@ import { LEGENDARIES, MODULES } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { encodeBuild } from '../src/storage/build-code.ts';
 import { Fingers } from './fingers.ts';
-import { cellAt, dps, load, module, openEmpty, palette, openGrid, showInPalette } from './helpers.ts';
+import { cellAt, dps, load, module, openEmpty, palette, openGrid, servePreview, showInPalette } from './helpers.ts';
 
 /** Modules appear above the finger holding them; this undoes touchLift in Builder.tsx. */
 function fingerFor(y: number, screenHeight: number): number {
@@ -191,6 +191,14 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     test.setTimeout(90_000);
     await page.setViewportSize(size);
     await reserveEdges(page, edges);
+    // A preview asks which save to use. It asks the most when there is a temporary one already.
+    await servePreview(page);
+    await page.goto('/pr/30/');
+    await page.evaluate(() => localStorage.setItem('gun-builder-pr-30.mode', '"gear"'));
+    await page.reload();
+    await expect(page.locator('.preview-start button')).toHaveCount(3);
+    expect(await cutOff(page, '.preview-start button', edges)).toEqual([]);
+
     await page.goto('/');
     const upright = size.height > size.width;
     const gridHeight = async () => (await page.locator('.grid-floor').boundingBox())!.height;

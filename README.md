@@ -6,6 +6,9 @@ from looted modules. See the [game plan](docs/PLAN.md).
 **Play it** at <https://joeyciechanowicz.github.io/Bullethell-builder/>. Every merge to `main` is published there
 once its checks pass. Progress is saved in your browser, so each device has its own.
 
+**Every open pull request gets a preview** in `pr/<number>/` of the same site, linked from a comment on it. It asks
+whether to play with a temporary save or your main one. Only branches of this repository get one.
+
 **The game is optimised for mobile first**: a phone held upright, played with one thumb. See
 [what that means](docs/PLAN.md#mobile-first) before changing any screen.
 

@@ -11,6 +11,25 @@ export class LocalStore implements Store {
     this.prefix = prefix;
   }
 
+  /** Whether anything was kept in an earlier visit. */
+  isEmpty(): boolean {
+    return this.names().length === 0;
+  }
+
+  /** Forgets everything under this prefix. */
+  clear(): void {
+    this.unsaved.clear();
+    for (const name of this.names()) localStorage.removeItem(name);
+  }
+
+  private names(): string[] {
+    try {
+      return Object.keys(localStorage).filter((name) => name.startsWith(this.prefix));
+    } catch {
+      return [];
+    }
+  }
+
   /** Storage can be blocked or hold anything, so reads fall back. */
   get(key: string): unknown {
     if (this.unsaved.has(key)) return this.unsaved.get(key);

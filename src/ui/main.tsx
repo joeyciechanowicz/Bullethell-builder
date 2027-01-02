@@ -2,6 +2,8 @@ import { render } from 'preact';
 import { useState } from 'preact/hooks';
 import { sound } from '../audio/player.ts';
 import { Builder } from './Builder.tsx';
+import { PreviewStart } from './PreviewStart.tsx';
+import { previewOf } from '../storage/preview.ts';
 import { loadMode, loadSound, type Mode, saveMode } from '../storage/saves.ts';
 
 function App() {
@@ -14,9 +16,17 @@ function App() {
   return <Builder key={mode} mode={mode} onMode={change} />;
 }
 
-sound.on = loadSound();
-sound.listen();
+const page = document.getElementById('app')!;
+
+function start(): void {
+  sound.on = loadSound();
+  sound.listen();
+  render(<App />, page);
+}
+
 // Holding a button has a sound of its own.
 addEventListener('click', (e) => e.target instanceof Element && e.target.closest('button:not(.hold)') && sound.play('tap'));
 
-render(<App />, document.getElementById('app')!);
+const preview = previewOf(location.pathname);
+if (preview === null) start();
+else render(<PreviewStart preview={preview} onStart={start} />, page);
