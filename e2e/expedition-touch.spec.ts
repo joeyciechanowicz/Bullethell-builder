@@ -232,11 +232,20 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     // As it looks late in a run, with every boost there is.
     await crate.evaluate((panel) => panel.append(Object.assign(document.createElement('ul'), { className: 'found-list boost-list' })));
     await fillOut(crate.locator('.boost-list'), Object.values(BOOSTS).map((b) => `${b.name} 3`));
-    // The longest any choice gets.
-    await crate.locator('.choice:not(.part) small:first-of-type').evaluateAll((texts, text) => {
-      for (const small of texts) small.after(Object.assign(document.createElement('small'), { textContent: text }));
-      for (const small of texts) small.textContent = small.textContent!.padEnd(80, ' and more');
-    }, 'For your Superconductor, Thermal shock and Plasma');
+    // The longest any choice gets. Which boosts turn up depends on the fight too, so it tries them all and keeps the tallest.
+    await crate.locator('.choice:not(.part) small:first-of-type').evaluateAll((texts, { text, boosts }) => {
+      for (const small of texts) {
+        small.after(Object.assign(document.createElement('small'), { textContent: text }));
+        const choice = small.parentElement!;
+        const show = (boost: string[]) => {
+          choice.firstChild!.textContent = boost[0];
+          small.textContent = boost[1].padEnd(80, ' and more');
+          return choice.getBoundingClientRect().height;
+        };
+        const heights = boosts.map(show);
+        show(boosts[heights.indexOf(Math.max(...heights))]);
+      }
+    }, { text: 'For your Superconductor, Thermal shock and Plasma', boosts: Object.values(BOOSTS).map((b) => [b.name, b.text(1)]) });
     await choices.last().locator('> span').evaluate((part) => {
       part.innerHTML = 'Furnace accelerator<b class="tier-rare"> Rare</b><small>To keep · <b class="road">Epic ready: Charged crossing</b></small>';
     });

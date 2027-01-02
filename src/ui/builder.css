@@ -2197,6 +2197,8 @@ dialog::backdrop {
 
   .fight-result:has(.choices) {
     width: min(720px, calc(100% - 24px));
+    /* Wide fonts need the height. */
+    padding-block: 10px;
   }
 
   .choices {
