@@ -41,6 +41,12 @@ jobs:
         with:
           ref: ${{ steps.game.outputs.sha }}
           persist-credentials: false
+      # From main as it is now: the last version that passed can be older than the script.
+      - uses: actions/checkout@v4
+        with:
+          path: now
+          sparse-checkout: tools/pages
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -50,7 +56,7 @@ jobs:
       - id: previews
         name: Add the previews
         run: |
-          bash tools/pages/previews.sh dist > previews.json
+          bash now/tools/pages/previews.sh dist > previews.json
           cat previews.json
           echo "list=$(cat previews.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-pages-artifact@v4
