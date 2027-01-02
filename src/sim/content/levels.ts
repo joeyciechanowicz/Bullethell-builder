@@ -1,5 +1,6 @@
 import type { BossKind } from './bosses.ts';
 import type { EnemyKind } from './enemies.ts';
+import type { FallKind } from './expedition.ts';
 import type { Tier } from './loot.ts';
 import type { ModuleId } from './modules.ts';
 
@@ -56,7 +57,7 @@ export interface LevelDef {
   channels?: number;
   wrecks?: number;
   belts?: number;
-  /** Carts charge through every so often. */
+  /** Trains charge through every so often. */
   carts?: boolean;
   /** Ice all over, with snow wherever you have to wait. */
   ice?: boolean;
@@ -64,6 +65,8 @@ export interface LevelDef {
   dark?: boolean;
   /** Waves with a gap in them run down the map every so often. */
   pulse?: boolean;
+  /** What comes down around you every so often. */
+  falls?: FallKind;
   /** Multiplies the heat the gun sheds. */
   cooling?: number;
 }
@@ -132,7 +135,7 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     ],
     boss: 'bellows',
     bossLoot: { scrap: 90, cores: 2, modules: ['rare', 'rare'] },
-    vents: 14,
+    vents: 18,
     cooling: 0.67,
   },
   pipes: {
@@ -147,6 +150,7 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     boss: 'governor',
     bossLoot: { scrap: 100, cores: 2, modules: ['rare', 'rare', 'rare'] },
     lock: 'valves',
+    falls: 'steam',
   },
   forge: {
     cluster: 'heat',
@@ -174,6 +178,7 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     boss: 'crane',
     bossLoot: { scrap: 110, cores: 3, modules: ['rare', 'rare', 'rare'] },
     wrecks: 16,
+    falls: 'sparks',
   },
   belts: {
     cluster: 'iron',
@@ -213,6 +218,7 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     boss: 'glacier',
     bossLoot: { scrap: 130, cores: 4, modules: ['rare', 'rare', 'epic'] },
     ice: true,
+    falls: 'icicles',
     cooling: 1.5,
   },
   dark: {
@@ -227,6 +233,7 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
     boss: 'lantern',
     bossLoot: { scrap: 140, cores: 4, modules: ['rare', 'epic', 'epic'] },
     dark: true,
+    falls: 'flares',
   },
   heart: {
     cluster: 'deep',

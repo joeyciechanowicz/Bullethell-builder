@@ -277,6 +277,10 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(page.getByRole('heading', { name: 'Ironworks' })).toBeVisible();
     await page.getByRole('button', { name: 'Next cluster' }).tap();
     await expect(page.getByRole('heading', { name: 'Deep' })).toBeVisible();
+    // The one with the most to dodge, each with what it does to you.
+    await page.getByRole('group', { name: 'Deep' }).getByRole('button', { name: 'Frozen Sea' }).tap();
+    await expect(page.locator('.boss-chips').getByRole('img', { name: 'Frozen' })).toBeVisible();
+    if (upright) expect(await cutOff(page, '.boss-chips > span', edges)).toEqual([]);
     // The one with the most to say.
     await page.getByRole('group', { name: 'Deep' }).getByRole('button', { name: 'Heart' }).tap();
     await page.getByRole('button', { name: 'Boss only' }).tap();

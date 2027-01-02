@@ -1,9 +1,12 @@
 import { type Application, Container, Graphics, GraphicsPath } from 'pixi.js';
+import { AILMENT_LOOKS } from '../ailment-look.ts';
 import { ICONS } from '../icons.ts';
 import { LOOKS } from '../level-look.ts';
+import type { Mark } from '../sim/combat/battle.ts';
 import { channelState, type Expedition, type ExpeditionStep, type Pickup } from '../sim/combat/expedition.ts';
+import type { Ailment } from '../sim/content/ailments.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
-import { BELT, CART, CHANNEL, CRATE_REACH, CRATE_SECONDS, DARK, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../sim/content/expedition.ts';
+import { BELT, CART, CHANNEL, CRATE_REACH, CRATE_SECONDS, EXIT_REACH, EXIT_SECONDS, type FallKind, FALLS, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../sim/content/expedition.ts';
 import type { Prize } from '../sim/content/loot.ts';
 import { createRandom } from '../sim/random.ts';
 import { createApp } from './app.ts';
@@ -23,6 +26,8 @@ const WAVE = 0xffa03c;
 /** Shots in the air that light up what is around them. More would look no brighter. */
 const MOST_LIGHTS = 90;
 const VALVE_COLOR = 0x8fe8ff;
+const STEAM = 0xd8f4ff;
+const SPARK = 0xfff0a0;
 const SCRAP = 0xb9b2c9;
 const CORE = 0xff5c8a;
 export const TIER_COLORS: Readonly<Record<Prize['tier'], number>> = { common: 0xd8d2e6, rare: 0x6fb4ff, epic: 0xd58cff, legendary: 0xffb02e };
@@ -41,6 +46,8 @@ const BOSS_HIDES = 260;
 const CRATE_SIGHT = 1300;
 /** More than any screen shows from the player to its edge. */
 const PICKUP_SIGHT = 900;
+/** How far up things come down from, in the last seconds before they land. */
+const FALLING = { height: 420, seconds: 0.45 };
 const MOST_ALIVE: Record<EnemyKind, number> = { swarmer: 400, shooter: 120, brute: 60, carrier: 120, nest: 12, cinder: 160, bulwark: 80, stalker: 120 };
 
 export class ExpeditionView extends BattleView<Expedition> {
@@ -121,7 +128,7 @@ export class ExpeditionView extends BattleView<Expedition> {
   /** Everything that can be seen in the dark: the same as what the gun can aim at, and whatever could hurt you. */
   private lights(): Light[] {
     const { player, enemies, enemyShots, marks, crates, exits, pickups, projectiles, boss } = this.arena;
-    const lights: Light[] = [{ x: player.x, y: player.y, radius: DARK.sight * 1.35 }];
+    const lights: Light[] = [{ x: player.x, y: player.y, radius: this.arena.seeing * 1.35 }];
     const add = ({ x, y }: { x: number; y: number }, radius: number) => {
       if (Math.abs(y - player.y) < PICKUP_SIGHT) lights.push({ x, y, radius });
     };
@@ -138,8 +145,50 @@ export class ExpeditionView extends BattleView<Expedition> {
     return lights;
   }
 
+  /** What a band across the map does to you, over and over along it. */
+  private drawRow(ailment: Ailment, y: number, size: number, from: number, to: number, alpha: number): void {
+    const { icon, color } = AILMENT_LOOKS[ailment];
+    for (let x = Math.ceil(from / 130) * 130 + 65; x < to - size / 2; x += 130) if (Math.abs(x - this.arena.player.x) < PICKUP_SIGHT) this.signs.put(icon, x, y, size, color, alpha);
+  }
+
+  /** What is on its way down, or up, where a mark is. */
+  private drawFall(kind: FallKind, { x, y, radius, fuse, left }: Mark): void {
+    const g = this.ground;
+    const { color } = AILMENT_LOOKS[FALLS[kind].blow.ailment!];
+    const along = 1 - left / fuse;
+    if (kind === 'steam') {
+      // Puffs, more and more of them.
+      for (let i = 0; i < 6; i++) {
+        const up = (this.time * 1.3 + i / 6) % 1;
+        const angle = i * 2.4;
+        g.circle(x + Math.cos(angle) * radius * 0.5, y + Math.sin(angle) * radius * 0.4 - up * 50, 8 + up * 16).fill({ color: STEAM, alpha: 0.3 * along * (1 - up) });
+      }
+      return;
+    }
+    if (kind === 'sparks') {
+      for (let i = 0; i < 3; i++) {
+        // Somewhere else every few pictures.
+        const angle = Math.floor(this.time * 14) * 2.4 + i * 2.1;
+        const reach = radius * (0.3 + 0.65 * along);
+        const [toX, toY] = [Math.cos(angle), Math.sin(angle)];
+        g.moveTo(x, y).lineTo(x + toX * reach * 0.5 - toY * 10, y + toY * reach * 0.5 + toX * 10).lineTo(x + toX * reach * 0.6 + toY * 8, y + toY * reach * 0.6 - toX * 8).lineTo(x + toX * reach, y + toY * reach).stroke({ width: 2.5, color: SPARK, alpha: 0.35 + 0.6 * along });
+      }
+      return;
+    }
+    if (left > FALLING.seconds) return;
+    const up = (left / FALLING.seconds) * FALLING.height;
+    if (kind === 'icicles') g.poly([x - 13, y - up - 74, x + 13, y - up - 74, x, y - up]).fill({ color, alpha: 0.9 });
+    else {
+      g.moveTo(x, y - up - 110).lineTo(x, y - up).stroke({ width: 8, color, alpha: 0.35 });
+      g.circle(x, y - up, 11).fill({ color: 0xffffff, alpha: 0.95 });
+    }
+  }
+
   protected override drawGround(): void {
     super.drawGround();
+    const { falls } = this.arena.level;
+    // A boss brings its own.
+    if (falls) for (const mark of this.arena.marks) if (mark.share && mark.ailment) this.drawFall(falls, mark);
     const { crates, exits, pickups, player, size, lairShut, channels, valves, belts, carts, waves } = this.arena;
     const g = this.ground;
     const beat = (Math.sin(this.time * 4) + 1) / 2;
@@ -160,6 +209,7 @@ export class ExpeditionView extends BattleView<Expedition> {
         const half = (CHANNEL.height / 2) * (channel.clock / CHANNEL.safe);
         g.rect(0, channel.y - half, size.width, half * 2).fill({ color: MOLTEN, alpha: 0.08 });
       }
+      if (state !== 'safe') this.drawRow(CHANNEL.blow.ailment!, channel.y, 40, 0, size.width, state === 'hot' ? 1 : beat);
     }
     for (const { y, way } of belts) {
       if (Math.abs(y - player.y) > PICKUP_SIGHT) continue;
@@ -185,6 +235,7 @@ export class ExpeditionView extends BattleView<Expedition> {
         if (to <= from) continue;
         g.rect(from, y - half, to - from, PULSE.height).fill({ color: WAVE, alpha: 0.4 + beat * 0.1 });
         g.moveTo(from, y + half).lineTo(to, y + half).stroke({ width: 4, color: WAVE });
+        this.drawRow(PULSE.blow.ailment!, y, 30, from, to, 1);
         // What it leaves behind fades.
         for (let i = 1; i <= 3; i++) g.rect(from, y - half - i * 26, to - from, 26).fill({ color: WAVE, alpha: 0.14 / i });
       }
@@ -198,11 +249,18 @@ export class ExpeditionView extends BattleView<Expedition> {
       const r = CART.radius;
       g.poly([...corner(0, r), ...corner(way, r), ...corner(way, -r), ...corner(0, -r)]).fill({ color: CART_COLOR, alpha: 0.05 + 0.1 * (1 - Math.max(0, aim) / CART.aim) }).stroke({ width: 2.5, color: CART_COLOR, alpha: 0.6 });
       if (aim > 0) {
+        const { icon, color } = AILMENT_LOOKS[CART.blow.ailment!];
+        for (let ahead = 260; ahead < way; ahead += 400) this.signs.put(icon, x + toX * ahead, y + toY * ahead, 44, color, 0.9);
         // Arrows run ahead of it.
         for (let ahead = (this.time * 500) % 160; ahead < way; ahead += 160) g.moveTo(...(corner(ahead - 16, 16) as [number, number])).lineTo(...(corner(ahead, 0) as [number, number])).lineTo(...(corner(ahead - 16, -16) as [number, number])).stroke({ width: 4, color: CART_COLOR, alpha: 0.7 });
         continue;
       }
-      g.poly([...corner(r * 1.2, 0), ...corner(r * 0.6, r), ...corner(-r, r), ...corner(-r, -r), ...corner(r * 0.6, -r)]).fill({ color: 0x3a3020 }).stroke({ width: 5, color: CART_COLOR });
+      // The engine, and two wagons behind it.
+      g.poly([...corner(r, 0), ...corner(r * 0.4, r), ...corner(-62, r), ...corner(-62, -r), ...corner(r * 0.4, -r)]).fill({ color: 0x4a3c1c }).stroke({ width: 5, color: CART_COLOR });
+      for (const back of [-76, -152]) {
+        g.poly([...corner(back, r * 0.85), ...corner(back - 64, r * 0.85), ...corner(back - 64, -r * 0.85), ...corner(back, -r * 0.85)]).fill({ color: 0x3a3020 }).stroke({ width: 4, color: CART_COLOR, alpha: 0.85 });
+        g.moveTo(...(corner(back, 0) as [number, number])).lineTo(...(corner(back + 14, 0) as [number, number])).stroke({ width: 6, color: CART_COLOR });
+      }
     }
     for (const { x, y, open, progress } of valves) {
       const color = open ? 0x4a4159 : VALVE_COLOR;

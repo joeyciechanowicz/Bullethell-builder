@@ -1,5 +1,8 @@
+import { AILMENT_LOOKS } from '../ailment-look.ts';
 import { type IconName, ICONS } from '../icons.ts';
 import { LOOKS } from '../level-look.ts';
+import { type Ailment, AILMENTS } from '../sim/content/ailments.ts';
+import { BELT, CART, CHANNEL, type FallKind, FALLS, PULSE, VENT } from '../sim/content/expedition.ts';
 import { type LevelId, LEVELS } from '../sim/content/levels.ts';
 import { STORY } from '../story.ts';
 import { Icon } from './Icon.tsx';
@@ -40,23 +43,48 @@ export function LevelBadge({ level, zone }: { level: LevelId; zone: number }) {
   );
 }
 
+const FALL_SIGNS: Readonly<Record<FallKind, [IconName, string]>> = {
+  steam: ['steam', 'Steam'],
+  sparks: ['spark', 'Sparks'],
+  icicles: ['icicle', 'Icicles'],
+  flares: ['flare', 'Flares'],
+};
+
+interface Sign {
+  icon: IconName;
+  text: string;
+  /** What it does to whoever is hit by it. */
+  ailment?: Ailment;
+}
+
 /** What is special about a level: a picture and a word or two for each. */
-export function levelSigns(level: LevelId): { icon: IconName; text: string }[] {
-  const { lock, vents, channels, wrecks, belts, carts, ice, dark, pulse, cooling, stretches } = LEVELS[level];
-  const signs: [unknown, IconName, string][] = [
+export function levelSigns(level: LevelId): Sign[] {
+  const { lock, vents, channels, wrecks, belts, carts, ice, dark, pulse, falls, cooling, stretches } = LEVELS[level];
+  const signs: [unknown, IconName, string, Ailment?][] = [
     [lock === 'nests', 'nest', `Destroy ${stretches.length} nests`],
     [lock === 'valves', 'valve', `Open ${stretches.length} valves`],
-    [vents, 'vent', 'Vents'],
-    [channels, 'lava', 'Lava'],
+    [vents, 'vent', 'Vents', VENT.blow.ailment],
+    [channels, 'lava', 'Lava', CHANNEL.blow.ailment],
     [wrecks, 'wreck', 'Wrecks'],
-    [belts, 'belt', 'Belts'],
-    [carts, 'cart', 'Carts'],
+    [belts, 'belt', 'Belts', BELT.blow.ailment],
+    [carts, 'cart', 'Trains', CART.blow.ailment],
     [ice, 'ice', 'Ice'],
     [dark, 'dark', 'Dark'],
-    [pulse, 'pulse', 'Waves'],
+    [pulse, 'pulse', 'Waves', PULSE.blow.ailment],
+    ...(falls ? [[true, ...FALL_SIGNS[falls], FALLS[falls].blow.ailment] as [unknown, IconName, string, Ailment?]] : []),
     [cooling, 'heat', `×${cooling} cooling`],
   ];
-  return signs.filter(([has]) => has).map(([, icon, text]) => ({ icon, text }));
+  return signs.filter(([has]) => has).map(([, icon, text, ailment]) => ({ icon, text, ailment }));
+}
+
+/** In its own colour, as it is on the ground and on you. */
+export function AilmentIcon({ ailment }: { ailment: Ailment }) {
+  const { icon, color } = AILMENT_LOOKS[ailment];
+  return (
+    <span class="ailment" role="img" aria-label={AILMENTS[ailment].name} style={{ color: css(color) }}>
+      <Icon name={icon} />
+    </span>
+  );
 }
 
 /** What each bar of the danger meter stands for, on top of the 100% you start at. */

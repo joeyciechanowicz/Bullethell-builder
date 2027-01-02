@@ -1,3 +1,4 @@
+import { AILMENTS, BLIND_SIGHT, type Blow, BREATHER, ON_FIRE } from '../content/ailments.ts';
 import { type BossKind, type FoeDef, type FoeKind, FOES } from '../content/bosses.ts';
 import { ARMOUR_LIMIT, ENEMIES, NEST_REACH, NEST_SIGHT, PLAYER_HEALTH, STRIKE_SECONDS } from '../content/enemies.ts';
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
@@ -69,12 +70,13 @@ export interface EnemyShot {
   secondsLeft: number;
 }
 
-/** Ground that is about to blow up. */
+/** Ground that is about to blow up. Those with an ailment strike a blow, which no shield stops. */
 export interface Mark extends BossMark {
   /** How much of their health enemies in it lose. Those of bosses only hurt the player. */
   share?: number;
   /** The size of the wreck it leaves behind, if any. */
   wreck?: number;
+  throws?: boolean;
 }
 
 /** Something solid that stops everyone, and every shot. */
@@ -91,10 +93,12 @@ export interface BattleStep extends StepResult {
   pulses: number[];
   /** Marks that went off. */
   landed: Mark[];
+  /** Blows that no shield stopped. Their damage is part of `hurt`. */
+  blows: Blow[];
 }
 
 /** A step in which nothing happens. */
-export const quietStep = (): BattleStep => ({ fired: false, damage: [], hurt: 0, killed: [], pulses: [], landed: [] });
+export const quietStep = (): BattleStep => ({ fired: false, damage: [], hurt: 0, killed: [], pulses: [], landed: [], blows: [] });
 
 /** Whether it never moves, whatever pushes it. */
 const isFixed = ({ kind }: Enemy): boolean => FOES[kind].speed === 0;
@@ -145,6 +149,10 @@ export abstract class Battle extends Arena {
   protected tick = 0;
   /** How much of what gets past the shield counts. */
   protected hurtShare = 1;
+  /** What blows and fire did in this step. */
+  private pierced = 0;
+  /** Seconds until another blow counts. */
+  private reeling = 0;
   /** How far you can see. */
   protected sight = Infinity;
   /** Multiplies the damage of everything enemies do. */
@@ -160,7 +168,7 @@ export abstract class Battle extends Arena {
       this.enemyShots.push({
         x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, damage: damage * this.bossFierceness, secondsLeft: BOSS_SHOT_SECONDS,
       }),
-    mark: ({ x, y }, radius, fuse, damage, wreck) => this.marks.push({ x, y, radius, damage: damage * this.bossFierceness, fuse, left: fuse, wreck }),
+    mark: ({ x, y }, radius, fuse, { damage, ailment }, wreck) => this.marks.push({ x, y, radius, damage: damage * this.rage, ailment, fuse, left: fuse, wreck }),
     call: (kind, at, most = Infinity) => {
       if (this.enemies.length < this.mostEnemies && this.enemies.filter((e) => e.kind === kind).length < most) this.add(kind, { ...at }, this.bossToughness);
     },
@@ -173,7 +181,8 @@ export abstract class Battle extends Arena {
       player.y += ((y - player.y) / away) * most;
       keepInside(player, PLAYER_RADIUS, this.size);
     },
-    hurt: (damage) => this.shield.hit(damage * this.bossFierceness),
+    strike: ({ damage, ...blow }) => this.strike({ ...blow, damage: damage * this.rage }),
+    ahead: (seconds) => this.ahead(seconds),
     carry: (distance) => {
       for (const body of [this.player, ...this.enemies]) {
         if (body === this.boss?.body) continue;
@@ -218,7 +227,7 @@ export abstract class Battle extends Arena {
     arrive();
     this.moveEnemies();
     this.guardians = this.enemies.filter((e) => FOES[e.kind].guards);
-    result.fired = this.runGun(this.sight === Infinity ? this.enemies : this.inSight());
+    result.fired = this.runGun(this.seeing === Infinity ? this.enemies : this.inSight());
     this.projectiles.step(this.enemies, (hit) => this.effects.strike(hit));
     this.effects.settle(this.projectiles.blasts);
     for (const pull of this.projectiles.pulls) this.drag(pull);
@@ -277,7 +286,12 @@ export abstract class Battle extends Arena {
     this.hatch();
     this.moveEnemyShots();
     const { hurt, shots, pulses, slams } = this.shield.step();
-    result.hurt = hurt * this.hurtShare;
+    if (this.ailments.has('burn')) this.pierced += ON_FIRE * DT;
+    result.hurt = (hurt + this.pierced) * this.hurtShare;
+    this.pierced = 0;
+    this.reeling = Math.max(0, this.reeling - DT);
+    this.ailments.step();
+    this.shield.down = this.ailments.has('strip');
     result.pulses = pulses;
     for (const radius of pulses) this.shove(radius);
     for (const shot of shots) this.shoot(shot);
@@ -286,8 +300,36 @@ export abstract class Battle extends Arena {
     this.tick++;
   }
 
+  private get rage(): number {
+    return this.boss?.rage ?? 1;
+  }
+
   private get bossFierceness(): number {
-    return this.fierceness * (this.boss?.rage ?? 1);
+    return this.fierceness * this.rage;
+  }
+
+  /** How far you can see right now. */
+  get seeing(): number {
+    return this.ailments.has('blind') ? Math.min(this.sight, BLIND_SIGHT) : this.sight;
+  }
+
+  /** Where the player will be in this long, if they go on as they are. */
+  protected ahead(seconds: number): { x: number; y: number } {
+    const { player, moving } = this;
+    const at = { x: player.x + moving.x * seconds, y: player.y + moving.y * seconds };
+    keepInside(at, PLAYER_RADIUS, this.size);
+    return at;
+  }
+
+  /** Hits the player whatever they wear, and leaves its mark on them. Returns whether it counted. */
+  protected strike(blow: Blow, from?: { x: number; y: number }): boolean {
+    if (this.reeling > 0) return false;
+    const took = blow.ailment !== undefined && this.ailments.add(blow.ailment);
+    this.reeling = BREATHER + (took && blow.ailment === 'stun' ? AILMENTS.stun.seconds : 0);
+    this.pierced += blow.damage;
+    if (from && blow.throws) this.fling(from);
+    this.now.blows.push(blow);
+    return true;
   }
 
   protected addBoss(kind: BossKind, at: { x: number; y: number }, toughness: number): void {
@@ -407,7 +449,7 @@ export abstract class Battle extends Arena {
     const { x, y } = this.player;
     return this.enemies.filter((e) => {
       const hidden = e === this.boss?.body && this.boss.veil !== null;
-      const near = !hidden && Math.hypot(e.x - x, e.y - y) - e.radius <= this.sight;
+      const near = !hidden && Math.hypot(e.x - x, e.y - y) - e.radius <= this.seeing;
       e.seen = Math.max(0, e.seen - DT, near || e.burning > 0.5 ? DT : 0);
       return e.seen > 0;
     });
@@ -496,8 +538,11 @@ export abstract class Battle extends Arena {
       const toY = player.y - enemy.y;
       const distance = Math.hypot(toX, toY);
       if (distance <= enemy.radius + PLAYER_RADIUS + TOUCH_MARGIN) {
-        const ramming = enemy === this.boss?.body && this.boss.rush !== null;
-        this.shield.hit(def.touchDamage * (ramming ? RAMMING : 1) * (enemy === this.boss?.body ? this.bossFierceness : this.fierceness));
+        const { boss } = this;
+        if (enemy === boss?.body) {
+          const ram = boss.rush?.charge;
+          this.strike({ damage: def.touchDamage * (ram ? RAMMING : 1) * this.rage, ailment: ram?.ailment, throws: true }, enemy);
+        } else this.shield.hit(def.touchDamage * this.fierceness);
         enemy.wait = STRIKE_SECONDS;
         enemy.aim = null;
       } else if (def.leaps && distance <= def.leaps.reach && enemy.aim === null && enemy.rest === 0) {
@@ -531,7 +576,10 @@ export abstract class Battle extends Arena {
       mark.left -= DT;
       if (mark.left > 0) return true;
       result.landed.push(mark);
-      if (Math.hypot(mark.x - player.x, mark.y - player.y) <= mark.radius && mark.damage > 0) this.shield.hit(mark.damage);
+      if (Math.hypot(mark.x - player.x, mark.y - player.y) <= mark.radius && mark.damage > 0) {
+        if (mark.ailment) this.strike(mark, mark);
+        else this.shield.hit(mark.damage);
+      }
       if (mark.wreck) {
         const dropped = this.wrecks.filter((w) => w.dropped);
         if (dropped.length >= MOST_DROPPED) this.wrecks = this.wrecks.filter((w) => w !== dropped[0]);

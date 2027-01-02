@@ -69,18 +69,46 @@ function towards(run: Expedition, zones: number | null, boss: boolean): Commands
   return watchOut(run, { moveX, moveY });
 }
 
-/** Keeps out of whatever is about to blow up, and waits at hot channels. */
-function watchOut({ player, marks, channels, carts, wrecks, waves, speed }: Expedition, { moveX, moveY }: Commands): Commands {
-  for (const m of marks) {
-    const gap = Math.hypot(player.x - m.x, player.y - m.y);
-    if (m.damage === 0 || gap > m.radius + 30) continue;
-    moveX += ((player.x - m.x) / Math.max(1, gap)) * 3;
-    moveY += ((player.y - m.y) / Math.max(1, gap)) * 3;
+/** Seconds before it notices a mark on the ground, about as long as a person takes. */
+const NOTICES = 0.3;
+
+/** The way out of every mark that is about to go off, as close as it can be to where it was going. */
+function sidestep(run: Expedition, { moveX, moveY }: Commands): Commands {
+  const { player, speed, size } = run;
+  const marks = run.marks.filter((m) => m.damage > 0 && m.fuse - m.left > NOTICES && Math.hypot(player.x - m.x, player.y - m.y) < m.radius + speed * m.left + 20);
+  if (marks.length === 0) return { moveX, moveY };
+  const length = Math.max(1, Math.hypot(moveX, moveY));
+  const wanted = { moveX: moveX / length, moveY: moveY / length };
+  let best = { cost: Infinity, ...wanted };
+  for (let i = -1; i <= DIRECTIONS; i++) {
+    const angle = (i / DIRECTIONS) * Math.PI * 2;
+    const way = i < 0 ? wanted : i === DIRECTIONS ? { moveX: 0, moveY: 0 } : { moveX: Math.cos(angle), moveY: Math.sin(angle) };
+    let cost = Math.hypot(way.moveX - wanted.moveX, way.moveY - wanted.moveY);
+    for (const { x, y, radius, left } of marks) {
+      // On ice, some of how it was moving is left for a while.
+      const slid = run.level.ice ? (1 - Math.exp(-ICE.grip * left)) / ICE.grip : 0;
+      const at = {
+        x: player.x + way.moveX * speed * left + (run.moving.x - way.moveX * speed) * slid,
+        y: player.y + way.moveY * speed * left + (run.moving.y - way.moveY * speed) * slid,
+      };
+      const inside = radius + 12 - Math.hypot(at.x - x, at.y - y);
+      if (inside > 0) cost += 10 + inside / 10;
+      if (at.x < 20 || at.x > size.width - 20) cost += 5;
+      for (const w of run.wrecks) if (Math.hypot((player.x + at.x) / 2 - w.x, (player.y + at.y) / 2 - w.y) < w.radius + 15) cost += 6;
+    }
+    if (cost < best.cost) best = { cost, ...way };
   }
+  return best;
+}
+
+/** Keeps out of whatever is about to blow up, and waits at hot channels. */
+function watchOut(run: Expedition, wanted: Commands): Commands {
+  const { player, channels, carts, wrecks, waves, speed } = run;
+  let { moveX, moveY } = sidestep(run, wanted);
   for (const c of carts) {
     const ahead = (player.x - c.x) * Math.cos(c.angle) + (player.y - c.y) * Math.sin(c.angle);
     const aside = (player.y - c.y) * Math.cos(c.angle) - (player.x - c.x) * Math.sin(c.angle);
-    if (ahead < -60 || ahead > c.way + 60 || Math.abs(aside) > CART.radius + 45) continue;
+    if (ahead < -CART.length - 60 || ahead > c.way + 60 || Math.abs(aside) > CART.radius + 45) continue;
     const side = aside < 0 ? -1 : 1;
     moveX += -Math.sin(c.angle) * side * 4;
     moveY += Math.cos(c.angle) * side * 4;

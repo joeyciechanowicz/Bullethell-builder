@@ -1,9 +1,11 @@
+import { FLING, SLOWED } from '../content/ailments.ts';
 import { BURN_SECONDS, CHILL_PER_RADIUS, CHILL_SECONDS, CHILL_SLOWDOWN, moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
 import { Pipeline } from '../pipeline/pipeline.ts';
 import { ShotForecast } from '../pipeline/shot-forecast.ts';
 import type { Build, ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
+import { Ailments } from './ailments.ts';
 import { AutoAim } from './auto-aim.ts';
 import type { Effects, Victim } from './effects.ts';
 import { Projectiles, type Target } from './projectiles.ts';
@@ -64,6 +66,9 @@ export abstract class Arena {
   speed: number;
   /** What the player is really doing, in units per second. On firm ground, just what they want. */
   readonly moving = { x: 0, y: 0 };
+  /** Speed the player is being flung at, which soon fades. */
+  private readonly flung = { x: 0, y: 0 };
+  readonly ailments = new Ailments();
   readonly projectiles: Projectiles;
   /** What shots do besides their damage. */
   abstract readonly effects: Pick<Effects<Victim>, 'arcs' | 'pools'>;
@@ -100,21 +105,35 @@ export abstract class Arena {
 
   protected movePlayer({ moveX, moveY }: Commands, obstacles: readonly Target[] = []): void {
     const p = this.player;
-    const length = Math.max(1, Math.hypot(moveX, moveY));
-    const { moving } = this;
+    const { moving, flung, ailments } = this;
     const { grip, speed } = this.footing(p);
-    const [wantX, wantY] = [(moveX / length) * this.speed * speed, (moveY / length) * this.speed * speed];
+    const pace = ailments.canMove ? (this.speed * speed * (ailments.has('slow') ? SLOWED : 1)) / Math.max(1, Math.hypot(moveX, moveY)) : 0;
+    const [ahead, aside] = [Math.cos(ailments.astray) * pace, Math.sin(ailments.astray) * pace];
+    const [wantX, wantY] = [moveX * ahead - moveY * aside, moveY * ahead + moveX * aside];
     moving.x = grip === 1 ? wantX : moving.x + (wantX - moving.x) * grip;
     moving.y = grip === 1 ? wantY : moving.y + (wantY - moving.y) * grip;
     const { x, y } = p;
-    p.x += moving.x * DT;
-    p.y += moving.y * DT;
+    p.x += (moving.x + flung.x) * DT;
+    p.y += (moving.y + flung.y) * DT;
     for (const o of obstacles) keepApart(p, o, o.radius + PLAYER_RADIUS);
     keepInside(p, PLAYER_RADIUS, this.size);
-    if (grip === 1) return;
-    // Running into something ends a slide.
-    moving.x = (p.x - x) / DT;
-    moving.y = (p.y - y) / DT;
+    if (grip !== 1) {
+      // Running into something ends a slide.
+      moving.x = (p.x - x) / DT - flung.x;
+      moving.y = (p.y - y) / DT - flung.y;
+    }
+    flung.x *= 1 - DT / FLING.seconds;
+    flung.y *= 1 - DT / FLING.seconds;
+  }
+
+  /** Throws the player away from this spot. */
+  protected fling(from: { x: number; y: number }): void {
+    const { player, flung } = this;
+    const [dx, dy] = [player.x - from.x, player.y - from.y];
+    const away = Math.hypot(dx, dy);
+    const speed = FLING.distance / FLING.seconds;
+    flung.x = away > 0 ? (dx / away) * speed : 0;
+    flung.y = away > 0 ? (dy / away) * speed : speed;
   }
 
   protected shoot(shot: Shot, turn = 0): void {
@@ -130,6 +149,11 @@ export abstract class Arena {
   protected runGun(targets: readonly Target[]): boolean {
     const { aim, fire: triggerHeld } = this.autoAim.step(this.player, targets, this.projectiles.walls);
     this.player.aim = aim ?? this.player.aim;
+    if (!this.ailments.canShoot) {
+      // Everything in it stays where it is, but the shield still needs the battery.
+      this.gun.supply.refill();
+      return false;
+    }
     let everFired = false;
     for (this.gunTime += this.gunSpeed; this.gunTime >= 1; this.gunTime--) {
       let fired = false;

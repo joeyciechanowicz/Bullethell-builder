@@ -4,7 +4,7 @@ import { type BossKind, BOSSES, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
   BELT, BIGGEST_CROWD, BOSS_QUIET, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
-  DARK, FIERCER, GUARD_DISTANCE, healthForShares, ICE, LAIR_HEIGHT, MODULE_REACH, PART_LUCK, PULSE, REHEARSAL, SCRAP_REACH, VALVE, VENT, WRECK,
+  DARK, FALLS, FIERCER, GUARD_DISTANCE, healthForShares, ICE, LAIR_HEIGHT, MODULE_REACH, PART_LUCK, PULSE, REHEARSAL, SCRAP_REACH, VALVE, VENT, WRECK,
 } from '../content/expedition.ts';
 import { atThreat, FEROCITY, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
@@ -99,7 +99,7 @@ export interface Belt {
   left: number;
 }
 
-/** Charges along a line, once it has shown where. */
+/** A train that charges along a line, once it has shown where. This is its front. */
 export interface Cart {
   x: number;
   y: number;
@@ -189,8 +189,7 @@ export class Expedition extends Battle {
   readonly snow: Snow[] = [];
   waves: Wave[] = [];
   private nextWave = PULSE.seconds;
-  /** Seconds until a hot channel can hurt you again. */
-  private scorched = 0;
+  private nextFall: number;
   private readonly worn: number;
   /** Separate from the enemies' randomness, so changing the loot doesn't change the fights. */
   private readonly luck: () => number;
@@ -210,6 +209,7 @@ export class Expedition extends Battle {
     this.level = level;
     this.haul = { level: id, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
     if (level.dark) this.sight = DARK.sight;
+    this.nextFall = level.falls ? FALLS[level.falls].seconds : Infinity;
     this.legendaries = legendaries;
     this.hunted = hunted;
     this.boosts = new Boosts(loadout);
@@ -333,8 +333,8 @@ export class Expedition extends Battle {
       belt.left -= DT;
       if (belt.left > 0) continue;
       belt.left += BELT.seconds;
-      const { radius, fuse, damage, share, press } = BELT;
-      this.marks.push({ x: belt.way > 0 ? size.width - press : press, y: belt.y, radius, fuse, left: fuse, damage: damage * this.fierceness, share });
+      const { radius, fuse, blow, share, press } = BELT;
+      this.marks.push({ x: belt.way > 0 ? size.width - press : press, y: belt.y, radius, fuse, left: fuse, ...blow, share });
     }
   }
 
@@ -353,15 +353,18 @@ export class Expedition extends Battle {
     return this.waiting || this.boss !== null || this.player.y <= LAIR_HEIGHT;
   }
 
-  /** Every so often a wave comes down the map, with a gap not far from you. */
+  /** Every so often a wave comes down the map, with a gap not far to one side of you. */
   private runWaves(result: BattleStep): void {
     if (!this.level.pulse) return;
     const { player, size } = this;
     this.nextWave -= DT;
     if (this.nextWave <= 0 && !this.busy) {
       this.nextWave = PULSE.seconds;
+      const { nearest, furthest } = PULSE.aside;
+      const aside = nearest + this.random() * (furthest - nearest);
       const edge = PULSE.gap / 2 + 20;
-      const x = Math.max(edge, Math.min(size.width - edge, player.x + (this.random() * 2 - 1) * PULSE.stray));
+      const sides = [player.x - aside, player.x + aside].filter((at) => at > edge && at < size.width - edge);
+      const x = sides[Math.floor(this.random() * sides.length)];
       this.waves.push({ x, y: player.y - PULSE.from, way: PULSE.way, struck: new Set() });
     }
     this.waves = this.waves.filter((wave) => {
@@ -374,7 +377,7 @@ export class Expedition extends Battle {
         wave.struck.add(body);
         return true;
       };
-      if (hits(player, 0) && !this.waiting) this.shield.hit(PULSE.damage * this.fierceness);
+      if (hits(player, 0) && !this.waiting) this.strike(PULSE.blow);
       for (const enemy of this.enemies) {
         if (!enemy.gone && !isBoss(enemy.kind) && hits(enemy, 0)) this.wound(enemy, enemy.maxHealth * PULSE.share, false, result);
       }
@@ -382,7 +385,7 @@ export class Expedition extends Battle {
     });
   }
 
-  /** Sends a cart at you every so often, but never while you are waiting for something. */
+  /** Sends a train at where you are heading every so often, but never while you are waiting for something. */
   private runCarts(result: BattleStep): void {
     if (!this.level.carts) return;
     const { player } = this;
@@ -390,7 +393,9 @@ export class Expedition extends Battle {
     if (this.nextCart <= 0 && !this.busy) {
       this.nextCart = CART.seconds;
       const angle = this.random() * Math.PI * 2;
-      this.carts.push({ x: player.x - Math.cos(angle) * CART.from, y: player.y - Math.sin(angle) * CART.from, angle, aim: CART.aim, way: CART.way, struck: new Set() });
+      // Whoever walks on without looking meets it there.
+      const at = this.ahead(CART.aim + CART.from / CART.speed);
+      this.carts.push({ x: at.x - Math.cos(angle) * CART.from, y: at.y - Math.sin(angle) * CART.from, angle, aim: CART.aim, way: CART.way, struck: new Set() });
     }
     this.carts = this.carts.filter((cart) => {
       if (cart.aim > 0) {
@@ -401,11 +406,16 @@ export class Expedition extends Battle {
       cart.y += Math.sin(cart.angle) * CART.speed * DT;
       cart.way -= CART.speed * DT;
       const hits = (body: { x: number; y: number }, radius: number) => {
-        if (cart.struck.has(body) || Math.hypot(body.x - cart.x, body.y - cart.y) > CART.radius + radius) return false;
+        const [dx, dy] = [body.x - cart.x, body.y - cart.y];
+        const ahead = dx * Math.cos(cart.angle) + dy * Math.sin(cart.angle);
+        const aside = dy * Math.cos(cart.angle) - dx * Math.sin(cart.angle);
+        // Beyond either end.
+        const past = Math.max(0, ahead, -CART.length - ahead);
+        if (cart.struck.has(body) || Math.hypot(past, aside) > CART.radius + radius) return false;
         cart.struck.add(body);
         return true;
       };
-      if (hits(player, PLAYER_RADIUS)) this.shield.hit(CART.damage * this.fierceness);
+      if (hits(player, PLAYER_RADIUS)) this.strike(CART.blow, cart);
       for (const enemy of this.enemies) {
         if (!enemy.gone && hits(enemy, enemy.radius)) this.wound(enemy, healthForShares(enemy.kind, enemy.maxHealth) * CART.share, false, result);
       }
@@ -413,26 +423,44 @@ export class Expedition extends Battle {
     });
   }
 
-  /** Vents near you go off in turn, and hot channels burn whoever is in them. */
+  /** Whatever comes down on this level does so where you are, and where you are heading. */
+  private runFalls(): void {
+    const { level, player, size, crates, exits } = this;
+    if (!level.falls) return;
+    this.nextFall -= DT;
+    if (this.nextFall > 0 || this.busy) return;
+    const { seconds, count, spread, radius, fuse, blow, share } = FALLS[level.falls];
+    this.nextFall = seconds;
+    const waits = [...crates.filter((c) => !c.open).map((s) => ({ ...s, reach: CRATE_REACH })), ...exits.map((s) => ({ ...s, reach: EXIT_REACH }))];
+    for (let i = 0; i < count; i++) {
+      const angle = this.random() * Math.PI * 2;
+      const out = spread * Math.sqrt(this.random());
+      const at = i === 0 ? { x: player.x, y: player.y } : i === 1 ? this.ahead(fuse) : { x: player.x + Math.cos(angle) * out, y: player.y + Math.sin(angle) * out };
+      keepInside(at, PLAYER_RADIUS, size);
+      if (waits.some((s) => Math.hypot(s.x - at.x, s.y - at.y) < s.reach + radius)) continue;
+      this.marks.push({ ...at, radius, fuse, left: fuse, ...blow, share });
+    }
+  }
+
+  /** Vents near you go off in turn or as you step on them, and hot channels burn whoever is in them. */
   private stoke(): void {
     const { player, vents, channels, enemies } = this;
     for (const vent of vents) {
       vent.left -= DT;
+      // Not straight after it last did.
+      if (vent.left < VENT.seconds - VENT.fuse - 1 && Math.hypot(vent.x - player.x, vent.y - player.y) < VENT.radius) vent.left = 0;
       if (vent.left > 0) continue;
       vent.left += VENT.seconds;
       if (Math.abs(vent.y - player.y) > VENT.sight) continue;
-      const { radius, fuse, damage, share } = VENT;
-      this.marks.push({ x: vent.x, y: vent.y, radius, fuse, left: fuse, damage: damage * this.fierceness, share });
+      const { radius, fuse, blow, share } = VENT;
+      this.marks.push({ x: vent.x, y: vent.y, radius, fuse, left: fuse, ...blow, share });
     }
-    this.scorched = Math.max(0, this.scorched - DT);
     for (const channel of channels) {
       channel.clock = (channel.clock + DT) % (CHANNEL.safe + CHANNEL.hot);
       if (channelState(channel) !== 'hot') continue;
       const within = ({ y }: { y: number }) => Math.abs(y - channel.y) < CHANNEL.height / 2;
       for (const enemy of enemies) if (within(enemy)) enemy.burning += healthForShares(enemy.kind, enemy.maxHealth) * CHANNEL.burn * DT;
-      if (!within(player) || this.scorched > 0) continue;
-      this.scorched = CHANNEL.every;
-      this.shield.hit(CHANNEL.damage * this.fierceness);
+      if (within(player)) this.strike(CHANNEL.blow);
     }
   }
 
@@ -559,6 +587,7 @@ export class Expedition extends Battle {
     const { player } = this;
     this.stir();
     this.stoke();
+    this.runFalls();
     this.runBelts();
     this.enemies = this.enemies.filter((e) => {
       if (Math.hypot(e.x - player.x, e.y - player.y) < FORGOTTEN || this.nests.includes(e)) return true;

@@ -1,6 +1,7 @@
 import {
   BOSS_DISTANCE, BOSSES, type BossAttack, type BossDef, type BossKind, type BossStrike, FIRST_REST, FURIOUS_REST, FURY, GAP_STRAY, MENDING, OVERLOAD_DOUBLES,
 } from '../content/bosses.ts';
+import type { Ailment, Blow } from '../content/ailments.ts';
 import type { EnemyKind } from '../content/enemies.ts';
 import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import type { Enemy } from './battle.ts';
@@ -17,6 +18,7 @@ type Charge = Extract<BossStrike, { kind: 'charge' }>;
 export interface Mark extends Spot {
   radius: number;
   damage: number;
+  ailment?: Ailment;
   /** Seconds from when it showed up until it goes off. */
   fuse: number;
   left: number;
@@ -26,11 +28,14 @@ export interface Mark extends Spot {
 export interface BossActs {
   shoot(from: Spot, angle: number, speed: number, damage: number): void;
   /** `wreck` is the size of what it leaves behind, if anything. */
-  mark(at: Spot, radius: number, fuse: number, damage: number, wreck?: number): void;
+  mark(at: Spot, radius: number, fuse: number, blow: Blow, wreck?: number): void;
   call(kind: EnemyKind, at: Spot, most?: number): void;
   /** Moves the player towards this spot, or away from it if the distance is below 0. */
   drag(to: Spot, distance: number): void;
-  hurt(damage: number): void;
+  /** Hits the player, whatever shield they have. */
+  strike(blow: Blow): void;
+  /** Where the player is going to be by then. */
+  ahead(seconds: number): Spot;
   /** Moves everyone but the boss sideways. */
   carry(distance: number): void;
   random(): number;
@@ -50,7 +55,7 @@ export class Boss {
   /** Its light is out, and it is going around the player, one way or the other. */
   veil: { speed: number; left: number } | null = null;
   /** They don't turn, or hurt, until `aim` has run out. */
-  beams: { angle: number; arms: number; turn: number; aim: number; left: number; width: number; damage: number } | null = null;
+  beams: { angle: number; arms: number; turn: number; aim: number; left: number; width: number; blow: Blow } | null = null;
   private sweeps = 0;
   private seared = 0;
   readonly kind: BossKind;
@@ -180,9 +185,10 @@ export class Boss {
       case 'marks':
       case 'drop':
         for (let i = 0; i < strike.count; i++) {
-          const out = i === 0 ? 0 : strike.spread * Math.sqrt(acts.random());
+          const out = strike.spread * Math.sqrt(acts.random());
           const angle = acts.random() * FULL_TURN;
-          acts.mark({ x: player.x + Math.cos(angle) * out, y: player.y + Math.sin(angle) * out }, strike.radius, strike.fuse, strike.damage, strike.kind === 'drop' ? strike.wreck : undefined);
+          const at = i === 0 ? { x: player.x, y: player.y } : i === 1 ? acts.ahead(strike.fuse) : { x: player.x + Math.cos(angle) * out, y: player.y + Math.sin(angle) * out };
+          acts.mark(at, strike.radius, strike.fuse, strike, strike.kind === 'drop' ? strike.wreck : undefined);
         }
         return;
       case 'stamp': {
@@ -191,25 +197,25 @@ export class Boss {
         for (let i = -reach; i <= reach; i++) {
           for (let j = -reach; j <= reach; j++) {
             if ((i + j + this.beat) % 2) continue;
-            acts.mark({ x: this.middle.x + i * spacing, y: this.middle.y + j * spacing }, strike.radius, strike.fuse, strike.damage);
+            acts.mark({ x: this.middle.x + i * spacing, y: this.middle.y + j * spacing }, strike.radius, strike.fuse, strike);
           }
         }
         return;
       }
       case 'cage':
-        acts.mark({ ...player }, strike.radius, strike.fuse, strike.damage);
+        acts.mark({ x: player.x, y: player.y }, strike.radius, strike.fuse, strike);
         for (let i = 0; i < strike.count; i++) {
           const angle = (i / strike.count) * FULL_TURN;
-          acts.mark({ x: player.x + Math.cos(angle) * strike.out, y: player.y + Math.sin(angle) * strike.out }, strike.radius, strike.fuse, strike.damage);
+          acts.mark({ x: player.x + Math.cos(angle) * strike.out, y: player.y + Math.sin(angle) * strike.out }, strike.radius, strike.fuse, strike);
         }
         return;
       case 'veil':
         this.veil = { speed: strike.speed * (acts.random() < 0.5 ? 1 : -1), left: strike.seconds };
         return;
       case 'sweep': {
-        const { arms, turn, aim, seconds, width, damage } = strike;
+        const { arms, turn, aim, seconds, width, damage, ailment } = strike;
         // The player starts right between two of them.
-        this.beams = { angle: toPlayer + Math.PI / arms, arms, turn: this.sweeps++ % 2 ? -turn : turn, aim, left: seconds, width, damage };
+        this.beams = { angle: toPlayer + Math.PI / arms, arms, turn: this.sweeps++ % 2 ? -turn : turn, aim, left: seconds, width, blow: { damage, ailment } };
         return;
       }
       case 'haul':
@@ -220,7 +226,7 @@ export class Boss {
         const out = body.radius + strike.step * (this.beat + 0.5);
         for (let i = 0; i < strike.arms; i++) {
           const angle = this.angle + (i / strike.arms) * FULL_TURN;
-          acts.mark({ x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out }, strike.radius, strike.fuse, strike.damage);
+          acts.mark({ x: body.x + Math.cos(angle) * out, y: body.y + Math.sin(angle) * out }, strike.radius, strike.fuse, strike);
         }
         return;
       }
@@ -267,7 +273,7 @@ export class Boss {
       const aside = Math.abs(toY * Math.cos(angle) - toX * Math.sin(angle));
       if (ahead < 0 || aside > beams.width / 2 + PLAYER_RADIUS) continue;
       this.seared = BEAM_EVERY;
-      acts.hurt(beams.damage);
+      acts.strike(beams.blow);
       return;
     }
   }

@@ -1,8 +1,11 @@
-import { type Application, type Container, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
+import { type Application, BitmapText, type Container, Graphics, Particle, ParticleContainer, Sprite, Texture } from 'pixi.js';
+import { AILMENT_LOOKS } from '../ailment-look.ts';
 import { AIM_SECONDS, type Battle, type BattleStep, type Enemy, ENEMY_SHOT_RADIUS } from '../sim/combat/battle.ts';
+import { type Ailment, AILMENTS, type Blow } from '../sim/content/ailments.ts';
 import { BOSS_KINDS, type FoeKind, FOES, isBoss } from '../sim/content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { ArenaView, CHILLED, OFFSCREEN, PLAYER_COLOR, polygon } from './arena-view.ts';
+import { IconLayer } from './icon-layer.ts';
 import { type Burst, paceAfter, type SlowMotion, Sparks } from './sparks.ts';
 import { glowDot, glowShape, streak, TEXTURE_SCALE } from './textures.ts';
 
@@ -85,6 +88,17 @@ interface Finale {
   crackles: number;
 }
 
+/** What a blow did, rising from the player. */
+interface Cry {
+  text: BitmapText;
+  /** How far up it starts. */
+  above: number;
+  age: number;
+}
+const CRY_SECONDS = 1.1;
+/** Size of the icons above the player, and how high they hang. */
+const ICON = { size: 26, above: 74 };
+
 interface Pop {
   x: number;
   y: number;
@@ -117,6 +131,10 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
   /** A red tint over the whole screen. Rises and fades smoothly, so it never flickers. */
   private readonly hurtTint = new Sprite(Texture.WHITE);
   private pain = 0;
+  /** What the player is suffering from, drawn on and above them. */
+  private readonly woes = new Graphics();
+  private readonly badges = new IconLayer();
+  private cries: Cry[] = [];
   private readonly sparks = new Sparks(MOST_SPARKS);
   private readonly sparkPool: Particle[];
   private finale: Finale | null = null;
@@ -137,10 +155,15 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     this.sparkPool = this.pool(this.keep(streak(22, 4)), MOST_SPARKS, this.world, 'add');
     // Just above whatever they fly off.
     this.world.setChildIndex(this.world.children[this.world.children.length - 1], this.world.getChildIndex(this.targets) + 1);
-    this.world.addChild(this.bubble, this.healthBar);
+    this.world.addChild(this.bubble, this.healthBar, this.woes, this.badges.container);
     this.hurtTint.tint = HURT_COLOR;
     this.flare.alpha = 0;
     app.stage.addChild(this.hurtTint, this.flare, this.markers);
+  }
+
+  override destroy(): void {
+    super.destroy();
+    this.badges.destroy();
   }
 
   override record(result: BattleStep): void {
@@ -181,8 +204,15 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       this.jolt(0.8);
       this.slow(FALL_SLOWED);
     }
+    for (const blow of result.blows) this.reel(blow);
     if (result.hurt > 4) this.jolt(result.hurt / 45);
-    for (const mark of result.landed) this.addWave(mark.radius, mark.damage === 0 ? STEAM : mark.share ? SHARED_DANGER : DANGER, mark);
+    for (const mark of result.landed) {
+      this.addWave(mark.radius, mark.damage === 0 ? STEAM : mark.share ? SHARED_DANGER : DANGER, mark);
+      if (!mark.ailment) continue;
+      const { color } = AILMENT_LOOKS[mark.ailment];
+      this.addWave(mark.radius * 0.6, color, mark);
+      this.sparks.add({ x: mark.x, y: mark.y, count: 8, color, speed: 420, seconds: 0.45, size: 1 });
+    }
     for (const radius of result.pulses) this.addWave(radius, BUBBLE_COLOR);
     if (this.arena.shield.caught) this.caught = 1;
     this.pain = Math.min(1, this.pain + result.hurt / 25);
@@ -200,6 +230,28 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
 
   protected burst(burst: Burst): void {
     this.sparks.add(burst);
+  }
+
+  /** Nobody should have to wonder whether that hurt. */
+  private reel({ damage, ailment }: Blow): void {
+    const { player } = this.arena;
+    const color = ailment ? AILMENT_LOOKS[ailment].color : HURT_COLOR;
+    this.jolt(0.6);
+    this.addWave(70, color);
+    this.sparks.add({ ...player, count: 22, color, speed: 520, seconds: 0.6, size: 1.2 });
+    const took = ailment !== undefined && this.arena.ailments.has(ailment);
+    if (took) this.cry(AILMENTS[ailment].name, color, 20, 0);
+    this.cry(`−${Math.round(damage)}`, 0xff6a7c, 30, took ? 27 : 0);
+  }
+
+  private cry(words: string, color: number, size: number, above: number): void {
+    const text = new BitmapText({ text: words, anchor: 0.5, style: { fontFamily: 'system-ui, sans-serif', fontSize: 40, fontWeight: '700', fill: 0xffffff } });
+    text.tint = color;
+    text.scale.set(size / 40);
+    // Only the latest, as two would cover each other.
+    if (above === 0) for (const cry of this.cries.splice(0)) cry.text.destroy();
+    this.world.addChild(text);
+    this.cries.push({ text, above, age: 0 });
   }
 
   private slow(motion: SlowMotion): void {
@@ -245,6 +297,7 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     this.flare.alpha = Math.max(0, this.flare.alpha - real * 1.1);
     this.flare.setSize(this.app.screen.width, this.app.screen.height);
     this.drawBubble(elapsed);
+    this.drawWoes(elapsed);
     this.drawHealth();
     this.markers.clear();
     this.drawMarkers();
@@ -264,11 +317,13 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       const { guards } = FOES[kind];
       if (guards) g.circle(x, y, guards.reach).fill({ color: GUARDED, alpha: 0.05 }).stroke({ width: 2, color: GUARDED, alpha: 0.4 });
     }
-    for (const { x, y, radius, fuse, left, share } of marks) {
+    for (const { x, y, radius, fuse, left, share, ailment } of marks) {
       const color = share ? SHARED_DANGER : DANGER;
       // Fills up until it goes off.
       g.circle(x, y, radius).fill({ color, alpha: 0.1 }).stroke({ width: 2.5, color, alpha: 0.8 });
       g.circle(x, y, radius * (1 - left / fuse)).fill({ color, alpha: 0.22 });
+      // What it will do to you.
+      if (ailment) this.signs.put(AILMENT_LOOKS[ailment].icon, x, y, Math.min(44, radius * 0.7), AILMENT_LOOKS[ailment].color, 0.5 + 0.5 * (1 - left / fuse));
     }
     if (!boss) return;
     const { x, y, radius } = boss.body;
@@ -297,6 +352,8 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       g.poly([...corner(0, radius), ...corner(far, radius), ...corner(far, -radius), ...corner(0, -radius)])
         .fill({ color: DANGER, alpha: 0.12 })
         .stroke({ width: 2.5, color: DANGER, alpha: 0.8 });
+      const { icon, color } = AILMENT_LOOKS[charge.ailment];
+      for (const share of [0.4, 0.8]) this.signs.put(icon, x + toX * far * share, y + toY * far * share, 40, color, 0.9);
     }
     // Closes in until the attack starts.
     // The longer ago it overloaded, the wider its glow.
@@ -413,7 +470,19 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
     const { player, shield, health } = this.arena;
     this.caught = Math.max(0, this.caught - elapsed * 5);
     this.bubble.clear();
-    const alpha = Math.max(shield.pipeline.room * 0.4, this.caught * 0.9);
+    if (shield.down && health > 0) {
+      // In pieces, drifting apart.
+      const away = BUBBLE_RADIUS + 4 + 10 * (1 - this.arena.ailments.share('strip'));
+      for (let i = 0; i < 6; i++) {
+        const angle = (i / 6) * Math.PI * 2 + this.time * 0.6;
+        this.bubble
+          .moveTo(player.x + Math.cos(angle) * away, player.y + Math.sin(angle) * away)
+          .arc(player.x, player.y, away, angle, angle + 0.45)
+          .stroke({ width: 3, color: HURT_COLOR, alpha: 0.75 });
+      }
+      return;
+    }
+    const alpha = Math.max(shield.room * 0.4, this.caught * 0.9);
     if (alpha === 0 || health === 0) return;
     this.bubble
       .circle(player.x, player.y, BUBBLE_RADIUS + this.caught * 3)
@@ -428,6 +497,79 @@ export abstract class BattleView<B extends Battle = Battle> extends ArenaView<B>
       .moveTo(player.x, player.y - reach)
       .arc(player.x, player.y, reach, top, top + charge * Math.PI * 2)
       .stroke({ width: 3, color: 0xffffff, alpha: 0.7 });
+  }
+
+  /** Above the player, one icon for each ailment with a ring that runs out, and something on the ship itself. */
+  private drawWoes(elapsed: number): void {
+    const { player, ailments, health } = this.arena;
+    const g = this.woes.clear();
+    this.badges.clear();
+    this.cries = this.cries.filter((cry) => {
+      cry.age += elapsed;
+      cry.text.position.set(player.x, player.y - ICON.above - 32 - cry.above - cry.age * 20);
+      cry.text.alpha = Math.min(1, (CRY_SECONDS - cry.age) * 4);
+      if (cry.age < CRY_SECONDS) return true;
+      cry.text.destroy();
+      return false;
+    });
+    this.player.tint = ailments.has('stun') ? 0x8a86a0 : ailments.has('slow') ? CHILLED : ailments.has('burn') ? BURNING : 0xffffff;
+    if (health === 0) return;
+    const { list } = ailments;
+    list.forEach((kind, i) => {
+      const { icon, color } = AILMENT_LOOKS[kind];
+      const x = player.x + (i - (list.length - 1) / 2) * (ICON.size + 14);
+      const y = player.y - ICON.above;
+      const radius = ICON.size * 0.72;
+      const top = -Math.PI / 2;
+      g.circle(x, y, radius).fill({ color: 0x0c0a10, alpha: 0.75 });
+      g.moveTo(x, y - radius).arc(x, y, radius, top, top + ailments.share(kind) * Math.PI * 2).stroke({ width: 3.5, color });
+      this.badges.put(icon, x, y, ICON.size * 0.85, color);
+      this.drawWoe(g, kind, ailments.share(kind));
+    });
+  }
+
+  private drawWoe(g: Graphics, kind: Ailment, left: number): void {
+    const { x, y } = this.arena.player;
+    const { color } = AILMENT_LOOKS[kind];
+    const { time } = this;
+    switch (kind) {
+      case 'stun':
+        // Stars going around its head.
+        for (let i = 0; i < 4; i++) {
+          const angle = time * 7 + (i * Math.PI) / 2;
+          g.star(x + Math.cos(angle) * 30, y - 10 + Math.sin(angle) * 11, 5, 6.5, 3).fill({ color });
+        }
+        return;
+      case 'dizzy': {
+        // Swings back along with the steering.
+        for (const [turn, reach] of [[0, 34], [Math.PI, 34], [Math.PI / 2, 46], [-Math.PI / 2, 46]]) {
+          const from = turn + time * 5;
+          g.moveTo(x + Math.cos(from) * reach, y + Math.sin(from) * reach).arc(x, y, reach, from, from + 1.1).stroke({ width: 3, color, alpha: 0.35 + 0.5 * left, cap: 'round' });
+        }
+        return;
+      }
+      case 'burn':
+        for (let i = 0; i < 7; i++) {
+          const angle = (i / 7) * Math.PI * 2;
+          const flame = 8 + 4 * Math.sin(time * 15 + i * 2.1);
+          const [fx, fy] = [x + Math.cos(angle) * 15, y + Math.sin(angle) * 12 + 6];
+          g.poly([fx - flame * 0.5, fy, fx, fy - flame * 1.9, fx + flame * 0.5, fy]).fill({ color: i % 2 ? BURNING : 0xff6a2c, alpha: 0.8 });
+        }
+        return;
+      case 'slow':
+        for (let i = 0; i < 6; i++) {
+          const angle = (i / 6) * Math.PI * 2 + 0.3;
+          const [toX, toY] = [Math.cos(angle), Math.sin(angle)];
+          g.poly([x + toX * 34, y + toY * 34, x + toX * 20 - toY * 7, y + toY * 20 + toX * 7, x + toX * 20 + toY * 7, y + toY * 20 - toX * 7]).fill({ color, alpha: 0.3 + 0.4 * left });
+        }
+        return;
+      case 'jam': {
+        // Where its gun would flash.
+        const { aim } = this.arena.player;
+        const [atX, atY] = [x + Math.cos(aim) * 24, y + Math.sin(aim) * 24];
+        for (const side of [-1, 1]) g.moveTo(atX - 8, atY - 8 * side).lineTo(atX + 8, atY + 8 * side).stroke({ width: 4, color: HURT_COLOR, cap: 'round' });
+      }
+    }
   }
 
   /** Under the player, where it can be read without looking away from the fight. */

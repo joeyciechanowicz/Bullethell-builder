@@ -37,6 +37,15 @@ export const SOUNDS = {
   shield: sound(0.18, 0.1, { wave: 'sine', hz: [1320, 1250], seconds: 0.2 }, { wave: 'sine', hz: 1980, seconds: 0.14, volume: 0.4 }),
   hurt: sound(0.45, 0.16, { wave: 'saw', hz: [220, 70], seconds: 0.24, filter: { keep: 'low', hz: 900 } }, { wave: 'noise', seconds: 0.12, volume: 0.7, filter: { keep: 'low', hz: 700 } }),
   slam: sound(0.4, 0.1, { wave: 'sine', hz: [95, 34], seconds: 0.5 }, { wave: 'triangle', hz: [380, 80], seconds: 0.24, volume: 0.8 }, { wave: 'noise', seconds: 0.28, volume: 0.6, filter: { keep: 'low', hz: [900, 110] } }),
+  // A blow that got through, and what it left behind.
+  blow: sound(0.6, 0.2, { wave: 'sine', hz: [150, 38], seconds: 0.4 }, { wave: 'triangle', hz: [480, 95], seconds: 0.2, volume: 0.9 }, { wave: 'noise', seconds: 0.22, volume: 0.9, filter: { keep: 'low', hz: [2600, 200] } }),
+  stun: sound(0.22, 0.5, { wave: 'sine', hz: [2100, 2060], seconds: 1, decay: 1 }, { wave: 'sine', hz: [2790, 2750], seconds: 0.8, volume: 0.5 }),
+  strip: sound(0.34, 0.5, { wave: 'noise', seconds: 0.3, filter: { keep: 'high', hz: 3200 } }, { wave: 'triangle', hz: [1900, 420], seconds: 0.35, volume: 0.8 }, { wave: 'triangle', hz: [2500, 700], at: 0.07, seconds: 0.25, volume: 0.5 }),
+  dizzy: sound(0.3, 0.5, { wave: 'triangle', hz: [620, 300], seconds: 0.3 }, { wave: 'triangle', hz: [300, 640], at: 0.28, seconds: 0.3 }, { wave: 'triangle', hz: [640, 260], at: 0.56, seconds: 0.4 }),
+  burn: sound(0.32, 0.5, { wave: 'noise', seconds: 0.7, attack: 0.05, filter: { keep: 'band', hz: [700, 1900] } }, { wave: 'saw', hz: [140, 320], seconds: 0.35, volume: 0.35, filter: { keep: 'low', hz: 900 } }),
+  slow: sound(0.28, 0.5, { wave: 'sine', hz: [1560, 2640], seconds: 0.3 }, { wave: 'sine', hz: [2340, 3520], at: 0.06, seconds: 0.3, volume: 0.6 }, { wave: 'noise', seconds: 0.25, volume: 0.4, filter: { keep: 'high', hz: 5000 } }),
+  jam: sound(0.34, 0.5, { wave: 'square', hz: 190, seconds: 0.07, filter: { keep: 'low', hz: 1500 } }, { wave: 'square', hz: 165, at: 0.11, seconds: 0.07, filter: { keep: 'low', hz: 1500 } }, { wave: 'square', hz: 120, at: 0.22, seconds: 0.16, filter: { keep: 'low', hz: 1200 } }),
+  blind: sound(0.3, 0.5, { wave: 'noise', seconds: 0.5, filter: { keep: 'high', hz: [6000, 1500] } }, { wave: 'sine', hz: [1200, 260], seconds: 0.6, volume: 0.7 }),
   roar: sound(0.55, 1, { wave: 'saw', hz: [82, 50], seconds: 1.3, attack: 0.2, decay: 1, filter: { keep: 'low', hz: [260, 900] } }, { wave: 'saw', hz: [86, 52], seconds: 1.3, attack: 0.2, decay: 1, volume: 0.8, filter: { keep: 'low', hz: [260, 800] } }),
   'boss down': sound(0.85, 2,
     // Cracks, faster and louder, and then all of it.
