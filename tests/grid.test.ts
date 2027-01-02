@@ -43,7 +43,7 @@ describe('connections', () => {
   it('warns about loose ends', () => {
     expect(layoutWarnings(loopGun(), MODULES)).toEqual([]);
     const messages = layoutWarnings(layout([['feeder', 0, 0]]), MODULES).map((w) => w.message);
-    expect(messages).toEqual(['This gun has no barrel', 'Bullet feeder has an output that leads nowhere']);
+    expect(messages).toEqual(['No barrel', 'Bullet feeder: open output']);
   });
 });
 

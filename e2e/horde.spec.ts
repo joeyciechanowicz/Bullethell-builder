@@ -16,19 +16,19 @@ test('a horde can be chosen, fought and cleared, then fought again', async ({ pa
   await page.getByRole('button', { name: 'Swarm', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Fight 140' })).toBeVisible();
   await setNumber(page, 'Swarmers', 0);
-  await expect(page.getByRole('button', { name: 'Add some enemies first' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Fight 0' })).toBeDisabled();
   await setNumber(page, 'Swarmers', 2);
-  await setNumber(page, 'Toughness', 0.5);
+  await setNumber(page, 'Enemy health', 0.5);
   await page.getByRole('button', { name: 'Fight 2' }).click();
   await page.locator('[data-testid=arena][data-player]').waitFor();
   expect(await left(page)).toBe(2);
 
   // The gun deals with them by itself.
   const result = page.getByRole('region', { name: 'Result' });
-  await expect(result).toContainText('Horde cleared', FIGHT);
+  await expect(result).toContainText('Cleared', FIGHT);
   await expect(result).toContainText('2 of 2');
 
-  await result.getByRole('button', { name: 'Fight again' }).click();
+  await result.getByRole('button', { name: 'Again' }).click();
   await expect(result).toHaveCount(0);
   await expect.poll(() => left(page)).toBe(2);
   await page.keyboard.press('Escape');
@@ -48,9 +48,9 @@ test('losing says so, and the horde is remembered', async ({ page }) => {
   await page.getByRole('button', { name: 'Fight 400' }).click();
   // Standing still, which no starter gun survives.
   const result = page.getByRole('region', { name: 'Result' });
-  await expect(result).toContainText('You were overwhelmed', FIGHT);
+  await expect(result).toContainText('You died', FIGHT);
 
-  await result.getByRole('button', { name: 'Change horde' }).click();
+  await result.getByRole('button', { name: 'Change' }).click();
   await expect(page.getByRole('slider', { name: 'Swarmers' })).toHaveValue('400');
   await page.keyboard.press('Escape');
   await page.reload();

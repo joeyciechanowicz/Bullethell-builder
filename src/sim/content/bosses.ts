@@ -62,7 +62,6 @@ export type BossKind = 'sentry' | 'brood' | 'hive' | 'bellows' | 'governor' | 'k
 
 export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
   sentry: {
-    hint: 'It hardly moves, and fires slow rings and fans. Slip through the gaps',
     radius: 42,
     speed: 30,
     health: 2000,
@@ -75,7 +74,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   brood: {
-    hint: 'It lays new nests as you fight. Clear them, or be swamped',
     radius: 50,
     speed: 50,
     health: 2100,
@@ -89,7 +87,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   hive: {
-    hint: 'It calls swarms to its side. Bring something that hits many at once',
     radius: 54,
     speed: 45,
     health: 20000,
@@ -105,7 +102,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   bellows: {
-    hint: 'It breathes in and drags you close, then sets off the ground around it. Run before it does',
     radius: 50,
     speed: 40,
     health: 2700,
@@ -120,7 +116,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   governor: {
-    hint: 'It sends walls of shots at you. Each has one gap, and you have to be in it',
     radius: 48,
     speed: 35,
     health: 2800,
@@ -134,7 +129,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   kiln: {
-    hint: 'It sets the ground off under you. Travel light, or bring a strong shield',
     radius: 50,
     speed: 40,
     health: 31000,
@@ -149,7 +143,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   crane: {
-    hint: 'It drops wrecks on you, and fires more than you can dodge. Hide behind what it dropped',
     radius: 52,
     speed: 38,
     health: 1900,
@@ -164,7 +157,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   foreman: {
-    hint: 'It moves the floor under you while it stamps every other square. Bulwarks come to armour it',
     radius: 48,
     speed: 40,
     health: 1450,
@@ -180,7 +172,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   ram: {
-    hint: 'It is armoured, and charges at you. Bring heavy hits or burn',
     radius: 46,
     speed: 60,
     health: 15500,
@@ -195,7 +186,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   glacier: {
-    hint: 'It rings you in. Get off the middle, but stop before the edge',
     radius: 54,
     speed: 36,
     health: 2100,
@@ -210,7 +200,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   lantern: {
-    hint: 'It puts out its light and moves around you. Hits and fire give it away',
     radius: 44,
     speed: 50,
     health: 1900,
@@ -226,7 +215,6 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
     ],
   },
   heart: {
-    hint: 'It knows what the other wardens knew, and never moves. Keep ahead of its beams',
     radius: 66,
     speed: 0,
     health: 19000,

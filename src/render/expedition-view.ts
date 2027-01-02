@@ -1,11 +1,11 @@
-import { type Application, BitmapText, Container, Graphics } from 'pixi.js';
+import { type Application, Container, Graphics, GraphicsPath } from 'pixi.js';
+import { ICONS } from '../icons.ts';
 import { LOOKS } from '../level-look.ts';
 import { channelState, type Expedition, type ExpeditionStep, type Pickup } from '../sim/combat/expedition.ts';
 import type { EnemyKind } from '../sim/content/enemies.ts';
 import { BELT, CART, CHANNEL, CRATE_REACH, CRATE_SECONDS, DARK, EXIT_REACH, EXIT_SECONDS, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../sim/content/expedition.ts';
 import type { Prize } from '../sim/content/loot.ts';
 import { createRandom } from '../sim/random.ts';
-import { STORY } from '../story.ts';
 import { createApp } from './app.ts';
 import { GROUND } from './arena-view.ts';
 import { BattleView } from './battle-view.ts';
@@ -284,16 +284,14 @@ function ground(run: Expedition): Container {
   const g = new Graphics();
   all.addChild(g);
   const colors = LOOKS[haul.level].colors;
-  const { parts } = STORY.levels[haul.level];
-  const border = (name: string, line: number, color: number) => {
+  /** A line across the ground, with a sign on it here and there. */
+  const border = (sign: string, line: number, color: number) => {
     g.moveTo(0, line).lineTo(size.width, line).stroke({ width: 5, color, alpha: 0.6 });
     for (const x of [0.2, 0.5, 0.8]) {
-      const text = new BitmapText({ text: name, style: { fontFamily: 'sans-serif', fontSize: 34, fill: '#ffffff' } });
-      text.tint = color;
-      text.alpha = 0.7;
-      text.anchor.set(0.5, 1);
-      text.position.set(size.width * x, line - 10);
-      all.addChild(text);
+      const mark = new Graphics().path(new GraphicsPath(sign)).stroke({ width: 2, color, alpha: 0.7, cap: 'round', join: 'round' });
+      mark.scale.set(2);
+      mark.position.set(size.width * x - 24, line - 58);
+      all.addChild(mark);
     }
   };
   level.stretches.forEach((_, zone) => {
@@ -301,11 +299,14 @@ function ground(run: Expedition): Container {
     g.rect(0, line - level.length, size.width, level.length).fill({ color: colors[zone], alpha: 0.05 });
   });
   scenery(g, run, (y) => colors[run.zoneAt(y)]);
-  for (const zone of [1, 2]) border(parts[zone], size.height - zone * level.length, colors[zone]);
+  for (const zone of [1, 2]) border(chevrons(zone), size.height - zone * level.length, colors[zone]);
   g.rect(0, 0, size.width, LAIR_HEIGHT).fill({ color: LAIR, alpha: 0.06 });
-  border('The lair', LAIR_HEIGHT, LAIR);
+  border(ICONS.skull, LAIR_HEIGHT, LAIR);
   return all;
 }
+
+/** One more for each stretch further in, drawn in a square of 24. */
+const chevrons = (count: number) => Array.from({ length: count }, (_, i) => `M5 ${21 - i * 8}l7-7 7 7`).join('');
 
 const hexagon = (x: number, y: number, radius: number) =>
   Array.from({ length: 6 }, (_, i) => [x + Math.cos((i * Math.PI) / 3) * radius, y + Math.sin((i * Math.PI) / 3) * radius]).flat();

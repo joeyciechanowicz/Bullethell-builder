@@ -40,8 +40,6 @@ export interface BossLoot {
 
 export interface LevelDef {
   cluster: ClusterId;
-  /** What sets it apart, for the star map. */
-  hint: string;
   width: number;
   /** How far it is through each stretch. */
   length: number;
@@ -86,7 +84,6 @@ const HEART: readonly ModuleId[] = ['resonator', 'heat-engine', 'shatter'];
 export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   plain: {
     cluster: 'swarms',
-    hint: 'Open ground, and room to run',
     width: 1500,
     length: 7000,
     stretches: [
@@ -99,7 +96,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   nests: {
     cluster: 'swarms',
-    hint: 'Each stretch has a nest that never stops spawning. The lair stays shut until all three are gone',
     width: 1300,
     length: 6200,
     stretches: [
@@ -113,7 +109,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   swarm: {
     cluster: 'swarms',
-    hint: 'Narrow and crowded. Carriers burst into swarmers when they die',
     width: 1000,
     length: 5000,
     stretches: [
@@ -126,7 +121,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   ash: {
     cluster: 'heat',
-    hint: 'Vents erupt under anyone, enemies too. Guns cool a third slower in this heat',
     width: 1400,
     length: 5600,
     stretches: [
@@ -141,7 +135,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   pipes: {
     cluster: 'heat',
-    hint: 'Narrow. Stand by three valves until they open, and expect company. The lair stays shut until then',
     width: 950,
     length: 5000,
     stretches: [
@@ -155,7 +148,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   forge: {
     cluster: 'heat',
-    hint: 'Molten channels cross the way and flare up by turns. They burn enemies too. Guns cool a third slower',
     width: 1200,
     length: 5200,
     stretches: [
@@ -170,7 +162,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   yard: {
     cluster: 'iron',
-    hint: 'Wrecks stop every shot, yours and theirs. Bulwarks armour everyone near them, so kill those first',
     width: 1300,
     length: 5400,
     stretches: [
@@ -184,7 +175,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   belts: {
     cluster: 'iron',
-    hint: 'Belts carry you, your enemies and loot towards a press at one end. It crushes whoever is under it',
     width: 1200,
     length: 5200,
     stretches: [
@@ -198,7 +188,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   press: {
     cluster: 'iron',
-    hint: 'Carts charge at wherever you are. Step aside, and let your enemies take the hit',
     width: 1400,
     length: 5400,
     stretches: [
@@ -212,7 +201,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   ice: {
     cluster: 'deep',
-    hint: 'You go faster on ice, but slide, and so do they. Snow gives you grip. Guns cool half as fast again',
     width: 1400,
     length: 5400,
     stretches: [
@@ -227,7 +215,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   dark: {
     cluster: 'deep',
-    hint: 'Your gun only aims at what you can see: whoever is near, on fire, or was just hit',
     width: 1200,
     length: 5000,
     stretches: [
@@ -241,7 +228,6 @@ export const LEVELS: Readonly<Record<LevelId, LevelDef>> = {
   },
   heart: {
     cluster: 'deep',
-    hint: 'Each beat sends a wave down the level, with one gap. It hits whoever is not in it, enemies too',
     width: 1300,
     length: 5600,
     stretches: [

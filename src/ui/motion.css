@@ -620,7 +620,31 @@ button:has(> .ready-dot) {
   }
 }
 
-.meter i {
+/* Up, then left, then right, as a thumb would. */
+@keyframes push {
+  0%,
+  30%,
+  60%,
+  90%,
+  100% {
+    transform: none;
+  }
+
+  15% {
+    transform: translateY(-22px);
+  }
+
+  45% {
+    transform: translate(-16px, -16px);
+  }
+
+  75% {
+    transform: translate(16px, -16px);
+  }
+}
+
+.meter i,
+.gauge i {
   transition: width 0.25s;
 }
 

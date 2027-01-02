@@ -5,6 +5,7 @@ import { LOOT_MODULES } from '../sim/content/levels.ts';
 import { tierOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { gainText, Grade, TIER_NAMES } from './grades.tsx';
+import { Scrap } from './Icon.tsx';
 import { HoldButton } from './HoldButton.tsx';
 import { Moment, type MomentProps } from './Moment.tsx';
 import { ModulePicture } from './Palette.tsx';
@@ -47,9 +48,8 @@ export function Workshop({ loot, first, onLoot }: WorkshopProps) {
   return (
     <>
       {moment && <Moment {...moment} onDone={() => setMoment(null)} />}
-      <p class="quiet">Duplicates you bring home fill a module's bar. A full bar and some scrap add a star. Tap a module to see what it does.</p>
-      <p>
-        <b data-testid="scrap">{loot.scrap}</b> scrap
+      <p class="chips">
+        <Scrap value={loot.scrap} testid="scrap" />
       </p>
       <ul class="workshop-list" aria-label="Your modules">
         {order.map((id) => (
@@ -103,19 +103,21 @@ function Row({ module, loot, raised, asked, onAsk, onCharge, onUpgrade }: RowPro
       </button>
       {step && (
         <HoldButton label={`Upgrade ${name}`} disabled={!canTake(loot, step)} seconds={seconds} onCharge={(on) => (setCharging(on), on && onCharge())} onDone={onUpgrade}>
-          {newTier ? `To ${tierOf(step.to)}` : 'Upgrade'}
-          <small>{step.scrap} scrap</small>
+          {newTier ? TIER_NAMES[tierOf(step.to)] : '+1★'}
+          <small>
+            <Scrap value={step.scrap} class={loot.scrap < step.scrap ? 'short' : ''} />
+          </small>
         </HoldButton>
       )}
       {asked && <p>{description}</p>}
       {step && <progress aria-label={`Duplicates for ${name}`} value={step.progress} max={1} />}
-      <small class="status">{step ? status(loot, module, step) : `As good as it gets: ${gainText(module, grade)}`}</small>
+      <small class="status">{step ? status(module, grade, step) : `Max: ${gainText(module, grade)}`}</small>
     </Tile>
   );
 }
 
-function status(loot: Loot, module: ModuleId, step: Step): string {
-  if (step.short.length > 0) return `Needs ${step.short.map(({ tier, count }) => `${count} more ${tier}`).join(', or ')}`;
-  if (loot.scrap < step.scrap) return `Needs ${step.scrap - loot.scrap} more scrap`;
-  return `Ready: ${gainText(module, step.to)} than new`;
+/** The duplicates still missing, or else what the upgrade would change. */
+function status(module: ModuleId, grade: number, step: Step): string {
+  if (step.short.length > 0) return `Needs ${step.short.map(({ tier, count }) => `${count} ${tier}`).join(' or ')}`;
+  return gainText(module, grade, step.to);
 }

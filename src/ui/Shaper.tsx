@@ -4,7 +4,8 @@ import { type Loot, resetTerms, traitCost } from '../sim/collection.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { TRAIT_COSTS, TRAIT_IDS, traitName, TRAITS } from '../sim/content/traits.ts';
 import type { Trait } from '../sim/pipeline/types.ts';
-import { coresText, countTraits, scrapText, traitText } from './grades.tsx';
+import { countTraits, traitText } from './grades.tsx';
+import { Amount, Cores, Icon, Pips } from './Icon.tsx';
 import { HoldButton } from './HoldButton.tsx';
 import { Moment, type MomentProps } from './Moment.tsx';
 import { ModulePicture } from './Palette.tsx';
@@ -28,7 +29,13 @@ interface ShaperProps {
 export function Shaper({ have, traits, purse, first, onAdd, onReset }: ShaperProps) {
   const list = LEGENDARIES.filter((id) => have.includes(id));
   const [picked, setPicked] = useState(first && list.includes(first) ? first : list[0]);
-  if (!picked) return <p>Bosses leave legendary modules. Your first win is sure to bring one, and cores then upgrade it here.</p>;
+  if (!picked) {
+    return (
+      <p class="chips">
+        <Icon name="boss" /> Dropped by bosses
+      </p>
+    );
+  }
   return (
     <>
       {list.length > 1 && (
@@ -67,23 +74,26 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
   const def = MODULES[module];
   const cost = traitCost(traits);
   const terms = resetTerms(traits);
-  const lacking = purse && cost !== null ? Math.max(0, cost - purse.cores) : 0;
   return (
     <>
       {moment && <Moment {...moment} onDone={() => setMoment(null)} />}
       <div class="shaper-top">
         <h3 class="tier-legendary" data-testid="shaped-name">{traitName(def, traits)}</h3>
-        <span>
-          {traits.length} of {TRAIT_COSTS.length} upgrades{purse && <>, <b data-testid="cores">{purse.cores}</b> {purse.cores === 1 ? 'core' : 'cores'}</>}
+        <span class="chips">
+          <Pips full={traits.length} of={TRAIT_COSTS.length} />
+          {purse && <Cores value={purse.cores} testid="cores" />}
         </span>
       </div>
       <p class="shaper-about">{def.description}</p>
       {resetting ? (
         <div class="shaper-reset">
-          <p>
-            {purse ? `This takes off every upgrade for ${scrapText(terms.scrap)}, and gives back ${terms.cores} of the ${coresText(terms.spent)} it took.` : 'This takes off every upgrade.'}
-            {purse && purse.scrap < terms.scrap && ` You have ${scrapText(purse.scrap)}.`}
-          </p>
+          <p>Remove all upgrades?</p>
+          {purse && (
+            <p class="chips">
+              <Amount icon="scrap" value={`−${terms.scrap.toLocaleString('en')}`} label="scrap" class={purse.scrap < terms.scrap ? 'short' : ''} />
+              <Amount icon="core" value={`+${terms.cores} of ${terms.spent}`} label="cores" />
+            </p>
+          )}
           <button
             type="button"
             disabled={purse !== null && purse.scrap < terms.scrap}
@@ -92,15 +102,15 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
               onReset();
             }}
           >
-            Take them off
+            Reset
           </button>
           <button type="button" onClick={() => setResetting(false)}>
-            Keep them
+            Cancel
           </button>
         </div>
       ) : (
         <>
-          <div class="shaper-choices" role="group" aria-label={cost === null ? 'What it has' : 'What to improve'}>
+          <div class="shaper-choices" role="group" aria-label="Upgrades">
             {TRAIT_IDS.map((trait) => {
               const times = countTraits(traits, trait);
               const row = (shown: number) => (
@@ -128,16 +138,15 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
               );
             })}
           </div>
-          {purse && cost !== null && <p class="quiet">Choices last. Try them in the test lab first</p>}
           {traits.length > 0 && (
             <button type="button" onClick={() => setResetting(true)}>
-              Start over
+              Reset
             </button>
           )}
           {cost !== null && (
             <div class="dialog-action">
               <HoldButton
-                disabled={choice === null || lacking > 0}
+                disabled={choice === null || (purse !== null && purse.cores < cost)}
                 seconds={HOLD}
                 onCharge={setCharging}
                 onDone={() => {
@@ -147,8 +156,8 @@ function Shape({ module, traits, purse, onAdd, onReset }: ShapeProps) {
                   setChoice(null);
                 }}
               >
-                {choice ? `Make it ${traitName(def, [...traits, choice])}` : 'Choose what to improve'}
-                {purse && <small>{lacking > 0 ? `Takes ${cost}, so ${coresText(lacking)} more` : coresText(cost)}</small>}
+                {choice ? traitName(def, [...traits, choice]) : 'Pick one'}
+                {purse && <Cores value={cost} class={purse.cores < cost ? 'short' : ''} />}
               </HoldButton>
             </div>
           )}

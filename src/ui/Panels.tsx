@@ -1,12 +1,14 @@
 import type { ComponentChildren } from 'preact';
-import { BENCH_SECONDS, type BenchResult, type ShieldBenchResult } from '../sim/bench.ts';
+import type { BenchResult, ShieldBenchResult } from '../sim/bench.ts';
 import { DEFAULT_GATE_THRESHOLD, isLegendary, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ELEMENT_NAMES } from '../sim/content/effects.ts';
 import { moduleDef, placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
 import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
+import { Amount } from './Icon.tsx';
 import { countTraits, gainText, Grade, TierName, traitText } from './grades.tsx';
 
-const SIDES = ['up', 'right', 'down', 'left'];
+const SIDES = ['up', 'right', 'down', 'left'] as const;
+const ARROWS = { up: '↑', right: '→', down: '↓', left: '←' };
 
 export function nameOf(build: Build, id: string): string {
   const placement = build.placements.find((p) => p.id === id);
@@ -32,16 +34,15 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
     <section class="bench" aria-label="Bench test">
       <h2>Bench test</h2>
       <p class="bench-main">
-        <strong data-testid="dps">{Math.round(bench.damagePerSecond)}</strong> <span class="roomy-only">damage per second</span>
-        <span class="phone-only">damage/s</span>
+        <strong data-testid="dps">{Math.round(bench.damagePerSecond)}</strong> damage/s
       </p>
       {build.placements.length > 0 && (
         <div class="bench-actions">
           <button type="button" aria-label="Watch it run" onClick={onWatch}>
-            Watch<span class="roomy-only"> it run</span>
+            Watch
           </button>
           <button type="button" aria-label="Fight a horde" onClick={onFight}>
-            Fight<span class="roomy-only"> a horde</span>
+            Fight
           </button>
         </div>
       )}
@@ -56,12 +57,12 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
         <dd class="figure">
           {bench.damagePerShot.toFixed(0)} × {bench.shotsPerSecond.toFixed(1)}/s
         </dd>
-        <dt>Power used</dt>
+        <dt>Power</dt>
         <dd class={bench.batteryEmptyAt === null ? '' : 'bad'}>
           <span class="figure">
             {bench.energyPerSecond.toFixed(0)} of {suit.recharge}/s
           </span>
-          {bench.batteryEmptyAt !== null && `, battery empty after ${bench.batteryEmptyAt.toFixed(0)}s`}
+          {bench.batteryEmptyAt !== null && `, empty after ${bench.batteryEmptyAt.toFixed(0)} s`}
         </dd>
         {hot && (
           <>
@@ -81,18 +82,17 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
         )}
         {bench.overheats > 0 && (
           <>
-            <dt>Overheated</dt>
-            <dd class="bad">{times(bench.overheats)}</dd>
+            <dt>Overheats</dt>
+            <dd class="bad">{bench.overheats}</dd>
           </>
         )}
         {bench.jams > 0 && (
           <>
-            <dt>Jammed</dt>
-            <dd class="bad">{times(bench.jams)}</dd>
+            <dt>Jams</dt>
+            <dd class="bad">{bench.jams}</dd>
           </>
         )}
       </dl>
-      <p class="quiet bench-note">Trigger held for {BENCH_SECONDS} seconds</p>
       <Warnings warnings={[...warnings, ...bench.useless.map((id) => ({ placementId: id, message: uselessText(build, id) }))]} onSelect={onSelect} />
     </section>
   );
@@ -101,7 +101,7 @@ export function BenchPanel({ bench, build, suit, warnings, onSelect, onWatch, on
 /** Why a module that needs an effect or two did nothing. */
 function uselessText(build: Build, id: string): string {
   const { name, needs = [] } = moduleDef(MODULES, build.placements.find((p) => p.id === id)!);
-  return `${name} does nothing: packets need ${needs.map((n) => ELEMENT_NAMES[n]).join(' and ')} before they reach it`;
+  return `${name}: needs ${needs.map((n) => ELEMENT_NAMES[n]).join(' + ')} first`;
 }
 
 function Link({ onPress, children }: { onPress(): void; children: ComponentChildren }) {
@@ -135,9 +135,7 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
   if (build.placements.length === 0) {
     return (
       <section class="bench" aria-label="Shield test">
-        <p class="bench-empty">
-          You have no shield, so every hit reaches you. Start with a collector, or load a starter shield from Builds.
-        </p>
+        <p class="bench-empty">No shield</p>
       </section>
     );
   }
@@ -147,12 +145,11 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
     <section class="bench" aria-label="Shield test">
       <h2>Shield test</h2>
       <p class="bench-main">
-        <strong data-testid="blocked">{percent(bench.stopped)}</strong> <span class="roomy-only">of damage blocked</span>
-        <span class="phone-only">blocked</span>
+        <strong data-testid="blocked">{percent(bench.stopped)}</strong> blocked
       </p>
       <div class="bench-actions">
         <button type="button" aria-label="Fight a horde" onClick={onFight}>
-          Fight<span class="roomy-only"> a horde</span>
+          Fight
         </button>
       </div>
       <dl>
@@ -162,13 +159,13 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
         <dd>{percent(bench.brute)}</dd>
         {bench.missed > 0.005 && (
           <>
-            <dt>Not caught</dt>
+            <dt>Missed</dt>
             <dd class="bad">{percent(bench.missed)}</dd>
           </>
         )}
         {bench.sentBackPerSecond > 0 && (
           <>
-            <dt>Sent back</dt>
+            <dt>Reflected</dt>
             <dd>{bench.sentBackPerSecond.toFixed(0)}/s</dd>
           </>
         )}
@@ -178,7 +175,7 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
             <dd>{bench.pulsesPerMinute.toFixed(0)}/min</dd>
           </>
         )}
-        <dt>Power used</dt>
+        <dt>Power</dt>
         <dd class="figure">
           {bench.energyPerSecond.toFixed(0)} of {suit.recharge}/s
         </dd>
@@ -200,19 +197,14 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
         )}
         {bench.overheats > 0 && (
           <>
-            <dt>Overheated</dt>
-            <dd class="bad">{times(bench.overheats)}</dd>
+            <dt>Overheats</dt>
+            <dd class="bad">{bench.overheats}</dd>
           </>
         )}
       </dl>
-      <p class="quiet bench-note">Under heavy attack for 3 of every 6 seconds, while your gun fires</p>
       <Warnings warnings={warnings} onSelect={onSelect} />
     </section>
   );
-}
-
-function times(n: number): string {
-  return n === 1 ? 'once' : `${n} times`;
 }
 
 interface InspectorProps {
@@ -239,21 +231,22 @@ export function Inspector({ placement, placed, onConfigure, onUpgrade }: Inspect
       )}
       {isLegendary(module as ModuleId) && (
         <p>
-          <TierName tier="legendary" /> {traits.length > 0 ? `${MODULES[module as ModuleId].name}, upgraded ${traits.length} times`.replace(' 1 times', ' once') : 'One of a kind'}
+          <TierName tier="legendary" /> {traits.length > 0 && `${MODULES[module as ModuleId].name} +${traits.length}`}
         </p>
       )}
       <p>{def.description}</p>
       {changed.map((trait) => (
         <p key={trait}>{traitText(module as ModuleId, trait, countTraits(traits, trait))}</p>
       ))}
-      <p class="quiet">{placed ? 'Press it twice to turn it' : 'Tap the grid to place it'}</p>
       {placed && def.id === 'gate' && <GateSettings placement={placement} onConfigure={onConfigure} />}
-      <p class="quiet">
-        Weight {def.weight} · Power {def.idlePower} · Sheds {def.venting} heat per second
+      <p class="chips">
+        <Amount icon="weight" value={def.weight} label="weight" />
+        <Amount icon="power" value={def.idlePower} label="power" />
+        <Amount icon="cooling" value={`${def.venting}/s`} label="cooling" />
       </p>
       {onUpgrade && (
         <button type="button" onClick={onUpgrade}>
-          Upgrade it
+          Upgrade
         </button>
       )}
     </section>
@@ -268,9 +261,10 @@ function GateSettings({ placement, onConfigure }: Pick<InspectorProps, 'placemen
   return (
     <div class="gate-settings">
       <label>
-        Release at charge
+        Charge
         <input
           type="number"
+          aria-label="Release at charge"
           inputMode="numeric"
           min={1}
           max={9999}
@@ -282,8 +276,13 @@ function GateSettings({ placement, onConfigure }: Pick<InspectorProps, 'placemen
           }}
         />
       </label>
-      <p>
-        Released packets go {released}; the rest go {heldBack}.
+      <p class="gate-ways" role="img" aria-label={`${threshold} or more ${released}, less ${heldBack}`}>
+        <span>
+          ≥ {threshold} <b>{ARROWS[released]}</b>
+        </span>
+        <span>
+          &lt; {threshold} <b>{ARROWS[heldBack]}</b>
+        </span>
       </p>
       <button type="button" onClick={() => onConfigure({ threshold, swapped: !swapped })}>
         Swap exits

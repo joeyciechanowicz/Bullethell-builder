@@ -109,7 +109,7 @@ export function DebugScreen({ build, suit, onLeave }: DebugScreenProps) {
     <section class="builder debug" aria-label="Debugger">
       <header class="top">
         <button type="button" onClick={onLeave}>
-          Back to builder
+          Back
         </button>
         <div class="timeline">
           <input

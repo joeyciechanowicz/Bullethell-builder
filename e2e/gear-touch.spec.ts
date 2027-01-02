@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { cellAt, load, module, openGrid, palette, showInPalette } from './helpers.ts';
+import { MODULES } from '../src/sim/content/modules.ts';
 
 // A new player, with nothing stored.
 test.use({ storageState: { cookies: [], origins: [] }, viewport: { width: 375, height: 674 } });
@@ -41,18 +42,17 @@ test('tapping a module says what it does, in the list and on the grid', async ({
   await page.goto('/');
   const item = await showInPalette(page, 'Radiator');
   await item.tap();
-  await expect(message(page)).toHaveText(/Vents heat from whatever it touches/);
+  await expect(message(page)).toContainText(MODULES.radiator.description);
   // Its numbers too, before it is placed.
   await page.getByRole('button', { name: 'Details' }).tap();
   const details = page.getByRole('region', { name: 'Selected module' });
   await expect(details).toContainText('Radiator');
-  await expect(details).toContainText('Tap the grid to place it');
   await page.getByRole('button', { name: 'Modules', exact: true }).tap();
   await item.tap();
   await expect(message(page)).toHaveText('');
 
   await module(page, 'Explosion generator').tap();
-  await expect(details).toContainText('Adds 20 charge. Runs very hot');
+  await expect(details).toContainText('+20 charge. Very hot');
   await expect(item).toBeHidden();
   // Tapping beside it brings the list back, and placing something keeps it there.
   const beside = await cellAt(page, 0.5, 0.5);
@@ -72,7 +72,7 @@ test('a module can be placed as often as it fits, on the gun and the shield', as
   // It stays ready to place, and only the suit's limits are in the way.
   const at = await cellAt(page, 4.5, 1);
   await page.touchscreen.tap(at.x, at.y);
-  await expect(message(page)).toContainText('your suit carries 40');
+  await expect(message(page)).toContainText('/40');
   await page.evaluate(() => {
     localStorage.setItem('gun-builder.loot', JSON.stringify({ modules: {}, suit: { weight: 10 } }));
   });
@@ -89,7 +89,7 @@ test('ready-made builds say what is missing, until you find it', async ({ page }
   await page.goto('/');
   await page.getByRole('button', { name: 'Builds' }).tap();
   const burner = page.getByRole('listitem').filter({ hasText: 'Burner' });
-  await expect(burner).toContainText('Still to find: Igniter');
+  await expect(burner).toContainText('Missing: Igniter');
   await expect(burner.getByRole('button')).toBeDisabled();
   await page.evaluate(() => {
     localStorage.setItem('gun-builder.loot', JSON.stringify({ modules: { igniter: { epic: 1 } } }));
@@ -110,7 +110,7 @@ test('the test lab has everything, and keeps its work apart from your gear', asy
   await expect(module(page, 'Explosion generator')).toHaveCount(2);
 
   await page.getByRole('button', { name: 'Practice' }).tap();
-  await expect(page.getByRole('dialog')).toContainText('nothing you find is kept');
+  await expect(page.getByRole('dialog')).toContainText('Boss only');
   await page.getByRole('button', { name: 'Close' }).tap();
   await switchTo(page, 'My gear');
   await expect(module(page, 'Accelerator')).toHaveCount(0);
@@ -127,7 +127,7 @@ test('work and loot from before there was gear are kept', async ({ page }) => {
     localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 5, cores: 0, modules: { gate: { common: 1, rare: 0, epic: 0 } }, wanted: null }));
   });
   await page.reload();
-  await expect(message(page)).toContainText('Your earlier builds are in the test lab');
+  await expect(message(page)).toContainText('Old builds');
   await expect(await stars(page, 'Gate')).toContainText('1★');
   await expect(module(page, 'Bullet feeder')).toHaveCount(1);
   await switchTo(page, 'Test lab');

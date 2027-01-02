@@ -156,7 +156,7 @@ describe('pulse emitter', () => {
       placements: shockwave.build.placements.map((p) => (p.module === 'pulse-emitter' ? { ...p, x: 4, y: 0 } : p)),
     };
     expect(pulses(apart, Array(12).fill(15)).count).toBe(0);
-    expect(layoutWarnings(apart, MODULES, 'shield')).toMatchObject([{ message: 'Pulse emitter touches nothing that absorbs hits' }]);
+    expect(layoutWarnings(apart, MODULES, 'shield')).toMatchObject([{ message: 'Pulse emitter: no absorber next to it' }]);
   });
 
   it('throws small enemies much further than big ones', () => {
