@@ -7,6 +7,8 @@
 - Phones reserve edges of the screen, so share out what is left inside the safe-area insets.
   Never size from the screen height.
 - Extend `everything fits on a small phone` in `e2e/touch.spec.ts` when a screen changes.
+- Say it with a number, an icon or a picture first, and words last. No help paragraphs, advice,
+  jokes or scene setting. The rules are in [docs/PLAN.md](docs/PLAN.md#words).
 - `src/sim` is pure logic: no browser features, fixed steps, seeded randomness.
 - The gun and shield share one pipeline in `src/sim/pipeline`. Don't fork it.
 - `npm run check` runs everything the automated checks do.

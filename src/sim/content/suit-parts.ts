@@ -29,9 +29,9 @@ export const SUIT_PARTS = Object.keys(SUIT_PRICES) as SuitPart[];
 
 export const FIRST_SUIT: SuitLevels = { weight: 0, power: 0, battery: 0, gun: 0, shield: 0 };
 
-/** What one upgrade adds. */
-/** What each upgrade adds to the weight and power limits. */
+/** What one upgrade adds to the weight or power limit. */
 export const SUIT_STEP = 10;
+/** What one upgrade adds. */
 const STEP: Suit = { weightCap: SUIT_STEP, idlePowerCap: SUIT_STEP, batteryCapacity: 30, recharge: 15 };
 
 export function suitAt({ weight, power, battery }: SuitLevels): Suit {

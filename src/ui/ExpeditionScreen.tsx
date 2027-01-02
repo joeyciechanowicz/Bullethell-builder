@@ -6,7 +6,6 @@ import { sound } from '../audio/player.ts';
 import { type Arrival, arrivals, bank, gradeIn, isOpen, hasBeaten, type Loot, nextPlace, openThreat, owned, type Place, readyModules, roadAhead } from '../sim/collection.ts';
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
-import type { Boss } from '../sim/combat/boss.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
 import { BOOST_LEVELS, type BoostDef, BOOSTS } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
@@ -17,9 +16,12 @@ import type { Suit } from '../sim/pipeline/types.ts';
 import { STORY } from '../story.ts';
 import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { BoostIcon } from './BoostIcon.tsx';
+import { ReadyDot } from './Dialogs.tsx';
 import { TIER_NAMES, TierName } from './grades.tsx';
+import { Amount, Cores, Icon, Modules, Scrap } from './Icon.tsx';
 import { breakable, ModulePicture } from './Palette.tsx';
 import { DangerMeter, LevelBadge, Locks } from './LevelEmblem.tsx';
+import { MoveHint } from './MoveHint.tsx';
 import { SoundButton } from './SoundButton.tsx';
 import { StarMap } from './StarMap.tsx';
 import { loadPlace, savePlace } from '../storage/saves.ts';
@@ -236,7 +238,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         const module = run.pickups.find((p) => p.kind === 'module');
         parent.dataset.module = module ? `${Math.round(module.x)},${Math.round(module.y)}` : '';
       },
-      fail: () => setProblem('This browser could not start the expedition. It needs WebGL.'),
+      fail: () => setProblem('Needs WebGL'),
     });
     return () => {
       clearTimeout(timer);
@@ -266,9 +268,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
   };
 
   const { zone, scrap, cores, modules } = hud;
-  const { name, parts } = STORY.levels[run.haul.level];
-  const part = parts[zone];
-  const message = problem || (!hasMoved && 'Hold and push to move. The green arrow points to the way out');
+  const { name } = STORY.levels[run.haul.level];
   return (
     <>
       <div class="range-arena" ref={arena} data-testid="arena" />
@@ -278,12 +278,12 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         </button>
         <div class="where">
           {hud.boss === null ? (
-            <LevelBadge level={run.haul.level} zone={zone} name={part} />
+            <LevelBadge level={run.haul.level} zone={zone} />
           ) : (
             <strong data-testid="boss">{STORY.bosses[run.level.boss]}</strong>
           )}
           {hud.overload !== null && (
-            <span class={`overload ${hud.overload <= 20 ? 'bad' : ''}`} title="Once this runs out, it hits harder and harder" data-testid="overload">
+            <span class={`overload ${hud.overload <= 20 ? 'bad' : ''}`} data-testid="overload">
               {hud.overload > 0 ? `${hud.overload} s` : 'Overload!'}
             </span>
           )}
@@ -300,38 +300,45 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
           )}
         </div>
         <div class="range-damage haul" data-testid="haul">
-          <b>{scrap}</b> scrap
+          <Scrap value={scrap} />
           <small>
-            {modules} {modules === 1 ? 'module' : 'modules'}
-            {cores > 0 && `, ${cores} ${cores === 1 ? 'core' : 'cores'}`}
+            <Modules value={modules} />
+            {cores > 0 && <Cores value={cores} />}
           </small>
         </div>
         <div class="gauges">
-          <Gauge label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
-          {hasShield && <Gauge label="Shield" value={hud.room} bad={hud.room < 0.2} />}
+          <Gauge icon="health" label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
+          {hasShield && <Gauge icon="shield" label="Shield" value={hud.room} bad={hud.room < 0.2} />}
           <GunGauges reading={hud.gun} />
         </div>
         <p class="found-note" role="status">
           {note && (
             <>
-              Found {MODULES[note.module].name}
+              {MODULES[note.module].name}
               {note.tier !== 'common' && <TierName tier={note.tier} />}
               {note.road && <small>{note.road}</small>}
             </>
           )}
         </p>
       </div>
-      {message && !over && <p class="range-help">{message}</p>}
-      {offer && <CrateChoice offer={offer} boosts={run.boosts} road={practice ? '' : roadText(before, { ...run.haul, modules: [...run.haul.modules, offer.part] }, offer.part.module)} hunted={loot.hunted === offer.part.module} onChoose={choose} />}
+      {problem ? <p class="range-help">{problem}</p> : !hasMoved && !over && !offer && <MoveHint arrows />}
+      {offer && <CrateChoice offer={offer} boosts={run.boosts} road={practice ? '' : roadText(before, { ...run.haul, modules: [...run.haul.modules, offer.part] }, offer.part.module)} onChoose={choose} />}
       {quitting && (
         <Panel label="Give up?">
           <header>
             <h2>Give up?</h2>
             <SoundButton />
           </header>
-          <p>You lose what you carry. To keep it, follow the green arrow to an exit.</p>
-          <p class="quiet">
-            {name}: {part}. Danger {Math.round(hud.danger * 100)}%
+          <div class="chips">
+            <LevelBadge level={run.haul.level} zone={zone} />
+            {name}
+            <Amount icon="skull" value={`${Math.round(hud.danger * 100)}%`} label="danger" />
+          </div>
+          <p class="chips">
+            Lose <Scrap value={scrap} class="bad" /> <Modules value={modules} class="bad" /> <Cores value={cores} class="bad" />
+          </p>
+          <p class="chips to-exit">
+            <Icon name="exit" /> Use an exit to keep it
           </p>
           <BoostList boosts={run.boosts.list} />
           <div class="row">
@@ -362,30 +369,29 @@ function Panel({ label, children }: { label: string; children: ComponentChildren
 
 /** What you have found of a module, this trip included, counted towards its next breakthrough. */
 function roadText(before: Loot, haul: Haul, module: Found['module']): string {
-  if (!owned(before, module)) return 'New to you';
+  if (!owned(before, module)) return 'New';
   const after = bank(before, haul);
   const arrived = arrivals(before, after).find((a) => a.module === module);
-  if (arrived) return `Enough for ${TIER_NAMES[arrived.tier]}: ${arrived.breakthrough.name}!`;
+  if (arrived) return `${TIER_NAMES[arrived.tier]} ready: ${arrived.breakthrough.name}`;
   const road = roadAhead(after, module);
-  return road ? `${Math.floor(road.progress * 100)}% of the way to ${TIER_NAMES[road.tier]}` : '';
+  return road ? `${Math.floor(road.progress * 100)}% to ${TIER_NAMES[road.tier]}` : '';
 }
 
 interface CrateChoiceProps {
   offer: Offer;
   /** How far the part on offer would bring its module. */
   road: string;
-  hunted: boolean;
   /** Those you have already. */
   boosts: Boosts;
   onChoose(index: number | null): void;
 }
 
-function CrateChoice({ offer, road, hunted, boosts, onChoose }: CrateChoiceProps) {
+function CrateChoice({ offer, road, boosts, onChoose }: CrateChoiceProps) {
   const [openedAt] = useState(() => performance.now());
   const pick = (index: number | null) => performance.now() - openedAt >= CHOICE_DELAY && onChoose(index);
   return (
     <Panel label="Crate">
-      <h2>Choose one</h2>
+      <h2>Pick one</h2>
       <div class="choices">
         {offer.choices.map((choice, i) => (
           <Choice key={choice.boost} index={i} choice={choice} boosts={boosts} onPick={() => pick(i)} />
@@ -396,7 +402,13 @@ function CrateChoice({ offer, road, hunted, boosts, onChoose }: CrateChoiceProps
             {MODULES[offer.part.module].name}
             {offer.part.tier !== 'common' && <TierName tier={offer.part.tier} />}
             <small>
-              {hunted ? 'Hunted, and yours to keep.' : 'Yours to keep.'} {road && <b class="road">{road}</b>}
+              To keep
+              {road && (
+                <>
+                  {' · '}
+                  <b class="road">{road}</b>
+                </>
+              )}
             </small>
           </span>
         </button>
@@ -409,7 +421,7 @@ function CrateChoice({ offer, road, hunted, boosts, onChoose }: CrateChoiceProps
 function Choice({ index, choice: { boost, level }, boosts, onPick }: { index: number; choice: BoostChoice; boosts: Boosts; onPick(): void }) {
   const { name, text, family, once }: BoostDef = BOOSTS[boost];
   const had = boosts.level(boost);
-  const strengthens = boosts.strengthens(boost).map((module) => MODULES[module].name);
+  const strengthens = boosts.strengthens(boost);
   return (
     <button type="button" class={`choice family-${family}`} style={{ '--after': `${index * 0.07}s` }} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
       <BoostIcon boost={boost} />
@@ -418,14 +430,18 @@ function Choice({ index, choice: { boost, level }, boosts, onPick }: { index: nu
         {!once && (
           <b class="level">
             {' '}
-            {'◆'.repeat(level)}
+            {'◆'.repeat(had)}
+            <i>{'◆'.repeat(level - had)}</i>
             {'◇'.repeat(BOOST_LEVELS - level)}
           </b>
         )}
         <small>{text(level)}</small>
-        {strengthens.length > 0 && <small>For your {strengthens.join(', ')}</small>}
-        {had > 0 && <small>You have level {had}</small>}
       </span>
+      {strengthens.length > 0 && (
+        <span class="strengthens" role="img" aria-label={`For your ${strengthens.map((module) => MODULES[module].name).join(', ')}`}>
+          {strengthens.map((module) => <ModulePicture key={module} module={module} fit={24} />)}
+        </span>
+      )}
     </button>
   );
 }
@@ -465,43 +481,32 @@ function Arrivals({ all }: { all: readonly Arrival[] }) {
         <li key={module} class={`of-${tier}`}>
           <ModulePicture module={module} fit={34} />
           <span>
-            {learned ? 'You found' : 'You can now make'} {tier === 'epic' ? 'an' : 'a'} <b class={`tier-${tier}`}>{tier}</b> {MODULES[module].name.toLowerCase()}
+            <b class={`tier-${tier}`}>{TIER_NAMES[tier]}</b> {MODULES[module].name.toLowerCase()}
+            {!learned && ' ready'}
             <small>
-              <b>{breakthrough.name}.</b> {breakthrough.text}
+              <b>{breakthrough.name}</b> {breakthrough.text}
             </small>
           </span>
         </li>
       ))}
-      {rest > 0 && <li>And {rest} more</li>}
+      {rest > 0 && <li>+{rest}</li>}
     </ul>
   );
 }
 
-/** What a win has opened, in words. */
+/** What a win has opened. */
 function whatOpened(before: Loot, after: Loot): string[] {
   const levels = LEVEL_IDS.filter((level) => isOpen(after, { level, threat: 1 }) && !isOpen(before, { level, threat: 1 }));
   const clusters = CLUSTERS.filter(({ id }) => openThreat(after, id) > openThreat(before, id));
-  return [
-    ...levels.map((level) => `${STORY.levels[level].name} is now open.`),
-    ...clusters.map(({ id }) => `${STORY.clusters[id]} can now be played at Threat ${openThreat(after, id)}.`),
-  ];
-}
-
-/** How near you were to beating a boss, and what to do about it. */
-function Close({ boss }: { boss: Boss }) {
-  const { body, kind, untilOverload } = boss;
-  return (
-    <p>
-      {STORY.bosses[kind]} had <b>{Math.ceil((body.health / body.maxHealth) * 100)}%</b> of its health left.
-      {untilOverload !== null && ' It guards the way on. Bring more stars or a better suit from the levels before it, where a higher Threat pays more.'}
-    </p>
-  );
+  return [...levels.map((level) => STORY.levels[level].name), ...clusters.map(({ id }) => `${STORY.clusters[id]} Threat ${openThreat(after, id)}`)];
 }
 
 function Result({ run, before, practice, saved, onAgain, onLeave, onUpgrade }: ResultProps) {
   const { haul, seconds, kills } = run;
   const home = run.outcome === 'home';
-  const { name, parts, after: ending } = STORY.levels[haul.level];
+  const { after: ending } = STORY.levels[haul.level];
+  const boss = STORY.bosses[run.level.boss];
+  const left = run.boss && Math.ceil((run.boss.body.health / run.boss.body.maxHealth) * 100);
   const won = home && !practice && haul.boss !== null;
   const first = won && !hasBeaten(before, haul);
   const after = home && !practice ? bank(before, haul) : before;
@@ -519,47 +524,47 @@ function Result({ run, before, practice, saved, onAgain, onLeave, onUpgrade }: R
   };
   return (
     <Panel label="Result">
-      <h2>{!home ? 'You fell' : practice ? 'You got out' : 'Home with your haul'}</h2>
-      {practice ? <p>A practice run, so nothing is kept.</p> : !home && <p>Everything you carried is lost.</p>}
-      {!home && run.boss?.awake && <Close boss={run.boss} />}
-      {haul.boss && (
-        <p class="beaten">
-          You beat {STORY.bosses[haul.boss]}
-          {haul.threat > 1 && ` at Threat ${haul.threat}`}. {opened.join(' ')}
+      <header>
+        <h2>{home ? 'Escaped' : 'You died'}</h2>
+        <LevelBadge level={haul.level} zone={run.deepest} />
+      </header>
+      {practice ? <p class="quiet">Practice: nothing is kept</p> : !home && <p class="bad">Loot lost</p>}
+      {haul.boss ? (
+        <p class="chips beaten">
+          <span>
+            <Icon name="boss" /> {boss} beaten{haul.threat > 1 && `, Threat ${haul.threat}`}
+          </span>
+          {opened.map((what) => (
+            <span key={what}>
+              <Icon name="unlock" /> {what}
+            </span>
+          ))}
         </p>
+      ) : run.boss?.awake ? (
+        <p class="chips">
+          <Icon name="boss" /> {boss}
+          <span class="boss-health" role="img" aria-label={`${left}% health left`}>
+            <i style={{ width: `${left}%` }} />
+          </span>
+          {left}%
+        </p>
+      ) : (
+        home && !practice && !hasBeaten(before, haul) && (
+          <p class="chips">
+            <Icon name="boss" /> {boss} not beaten
+          </p>
+        )
       )}
-      {first && before.beaten[haul.level] === undefined && <p class="story">{ending}</p>}
+      {first && ending && before.beaten[haul.level] === undefined && <p class="story">{ending}</p>}
       {reached.length > 0 && <Arrivals all={reached} />}
-      {home && !practice && !haul.boss && !hasBeaten(before, haul) && <p>To beat {name}, defeat {STORY.bosses[run.level.boss]} too.</p>}
-      {!saved && <p class="bad">This browser won't save your haul, so it lasts until you close the page.</p>}
-      <dl class="facts" aria-label="The expedition">
-        <div>
-          <dt>Time</dt>
-          <dd>
-            {Math.floor(seconds / 60)}:{String(Math.floor(seconds % 60)).padStart(2, '0')}
-          </dd>
-        </div>
-        <div>
-          <dt>Got as far as</dt>
-          <dd>{parts[run.deepest]}</dd>
-        </div>
-        <div>
-          <dt>Defeated</dt>
-          <dd>{kills}</dd>
-        </div>
-        <div>
-          <dt>Scrap</dt>
-          <dd>{home ? <CountUp to={haul.scrap} /> : haul.scrap}</dd>
-        </div>
-        <div>
-          <dt>Cores</dt>
-          <dd>{haul.cores}</dd>
-        </div>
-        <div>
-          <dt>Modules</dt>
-          <dd>{countModules(haul)}</dd>
-        </div>
-      </dl>
+      {!saved && <p class="bad">Not saved: this browser blocks storage. Your loot is gone once you close the page.</p>}
+      <div class="facts chips" role="group" aria-label="The expedition">
+        <Amount icon="time" value={`${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`} label="long" />
+        <Amount icon="damage" value={kills} label="kills" />
+        <Scrap value={haul.scrap}>{home ? <CountUp to={haul.scrap} /> : undefined}</Scrap>
+        <Cores value={haul.cores} />
+        <Modules value={countModules(haul)} />
+      </div>
       <FoundList items={items} gained={gain} lost={!home} />
       <BoostList boosts={run.boosts.list} />
       <div class="row">
@@ -567,8 +572,8 @@ function Result({ run, before, practice, saved, onAgain, onLeave, onUpgrade }: R
           Star map
         </button>
         <button type="button" onClick={ready ? onUpgrade : onLeave}>
-          {ready ? 'Upgrade' : 'Back to builder'}
-          {ready && <small>{readyModules(after).length} ready</small>}
+          {ready ? 'Upgrade' : 'Builder'}
+          {ready && <ReadyDot />}
         </button>
       </div>
     </Panel>

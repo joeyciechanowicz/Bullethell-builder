@@ -1,5 +1,8 @@
+import { type IconName, ICONS } from '../icons.ts';
 import { LOOKS } from '../level-look.ts';
-import type { LevelId } from '../sim/content/levels.ts';
+import { type LevelId, LEVELS } from '../sim/content/levels.ts';
+import { STORY } from '../story.ts';
+import { Icon } from './Icon.tsx';
 
 /** Around the emblem: one arc for each stretch, with small gaps between them. */
 const RING = { radius: 20.5, gap: 16 };
@@ -23,11 +26,11 @@ export function LevelEmblem({ level }: { level: LevelId }) {
 }
 
 /** Which level this is and how far in you are, in the colour of the ground there. */
-export function LevelBadge({ level, zone, name }: { level: LevelId; zone: number; name: string }) {
+export function LevelBadge({ level, zone }: { level: LevelId; zone: number }) {
   const { colors, emblem } = LOOKS[level];
   return (
     // New for each stretch, so getting there shows.
-    <svg key={zone} class="level-badge" viewBox="0 0 48 48" role="img" aria-label={name} style={{ color: css(colors[zone]) }}>
+    <svg key={zone} class="level-badge" viewBox="0 0 48 48" role="img" aria-label={`${STORY.levels[level].name}, part ${zone + 1} of ${colors.length}`} style={{ color: css(colors[zone]) }}>
       <circle cx="24" cy="24" r="23" />
       {colors.map((color, i) => (
         <path key={i} class={i < zone ? 'past' : i === zone ? 'here' : 'ahead'} d={arc(i, colors.length)} stroke={i > zone ? undefined : css(color)} />
@@ -35,6 +38,25 @@ export function LevelBadge({ level, zone, name }: { level: LevelId; zone: number
       <path class="sign" d={emblem} transform="translate(11 11) scale(1.083)" />
     </svg>
   );
+}
+
+/** What is special about a level: a picture and a word or two for each. */
+export function levelSigns(level: LevelId): { icon: IconName; text: string }[] {
+  const { lock, vents, channels, wrecks, belts, carts, ice, dark, pulse, cooling, stretches } = LEVELS[level];
+  const signs: [unknown, IconName, string][] = [
+    [lock === 'nests', 'nest', `Destroy ${stretches.length} nests`],
+    [lock === 'valves', 'valve', `Open ${stretches.length} valves`],
+    [vents, 'vent', 'Vents'],
+    [channels, 'lava', 'Lava'],
+    [wrecks, 'wreck', 'Wrecks'],
+    [belts, 'belt', 'Belts'],
+    [carts, 'cart', 'Carts'],
+    [ice, 'ice', 'Ice'],
+    [dark, 'dark', 'Dark'],
+    [pulse, 'pulse', 'Waves'],
+    [cooling, 'heat', `×${cooling} cooling`],
+  ];
+  return signs.filter(([has]) => has).map(([, icon, text]) => ({ icon, text }));
 }
 
 /** What each bar of the danger meter stands for, on top of the 100% you start at. */
@@ -45,10 +67,8 @@ const BARS = 5;
 export function DangerMeter({ danger }: { danger: number }) {
   const full = (danger - 1) / BAR;
   return (
-    <span class={`danger ${full >= BARS ? 'is-full' : ''}`} role="img" aria-label={`Danger ${Math.round(danger * 100)}%`} title="Enemies get tougher and drop more the longer you stay">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 3a8 8 0 0 0-5 14.2V21h10v-3.8A8 8 0 0 0 12 3zM9 12h.01M15 12h.01M10.5 21v-3M13.5 21v-3" />
-      </svg>
+    <span class={`danger ${full >= BARS ? 'is-full' : ''}`} role="img" aria-label={`Danger ${Math.round(danger * 100)}%`}>
+      <Icon name="skull" />
       {Array.from({ length: BARS }, (_, i) => (
         <i key={i} style={{ '--full': `${Math.max(0, Math.min(1, full - i)) * 100}%`, '--tall': (i + 2) / (BARS + 1), '--hot': `${(i / (BARS - 1)) * 100}%` }} />
       ))}
@@ -56,18 +76,13 @@ export function DangerMeter({ danger }: { danger: number }) {
   );
 }
 
-const LOCKS = {
-  nest: 'M12 3c4 0 7 6 7 10.5a7 7 0 0 1-14 0C5 9 8 3 12 3z',
-  valve: 'M20 12a8 8 0 1 1-16 0a8 8 0 1 1 16 0M12 4v16M4 12h16',
-};
-
 /** What still keeps the lair shut: one sign for each, and dark once dealt with. */
-export function Locks({ kind, left, of }: { kind: keyof typeof LOCKS; left: number; of: number }) {
+export function Locks({ kind, left, of }: { kind: 'nest' | 'valve'; left: number; of: number }) {
   return (
     <span class="locks" role="img" aria-label={`${left} ${kind}${left === 1 ? '' : 's'} left`}>
       {Array.from({ length: of }, (_, i) => (
         <svg key={i} class={i < left ? '' : 'is-done'} viewBox="0 0 24 24" aria-hidden="true">
-          <path d={LOCKS[kind]} />
+          <path d={ICONS[kind]} />
         </svg>
       ))}
     </span>

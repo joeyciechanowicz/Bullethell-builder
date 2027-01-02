@@ -27,11 +27,11 @@ test('scrap buys a better suit and a bigger grid', async ({ page }) => {
   await expect(dialog(page).getByRole('slider')).toHaveCount(0);
   await hold(page, buy(page, 'Weight limit'), 900);
   await expect(page.getByTestId('scrap')).toHaveText('670');
-  await expect(buy(page, 'Weight limit')).toContainText('160 scrap');
+  await expect(buy(page, 'Weight limit')).toContainText('160');
   await hold(page, buy(page, 'Gun grid'), 900);
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(buy(page, 'Gun grid')).toBeDisabled();
-  await expect(buy(page, 'Gun grid')).toContainText('2,500 scrap3 cores');
+  for (const price of ['2,500 scrap', '3 cores']) await expect(buy(page, 'Gun grid').getByLabel(price)).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect(weight(page, '44 of 55')).toBeVisible();
   const columns = () => page.locator('.grid-floor').getAttribute('width');
@@ -47,7 +47,7 @@ test('ready-made builds say what suit they need, and never bring one along', asy
   await begin(page, { modules: { splitter: { grade: 0, spare: 0 }, merger: { grade: 0, spare: 0 }, gate: { grade: 0, spare: 0 } } });
   await page.getByRole('button', { name: 'Builds' }).tap();
   const loop = page.getByRole('listitem').filter({ hasText: 'Cooled loop' });
-  await expect(loop).toContainText('Needs the 8 × 6 grid and a weight limit of 55');
+  await expect(loop).toContainText('Needs 8 × 6 grid, weight limit 55');
   await expect(loop.getByRole('button')).toBeDisabled();
   await page.getByRole('button', { name: 'Close' }).tap();
   await load(page, 'Simple repeater');
@@ -59,7 +59,7 @@ test('a bigger grid makes room for builds that needed it', async ({ page }) => {
   await begin(page, { suit: { gun: 1, weight: 1 }, modules: { merger: { grade: 0, spare: 0 }, gate: { grade: 0, spare: 0 } } });
   await page.getByRole('button', { name: 'Builds' }).tap();
   const loop = page.getByRole('listitem').filter({ hasText: 'Cooled loop' });
-  await expect(loop).toContainText('Still to find: Coolant pump');
+  await expect(loop).toContainText('Missing: Coolant pump');
   await expect(loop).not.toContainText('Needs');
 });
 
@@ -69,7 +69,7 @@ test('nobody sets out over the limit', async ({ page }) => {
   await load(page, 'Twin charge');
   await page.getByRole('button', { name: 'Explore' }).tap();
   const out = dialog(page).getByRole('button', { name: 'Set out' });
-  await expect(dialog(page).getByRole('alert')).toContainText("Over your suit's weight");
+  await expect(dialog(page).getByRole('alert')).toContainText('Over your weight limit');
   await expect(out).toBeDisabled();
   await page.getByRole('button', { name: 'Close' }).tap();
   await openGrid(page, 'Shield');
@@ -89,10 +89,10 @@ test('gear from when suits were free is kept, and what no longer fits is under B
     localStorage.setItem('gun-builder.loot', JSON.stringify({ scrap: 77, cores: 3, modules: { gate: { grade: 2, spare: 1 } }, legendaries: ['sunheart'], started: true }));
   });
   await page.reload();
-  await expect(page.getByRole('status')).toContainText('Your old gun is under Builds');
+  await expect(page.getByRole('status')).toContainText('Old gun moved to Builds');
   await expect(module(page, 'Accelerator')).toHaveCount(1);
   await page.getByRole('button', { name: 'Builds' }).tap();
-  await expect(page.getByRole('listitem').filter({ hasText: 'Old gun' })).toContainText('Needs the 8 × 6 grid');
+  await expect(page.getByRole('listitem').filter({ hasText: 'Old gun' })).toContainText('Needs 8 × 6 grid');
   await page.getByRole('button', { name: 'Close' }).tap();
   await openSuit(page);
   await expect(page.getByTestId('scrap')).toHaveText('77');
@@ -119,7 +119,7 @@ test('the test lab still has every suit for free', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('gun-builder.mode', '"lab"'));
   await page.goto('/');
   await openSuit(page);
-  await page.getByRole('button', { name: 'Late game' }).tap();
+  await page.getByRole('button', { name: 'Late' }).tap();
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect(weight(page, '31 of 145')).toBeVisible();
   // A module can be placed in the room that adds.

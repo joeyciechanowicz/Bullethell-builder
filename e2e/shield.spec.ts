@@ -7,7 +7,7 @@ test('builds a working shield on its own tab, sharing the suit with the gun', as
   await expect(weight).toHaveAccessibleName('Weight: 31 of 45');
 
   await openGrid(page, 'Shield');
-  await expect(page.getByRole('region', { name: 'Shield test' })).toContainText('You have no shield');
+  await expect(page.getByRole('region', { name: 'Shield test' })).toContainText('No shield');
   await expect(palette(page, 'Bullet feeder')).toHaveCount(0);
   await expect(palette(page, 'Splitter')).toHaveCount(1);
   await expect(weight).toHaveAccessibleName('Weight: 31 of 45');
@@ -20,7 +20,7 @@ test('builds a working shield on its own tab, sharing the suit with the gun', as
     await page.keyboard.press('Escape');
   };
   await place('Collector', 2, 4.5);
-  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('Nothing absorbs or reflects hits');
+  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('No absorber or reflector');
   await expect(page.getByTestId('blocked')).toHaveText('0%');
   await place('Absorber', 1.5, 3);
   await expect(page.getByRole('list', { name: 'Problems' })).toHaveCount(0);
@@ -31,7 +31,7 @@ test('builds a working shield on its own tab, sharing the suit with the gun', as
   await palette(page, 'Reflector').click();
   const free = await cellAt(page, 4.5, 2);
   await page.mouse.click(free.x, free.y);
-  await expect(page.getByRole('status')).toHaveText('Needs 47 weight; your suit carries 45');
+  await expect(page.getByRole('status')).toHaveText('Too heavy: 47/45');
   await page.keyboard.press('Escape');
 
   // Each grid has its own history, and both are kept.
@@ -48,7 +48,7 @@ test('keeps guns and shields apart when saving and sharing', async ({ page }) =>
   await page.goto('/');
   await openGrid(page, 'Shield');
   await load(page, 'Split shield');
-  await expect(page.getByRole('status')).toContainText('and the suit it needs');
+  await expect(page.getByRole('status')).toContainText('and its suit');
   await expect(page.getByRole('list', { name: 'Problems' })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Builds' }).click();
@@ -63,7 +63,7 @@ test('keeps guns and shields apart when saving and sharing', async ({ page }) =>
   await expect(page.getByRole('button', { name: 'Delete Mine' })).toHaveCount(0);
   await page.getByLabel('Paste a gun code').fill(code);
   await page.getByRole('button', { name: 'Load', exact: true }).last().click();
-  await expect(page.getByRole('dialog').getByRole('status')).toHaveText('That code is for a shield. Load it from the shield tab.');
+  await expect(page.getByRole('dialog').getByRole('status')).toHaveText("That's a shield code. Load it from the shield tab.");
 });
 
 test('a shield is worn in a fight, and the result says what it blocked', async ({ page }) => {
@@ -77,5 +77,5 @@ test('a shield is worn in a fight, and the result says what it blocked', async (
   await expect(page.getByRole('group', { name: /^Shield: \d+%/ })).toBeVisible();
   // Standing still, so the swarm soon wins.
   const fight = page.getByRole('region', { name: 'Result' }).getByLabel('The fight');
-  await expect(fight).toContainText(/Shield blocked[1-9]\d?%/, { timeout: 60_000 });
+  await expect(fight).toContainText(/Blocked[1-9]\d?%/, { timeout: 60_000 });
 });

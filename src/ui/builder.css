@@ -163,6 +163,184 @@ button[aria-pressed='true'] {
   color: var(--accent);
 }
 
+.icon {
+  flex: none;
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  vertical-align: -0.28em;
+}
+
+.icon-scrap {
+  stroke: #b9b2c9;
+}
+
+.icon-core {
+  stroke: #ff5c8a;
+}
+
+.icon-legendary {
+  stroke: var(--legendary);
+}
+
+.amount {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Too pale to see there otherwise. */
+.primary .icon {
+  stroke: currentcolor;
+}
+
+.hold-label > .amount {
+  margin-left: 6px;
+}
+
+.suit-list .hold-label {
+  display: grid;
+  justify-items: center;
+}
+
+.suit-list .hold-label > .amount {
+  margin: 0;
+}
+
+/* Costs more than you have. */
+.amount.short {
+  color: var(--bad);
+}
+
+.primary .amount.short {
+  color: #a3001e;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-items: center;
+}
+
+.chips > span:not(.amount, .boss-health, .pips) {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.chips:empty {
+  display: none;
+}
+
+.pips {
+  color: var(--legendary);
+  letter-spacing: 1px;
+}
+
+.to-exit .icon {
+  stroke: #5cf2d6;
+  fill: #5cf2d6;
+}
+
+.to-crate .icon {
+  stroke: #ffe45c;
+  fill: #ffe45c;
+}
+
+/* Shows how to move: a thumb that pushes, over and over. */
+.move-hint {
+  position: absolute;
+  right: 12px;
+  bottom: max(24px, env(safe-area-inset-bottom));
+  left: 12px;
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.thumb {
+  display: grid;
+  place-items: center;
+  width: 76px;
+  height: 76px;
+  border: 2px solid var(--good);
+  border-radius: 50%;
+}
+
+.thumb i {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: var(--good);
+  animation: push 2.4s ease-in-out infinite;
+}
+
+.keys {
+  display: grid;
+  grid-template-columns: repeat(3, 30px);
+  gap: 4px;
+}
+
+.keys kbd {
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--panel);
+  font: inherit;
+}
+
+.keys kbd:first-child {
+  grid-column: 2;
+}
+
+.keys kbd:nth-child(2) {
+  grid-column: 1;
+}
+
+.legend {
+  display: grid;
+  gap: 8px;
+  text-shadow: 0 0 6px var(--ground);
+}
+
+/* What became of every shot, as one bar. */
+.split {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  align-content: start;
+  font-size: 14px;
+}
+
+.split > div {
+  display: flex;
+  flex: 1 0 100%;
+  height: 12px;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.split span::before {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-right: 5px;
+  border-radius: 2px;
+  background: var(--color);
+  content: '';
+}
+
 /* Lives in the header so it never covers the grid. */
 .hint {
   flex: 1;
@@ -247,7 +425,8 @@ button[aria-pressed='true'] {
   color: var(--bad);
 }
 
-.found-list .new {
+.found-list .new,
+.drops .new {
   color: var(--good);
 }
 
@@ -403,8 +582,7 @@ main {
 /* Phones only: switches what is shown beside or below the grid. */
 .tabs,
 .groups,
-.upright-only,
-.phone-only {
+.upright-only {
   display: none;
 }
 
@@ -794,8 +972,37 @@ select {
   gap: 14px;
 }
 
-.range .meter {
+.range .gauge {
   width: 90px;
+}
+
+/* A picture and a bar, side by side. */
+.gauge {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.gauge .bar {
+  flex: 1;
+  height: 7px;
+  overflow: hidden;
+  border-radius: 4px;
+  background: #4a4159;
+}
+
+.gauge .bar i {
+  display: block;
+  height: 100%;
+  background: var(--good);
+}
+
+.gauge.over {
+  color: var(--bad);
+}
+
+.gauge.over .bar i {
+  background: var(--bad);
 }
 
 .range-help {
@@ -1076,9 +1283,25 @@ dialog:has(.star-map) {
   font-style: italic;
 }
 
-.wanted {
+/* What a level drops: pictures first. */
+.drops {
   display: grid;
-  gap: 4px;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  list-style: none;
+}
+
+.drops li {
+  display: grid;
+  grid-template-rows: 36px 1fr auto;
+  gap: 2px;
+  place-items: center;
+  padding: 6px 2px;
+  border-radius: 8px;
+  background: var(--raised);
+  font-size: 12px;
+  line-height: 1.15;
+  text-align: center;
 }
 
 .found-list {
@@ -1313,7 +1536,7 @@ dialog:has(.star-map) {
 }
 
 .suit-list li {
-  grid-template-columns: 1fr auto;
+  grid-template-columns: 24px 1fr auto;
   min-height: 60px;
 }
 
@@ -1539,6 +1762,29 @@ dialog:has(.star-map) {
   display: block;
 }
 
+.choice .level i {
+  color: #fff;
+  font-style: normal;
+}
+
+/* The modules of yours it makes stronger. */
+.strengthens {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 2;
+  gap: 4px;
+}
+
+.gate-ways {
+  display: flex;
+  gap: 16px;
+  font-size: 18px;
+}
+
+.gate-ways b {
+  color: var(--accent);
+}
+
 .stick {
   position: fixed;
   display: grid;
@@ -1613,7 +1859,12 @@ dialog::backdrop {
 
 .fight-result header {
   display: flex;
+  gap: 10px;
   align-items: center;
+}
+
+.fight-result header .level-badge {
+  margin-left: auto;
 }
 
 .fight-result .sound-button {
@@ -1693,10 +1944,6 @@ dialog::backdrop {
     display: none;
   }
 
-  .phone-only {
-    display: inline;
-  }
-
   .tabs {
     display: flex;
     background: var(--panel);
@@ -1739,8 +1986,7 @@ dialog::backdrop {
   }
 
   /* One line for each result, so they all fit. */
-  .bench h2,
-  .bench-note {
+  .bench h2 {
     display: none;
   }
 
@@ -1895,8 +2141,7 @@ dialog::backdrop {
     width: 104px;
   }
 
-  /* Wide enough for "Overheated". */
-  .range .meter {
+  .range .gauge {
     width: 76px;
   }
 
@@ -1939,8 +2184,12 @@ dialog::backdrop {
     height: 26px;
   }
 
+  .strengthens {
+    grid-column: 1;
+  }
+
   /* As tall as the icons beside it, which leaves more room for words. */
-  .choice .module-picture {
+  .choice > .module-picture {
     justify-self: start;
     width: auto;
     height: 26px;
@@ -2092,7 +2341,7 @@ dialog::backdrop {
     flex: 1 0 100%;
   }
 
-  .range .meter {
+  .range .gauge {
     flex: 1;
   }
 

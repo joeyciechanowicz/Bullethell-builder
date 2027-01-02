@@ -16,7 +16,8 @@ import {
 } from '../sim/content/enemies.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
-import { CONTROLS_HELP, coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
+import { MoveHint } from './MoveHint.tsx';
+import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
 import { loadHorde, saveHorde } from '../storage/saves.ts';
 
@@ -84,7 +85,6 @@ function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(s
           <span>
             {ENEMIES[kind].name} <output>{draft[kind]}</output>
           </span>
-          <small>{ENEMIES[kind].hint}</small>
           <input
             type="range"
             aria-label={ENEMIES[kind].name}
@@ -97,12 +97,11 @@ function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(s
       ))}
       <label class="slider">
         <span>
-          Toughness <output>{Math.round(draft.toughness * 100)}%</output>
+          Enemy health <output>{Math.round(draft.toughness * 100)}%</output>
         </span>
-        <small>Raises their health, not their damage</small>
         <input
           type="range"
-          aria-label="Toughness"
+          aria-label="Enemy health"
           {...TOUGHNESS}
           value={draft.toughness}
           onInput={(e) => setDraft({ ...draft, toughness: Number(e.currentTarget.value) })}
@@ -110,7 +109,7 @@ function HordeDialog({ setup, onStart, onClose }: { setup: HordeSetup; onStart(s
       </label>
       <div class="dialog-action">
         <button type="button" class="primary" disabled={total === 0} onClick={() => onStart(draft)}>
-          {total === 0 ? 'Add some enemies first' : `Fight ${total}`}
+          Fight {total}
         </button>
       </div>
     </Dialog>
@@ -161,7 +160,7 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
         setHud({ health: fight.health, left: fight.left, room: fight.shield.pipeline.room, gun: readGun(fight.gun, suit) });
         parent.dataset.player = `${Math.round(fight.player.x)},${Math.round(fight.player.y)}`;
       },
-      fail: () => setProblem('This browser could not start the fight. It needs WebGL.'),
+      fail: () => setProblem('Needs WebGL'),
     });
     return () => {
       clearTimeout(timer);
@@ -180,7 +179,7 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
       <div class="range-arena" ref={arena} data-testid="arena" />
       <div class="range-top" ref={gauges}>
         <button type="button" aria-label="Back to builder" onClick={onLeave}>
-          Back<span class="roomy-only"> to builder</span>
+          Back
         </button>
         {!over && (
           <button type="button" aria-label="Change horde" onClick={onChange}>
@@ -191,16 +190,12 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
           <strong data-testid="left">{hud.left}</strong> left
         </div>
         <div class="gauges">
-          <Gauge label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
-          {hasShield && <Gauge label="Shield" value={hud.room} bad={hud.room < 0.2} />}
+          <Gauge icon="health" label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
+          {hasShield && <Gauge icon="shield" label="Shield" value={hud.room} bad={hud.room < 0.2} />}
           <GunGauges reading={hud.gun} />
         </div>
       </div>
-      {(problem || !hasMoved) && !over && (
-        <p class="range-help" role="status">
-          {problem || CONTROLS_HELP}
-        </p>
-      )}
+      {problem ? <p class="range-help" role="status">{problem}</p> : !hasMoved && !over && <MoveHint />}
       {over && <Result fight={fight} bench={bench} onAgain={onAgain} onChange={onChange} />}
     </>
   );
@@ -220,57 +215,69 @@ function Result({ fight, bench, onAgain, onChange }: ResultProps) {
   useEffect(() => panel.current?.focus({ preventScroll: true }), []);
   const { fired, shield } = fight;
   const missed = Math.max(0, fired - fight.damageDealt - fight.overkill - fight.stoppedByArmour);
-  const share = (amount: number) => `${fired === 0 ? 0 : Math.round((amount / fired) * 100)}%`;
   const promised = bench ? Math.round(bench.damagePerSecond + bench.burnPerSecond) : 0;
   const won = fight.outcome === 'won';
   return (
     <section class="fight-result" aria-label="Result" ref={panel} tabIndex={-1}>
-      <h2>{won ? 'Horde cleared' : 'You were overwhelmed'}</h2>
+      <h2>{won ? 'Cleared' : 'You died'}</h2>
       <dl aria-label="The fight">
         <dt>Time</dt>
         <dd>{fight.seconds.toFixed(1)} s</dd>
-        <dt>Defeated</dt>
+        <dt>Kills</dt>
         <dd>
           {fight.kills} of {fight.total}
         </dd>
         {won && (
           <>
-            <dt>Health left</dt>
+            <dt>Health</dt>
             <dd>{Math.round((fight.health / PLAYER_HEALTH) * 100)}%</dd>
           </>
         )}
         {shield.incoming > 0 && shield.pipeline.totals.caught > 0 && (
           <>
-            <dt>Shield blocked</dt>
+            <dt>Blocked</dt>
             <dd>{Math.round(shield.blocked * 100)}%</dd>
           </>
         )}
-        <dt>Damage per second</dt>
+        <dt>Damage/s</dt>
         <dd>
-          {Math.round(fight.damageDealt / Math.max(1, fight.seconds))} <small>(bench test {promised})</small>
+          {Math.round(fight.damageDealt / Math.max(1, fight.seconds))} <small>of {promised}</small>
         </dd>
       </dl>
-      <div>
-        <h3>Where your damage went</h3>
-        <dl aria-label="Where your damage went">
-          <dt>Hurt an enemy</dt>
-          <dd>{share(fight.damageDealt)}</dd>
-          <dt>Missed</dt>
-          <dd>{share(missed)}</dd>
-          <dt>More than needed to kill</dt>
-          <dd>{share(fight.overkill)}</dd>
-          <dt>Stopped by armour</dt>
-          <dd>{share(fight.stoppedByArmour)}</dd>
-        </dl>
-      </div>
+      <Split
+        label="Damage"
+        parts={[
+          ['Hit', fight.damageDealt, 'var(--good)'],
+          ['Missed', missed, 'var(--line)'],
+          ['Overkill', fight.overkill, 'var(--accent)'],
+          ['Armour', fight.stoppedByArmour, 'var(--bad)'],
+        ]}
+      />
       <div class="row">
         <button type="button" class="primary" onClick={onAgain}>
-          Fight again
+          Again
         </button>
         <button type="button" onClick={onChange}>
-          Change horde
+          Change
         </button>
       </div>
     </section>
+  );
+}
+
+/** One bar, cut up by what became of the whole, with a key below. */
+function Split({ label, parts }: { label: string; parts: [name: string, amount: number, color: string][] }) {
+  const total = parts.reduce((sum, [, amount]) => sum + amount, 0) || 1;
+  return (
+    <div class="split" role="group" aria-label={label}>
+      <div>
+        {parts.map(([name, amount, color]) => <i key={name} style={{ flexGrow: amount / total, background: color }} />)}
+      </div>
+      {parts.map(([name, amount, color]) => (
+        <span key={name} style={{ '--color': color }}>
+          {name} <b>{Math.round((amount / total) * 100)}%</b>
+        </span>
+      ))}
+    </div>
   );
 }

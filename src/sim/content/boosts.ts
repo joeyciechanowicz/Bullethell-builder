@@ -42,18 +42,18 @@ export const BOOST = {
 const percent = (share: number) => `${Math.round(share * 100)}%`;
 
 export const BOOSTS = {
-  overclock: { name: 'Overclock', family: 'gun', text: (n) => `Your whole gun runs ${percent(BOOST.overclock * n)} faster` },
-  'heavy-rounds': { name: 'Heavy rounds', family: 'gun', text: (n) => `Shots deal ${percent(BOOST.heavyRounds * n)} more damage` },
-  'twin-shot': { name: 'Twin shot', family: 'gun', text: (n) => `Fires a second shot beside the first, with ${percent(BOOST.twinShot * n)} of its damage` },
-  drill: { name: 'Drill', family: 'gun', text: (n) => `Shots go through ${n === 1 ? 'one more enemy' : `${n} more enemies`}` },
-  plating: { name: 'Plating', family: 'body', text: (n) => `Hits hurt you ${percent(BOOST.plating * n)} less` },
-  'light-feet': { name: 'Light feet', family: 'body', text: (n) => `You move ${percent(BOOST.lightFeet * n)} faster` },
-  'patch-up': { name: 'Patch up', family: 'body', once: true, text: () => `Restores ${BOOST.patchUp} health now` },
-  stoke: { name: 'Stoke', family: 'fire', text: (n) => `Your fire burns ${percent(BOOST.stoke * n)} hotter` },
-  'deep-freeze': { name: 'Deep freeze', family: 'cold', text: (n) => `Your shots are ${percent(BOOST.deepFreeze * n)} colder, so enemies stay slow for longer` },
-  'wide-blasts': { name: 'Wide blasts', family: 'blast', text: (n) => `Your explosions reach ${percent(BOOST.wideBlasts * n)} further` },
-  chain: { name: 'Chain', family: 'shock', text: (n) => `Your lightning jumps to ${n === 1 ? 'one more enemy' : `${n} more enemies`}` },
-  catalyst: { name: 'Catalyst', family: 'mix', text: (n) => `Everything you make of your effects is ${percent(BOOST.catalyst * n)} stronger` },
+  overclock: { name: 'Overclock', family: 'gun', text: (n) => `+${percent(BOOST.overclock * n)} gun speed` },
+  'heavy-rounds': { name: 'Heavy rounds', family: 'gun', text: (n) => `+${percent(BOOST.heavyRounds * n)} damage` },
+  'twin-shot': { name: 'Twin shot', family: 'gun', text: (n) => `+1 shot at ${percent(BOOST.twinShot * n)} damage` },
+  drill: { name: 'Drill', family: 'gun', text: (n) => `Pierces +${BOOST.drill * n}` },
+  plating: { name: 'Plating', family: 'body', text: (n) => `−${percent(BOOST.plating * n)} damage taken` },
+  'light-feet': { name: 'Light feet', family: 'body', text: (n) => `+${percent(BOOST.lightFeet * n)} move speed` },
+  'patch-up': { name: 'Patch up', family: 'body', once: true, text: () => `+${BOOST.patchUp} health` },
+  stoke: { name: 'Stoke', family: 'fire', text: (n) => `+${percent(BOOST.stoke * n)} burn` },
+  'deep-freeze': { name: 'Deep freeze', family: 'cold', text: (n) => `+${percent(BOOST.deepFreeze * n)} chill` },
+  'wide-blasts': { name: 'Wide blasts', family: 'blast', text: (n) => `+${percent(BOOST.wideBlasts * n)} blast radius` },
+  chain: { name: 'Chain', family: 'shock', text: (n) => `+${BOOST.chain * n} lightning jumps` },
+  catalyst: { name: 'Catalyst', family: 'mix', text: (n) => `+${percent(BOOST.catalyst * n)} mix strength` },
 } as const satisfies Record<string, BoostDef>;
 
 export type BoostId = keyof typeof BOOSTS;

@@ -147,7 +147,8 @@ const cutOff = (page: Page, selector: string, edges: Edges) =>
         if (!e.checkVisibility()) return false;
         const text = document.createRange();
         text.selectNodeContents(e);
-        const inner = text.getBoundingClientRect();
+        // Shapes and bars hold nothing, so they are measured themselves.
+        const inner = (e.hasChildNodes() ? text : e).getBoundingClientRect();
         const panel = e.closest('aside, .palette')?.getBoundingClientRect();
         const outer = e.matches('button') ? e.getBoundingClientRect() : (panel ?? inner);
         return (
@@ -223,7 +224,7 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await module(page, 'Explosion generator').tap();
     await page.getByRole('button', { name: 'Details' }).tap();
     const details = page.getByRole('region', { name: 'Selected module' });
-    await expect(details).toContainText('Adds 20 charge');
+    await expect(details).toContainText('+20 charge');
     expect(await cutOff(page, '.inspector p', edges)).toEqual([]);
 
     // Loading into the same grid size, so only the message could change the layout.
@@ -263,29 +264,29 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
 
     await page.getByRole('button', { name: 'Practice' }).tap();
     await page.getByRole('button', { name: 'Next cluster' }).tap();
-    await expect(page.getByRole('heading', { name: 'The Furnaces' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Furnaces' })).toBeVisible();
     await page.getByRole('button', { name: 'Next cluster' }).tap();
-    await expect(page.getByRole('heading', { name: 'The Ironworks' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Ironworks' })).toBeVisible();
     await page.getByRole('button', { name: 'Next cluster' }).tap();
-    await expect(page.getByRole('heading', { name: 'The Deep' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Deep' })).toBeVisible();
     // The one with the most to say.
-    await page.getByRole('group', { name: 'The Deep' }).getByRole('button', { name: 'The Heart' }).tap();
-    const start = page.getByRole('combobox', { name: 'Start' });
-    await start.selectOption('boss');
-    await expect(page.locator('.waiting')).toContainText('The Heart waits');
-    await expect(page.locator('.waiting')).toContainText('overloads after 90 seconds');
-    await expect(page.getByRole('group', { name: 'The Deep' }).getByRole('button', { name: 'The Heart' })).toBeInViewport({ ratio: 1 });
+    await page.getByRole('group', { name: 'Deep' }).getByRole('button', { name: 'Heart' }).tap();
+    await page.getByRole('button', { name: 'Boss only' }).tap();
+    await page.locator('dialog').evaluate((dialog) => dialog.scrollTo(0, 0));
+    await expect(page.locator('.boss-chips')).toContainText('Heart');
+    await expect(page.getByRole('img', { name: '90 s until it overloads' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Deep' }).getByRole('button', { name: 'Heart' })).toBeInViewport({ ratio: 1 });
     expect(await cutOff(page, 'dialog h2, .cluster-name *, .dialog-action button', edges)).toEqual([]);
     await page.getByRole('button', { name: 'Set out' }).tap();
     await page.locator('[data-testid=arena][data-player]').waitFor();
-    expect(await cutOff(page, '.range-top button, .level-badge, .danger, .haul, .range .meter span, .range-help', edges)).toEqual([]);
+    expect(await cutOff(page, '.range-top button, .level-badge, .danger, .haul, .gauge, .gauge .bar, .thumb, .legend, .legend span', edges)).toEqual([]);
 
     await page.keyboard.down('KeyW');
-    await expect(page.getByTestId('boss')).toHaveText('The Heart', { timeout: 30_000 });
+    await expect(page.getByTestId('boss')).toHaveText('Heart', { timeout: 30_000 });
     await page.keyboard.up('KeyW');
-    await expect(page.getByRole('meter', { name: 'The Heart' })).toBeVisible();
+    await expect(page.getByRole('meter', { name: 'Heart' })).toBeVisible();
     await expect(page.getByTestId('overload')).toHaveText(/^\d+ s$/);
-    expect(await cutOff(page, '.range-top button, .range-top strong, .overload, .boss-health, .haul, .range .meter span', edges)).toEqual([]);
+    expect(await cutOff(page, '.range-top button, .range-top strong, .overload, .boss-health, .haul, .gauge, .gauge .bar', edges)).toEqual([]);
     // Both at once, as the fight goes on meanwhile.
     const room = await page.evaluate(() => {
       const [clock, haul] = ['.overload', '.haul'].map((part) => document.querySelector(part)!.getBoundingClientRect());
@@ -306,7 +307,7 @@ test('a small phone says when a mix lacks what it needs, and where', async ({ pa
   await page.getByRole('textbox', { name: 'Paste a gun code' }).press('Enter');
   await page.locator('.tabs button').last().tap();
   const problem = page.getByRole('list', { name: 'Problems' }).getByRole('listitem');
-  await expect(problem).toHaveText('Plasma does nothing: packets need fire and lightning before they reach it');
+  await expect(problem).toHaveText('Plasma: needs fire + lightning first');
   expect(await cutOff(page, '.bench-main, .warnings li, .tabs button', NO_EDGES)).toEqual([]);
 });
 
@@ -327,7 +328,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await module(page, 'Explosion generator').tap();
   await page.getByRole('button', { name: 'Details' }).tap();
   expect(await cutOff(page, '.inspector p, .inspector button', edges)).toEqual([]);
-  await page.getByRole('button', { name: 'Upgrade it' }).tap();
+  await page.getByRole('button', { name: 'Upgrade', exact: true }).tap();
   const tooWide = () =>
     page.locator('dialog').evaluate((dialog) => {
       const { right } = dialog.getBoundingClientRect();
@@ -349,8 +350,8 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   await page.getByRole('button', { name: 'Explore' }).tap();
   const map = page.getByRole('dialog', { name: 'Star map' });
   // Everything about every level is in view at once.
-  for (const cluster of ['The Rim', 'The Furnaces', 'The Ironworks', 'The Deep']) {
-    if (cluster !== 'The Rim') await map.getByRole('button', { name: 'Next cluster' }).tap();
+  for (const cluster of ['Rim', 'Furnaces', 'Ironworks', 'Deep']) {
+    if (cluster !== 'Rim') await map.getByRole('button', { name: 'Next cluster' }).tap();
     else while (await map.getByRole('button', { name: 'Previous cluster' }).isEnabled()) await map.getByRole('button', { name: 'Previous cluster' }).tap();
     const nodes = map.getByRole('group', { name: cluster }).getByRole('button');
     await expect(nodes.first()).toBeInViewport({ ratio: 1 });
@@ -361,7 +362,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
       const [circle, emblem] = await Promise.all([node.locator('i').boundingBox(), node.locator('.level-emblem').boundingBox()]);
       expect(emblem!.x).toBeGreaterThan(circle!.x);
       expect(emblem!.width).toBeLessThan(circle!.width * 0.7);
-      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *:not(path), .level-facts p, .level-facts li, .dialog-action button`, edges)).toEqual([]);
+      expect(await cutOff(page, `dialog h2, dialog header button, .cluster-name *, .threat *, .node[aria-pressed=true] *:not(path), .level-facts p, .level-facts p > *, .level-facts li, .level-facts li > span, .level-facts li > b, .dialog-action button`, edges)).toEqual([]);
     }
   }
 });
@@ -380,7 +381,7 @@ test('a legendary can only be placed once', async ({ page }) => {
   await page.touchscreen.tap(...Object.values(await cellAt(page, 5.5, 3.5)) as [number, number]);
   await expect(page.getByRole('button', { name: 'Rotate' })).toBeDisabled();
   await palette(page, 'Phase link').tap();
-  await expect(page.getByRole('status')).toHaveText('Phase link is placed already');
+  await expect(page.getByRole('status')).toHaveText('Already placed');
   await expect(link.first()).toHaveAttribute('aria-pressed', 'true');
   await page.getByRole('button', { name: 'Remove' }).tap();
   await expect(link).toHaveCount(1);
@@ -436,7 +437,7 @@ test('the workshop and breakthrough guns fit a small phone', async ({ page }) =>
   await expect(details).toContainText('Safety valve');
   expect(await cutOff(page, '.inspector header *, .inspector .learns', edges)).toEqual([]);
 
-  await details.getByRole('button', { name: 'Upgrade it' }).tap();
+  await details.getByRole('button', { name: 'Upgrade' }).tap();
   const dialog = page.getByRole('dialog', { name: 'Upgrades' });
   const sideways = () => dialog.evaluate((d) => d.scrollWidth - d.clientWidth);
   expect(await sideways()).toBeLessThanOrEqual(0);
@@ -445,7 +446,7 @@ test('the workshop and breakthrough guns fit a small phone', async ({ page }) =>
   await expect(tile.locator('.gains')).toContainText('→');
   expect(await cutOff(page, 'dialog header button, .places button, .workshop-list li:first-child :is(p, small, button)', edges)).toEqual([]);
   // All there is to know about one module at once, hunting for it included.
-  await expect(tile.getByRole('button', { name: /^Hunt for this/ })).toBeInViewport({ ratio: 1 });
+  await expect(tile.getByRole('button', { name: /^Hunt/ })).toBeInViewport({ ratio: 1 });
   await dialog.getByRole('button', { name: 'Close' }).tap();
 
   await page.getByRole('button', { name: 'Builds' }).tap();
@@ -473,7 +474,7 @@ test('upgrading legendaries fits an upright phone', async ({ page }) => {
     await which.tap();
     // Even the priciest one, and one you are a core short of.
     await dialog.getByRole('button', { name: /^Speed/ }).tap();
-    await expect(dialog.getByRole('button', { name: /^Make it .*Kavenolizi/ })).toContainText('Takes 20, so 1 core more');
+    await expect(dialog.getByRole('button', { name: /Kavenolizi/ })).toBeDisabled();
     expect(await cutOff(page, parts, edges)).toEqual([]);
     // Every choice and the button below them, with no scrolling.
     const button = (await dialog.locator('.dialog-action').boundingBox())!;
@@ -495,7 +496,7 @@ test('modules can be picked up, and removed, from an upright phone', async ({ pa
   const at = await cellAt(page, 2.5, 2.5);
   await fingers.down({ id: 1, ...at });
   await fingers.move({ id: 1, x: at.x, y: at.y + 60 });
-  await expect(page.getByText('Drop here to remove')).toBeVisible();
+  await expect(page.locator('.palette-remove')).toBeVisible();
   await fingers.move({ id: 1, x: 180, y: 640 });
   await fingers.up();
   await expect(gate).toHaveCount(0);

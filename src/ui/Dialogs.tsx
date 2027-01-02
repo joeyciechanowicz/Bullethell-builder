@@ -8,6 +8,7 @@ import { coveredSize, resizeGrid } from '../sim/pipeline/arrange.ts';
 import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild, kindOfCode } from '../storage/build-code.ts';
 import { gradeName, TIER_NAMES } from './grades.tsx';
+import { Icon } from './Icon.tsx';
 import { SoundButton } from './SoundButton.tsx';
 import { type Builds, loadSaved, type Mode, storeSaved } from '../storage/saves.ts';
 
@@ -35,7 +36,7 @@ export function Dialog({ title, onClose, children }: { title: string; onClose():
   );
 }
 
-const SUIT_NAMES = { early: 'Early game', mid: 'Mid game', late: 'Late game' };
+const SUIT_NAMES = { early: 'Early', mid: 'Mid', late: 'Late' };
 export type SuitId = keyof typeof SUITS;
 const KINDS: readonly GridKind[] = ['gun', 'shield'];
 
@@ -119,9 +120,6 @@ function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Om
   );
   return (
     <>
-      <p class="quiet">
-        Try out what you could have at each stage of the game.
-      </p>
       <div class="row">
         {(Object.keys(SUITS) as SuitId[]).map((id) => {
           const preset = SUITS[id];
@@ -156,8 +154,8 @@ function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Om
       <h3>Suit</h3>
       {slider('weightCap', 'Weight limit', 200)}
       {slider('idlePowerCap', 'Power limit', 120)}
-      <p class="quiet">
-        Battery holds {suit.batteryCapacity} and regains {suit.recharge} per second.
+      <p class="chips">
+        <Icon name="battery" /> {suit.batteryCapacity}, +{suit.recharge}/s
       </p>
     </>
   );
@@ -178,16 +176,16 @@ function GridSizes({ kind, build, onPick }: { kind: GridKind; build: Build; onPi
       </div>
       {sizes.some((s) => !s.fits) && (
         <p class="quiet">
-          Your {kind} covers {sizeText(coveredSize(build, MODULES))}, so it won't fit a smaller grid.
+          In use: {sizeText(coveredSize(build, MODULES))}
         </p>
       )}
     </>
   );
 }
 
-const PLACES: readonly { id: Mode; name: string; hint: string }[] = [
-  { id: 'gear', name: 'My gear', hint: 'Build with the modules you have found. Each can be placed as often as it fits.' },
-  { id: 'lab', name: 'Test lab', hint: 'Everything is unlocked, but nothing you find is kept.' },
+const PLACES: readonly { id: Mode; name: string }[] = [
+  { id: 'gear', name: 'My gear' },
+  { id: 'lab', name: 'Test lab' },
 ];
 
 function Lacking({ text }: { text: string }) {
@@ -199,7 +197,7 @@ function Needs({ needs, grade }: { needs: NonNullable<Starter['needs']>; grade: 
   const name = MODULES[needs.module].name.toLowerCase();
   return (
     <small class={`tier-${needs.tier}`}>
-      {grade >= gradeNeeded(needs) ? `✓ Your ${name} is ${TIER_NAMES[tierOf(grade)]}` : `Comes alive with ${needs.tier === 'epic' ? 'an' : 'a'} ${needs.tier} ${name}`}
+      {grade >= gradeNeeded(needs) ? `✓ ${TIER_NAMES[tierOf(grade)]}` : `Needs ${needs.tier}`} {name}
     </small>
   );
 }
@@ -230,17 +228,17 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
   };
   const store = (next: typeof saved, done: string) => {
     setSaved(next);
-    setMessage(storeSaved(next) ? done : 'This browser is blocking saves. Copy the code below instead.');
+    setMessage(storeSaved(next) ? done : 'Not saved: this browser blocks storage. Copy the code instead.');
   };
   const load = (text: string, from: string) => {
     const loaded = decodeBuild(text, kind);
     const short = loaded && lacking(loaded);
-    if (short) setMessage(`${short}.`);
+    if (short) setMessage(short);
     else if (loaded) onLoad(loaded, from);
     else setMessage(
         kindOfCode(text) === kind
-          ? `That code isn't a ${kind} this version can read.`
-          : `That code is for a ${kindOfCode(text)}. Load it from the ${kindOfCode(text)} tab.`,
+          ? `Not a ${kind} code`
+          : `That's a ${kindOfCode(text)} code. Load it from the ${kindOfCode(text)} tab.`,
       );
   };
 
@@ -270,15 +268,15 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
           </button>
         ))}
       </div>
-      <p class="quiet">{PLACES.find((p) => p.id === mode)!.hint}</p>
+      {mode === 'lab' && <p class="quiet">Everything unlocked. Nothing is kept.</p>}
       <h3>Your {kind}s</h3>
       <form
         class="row"
         onSubmit={(e) => {
           e.preventDefault();
           const title = name.trim();
-          if (!title) return setMessage(`Give this ${kind} a name first.`);
-          store([{ name: title, code }, ...saved.filter((s) => s.name !== title || kindOfCode(s.code) !== kind)], `Saved “${title}”.`);
+          if (!title) return setMessage('Enter a name');
+          store([{ name: title, code }, ...saved.filter((s) => s.name !== title || kindOfCode(s.code) !== kind)], `Saved ${title}`);
           setName('');
         }}
       >
@@ -304,7 +302,7 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
             <button
               type="button"
               aria-label={`Delete ${s.name}`}
-              onClick={() => store(saved.filter((other) => other !== s), `Deleted “${s.name}”.`)}
+              onClick={() => store(saved.filter((other) => other !== s), `Deleted ${s.name}`)}
             >
               Delete
             </button>
@@ -319,8 +317,8 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
           type="button"
           onClick={() =>
             navigator.clipboard.writeText(code).then(
-              () => setMessage('Code copied.'),
-              () => setMessage('Copying is blocked here. Select the code and copy it yourself.'),
+              () => setMessage('Copied'),
+              () => setMessage('Copy blocked. Select the code instead.'),
             )
           }
         >
@@ -356,7 +354,6 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
       {kind === 'gun' && (
         <>
           <h3>Breakthrough guns</h3>
-          <p class="quiet">Each is built around what one module learns, and is weak without it. Hunt for that module to get there.</p>
           <ul class="build-list">{readyMade(BREAKTHROUGH_GUNS)}</ul>
         </>
       )}

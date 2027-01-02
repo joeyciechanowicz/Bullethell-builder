@@ -20,6 +20,8 @@ import { GridView, type Ghost, type Zoom } from './GridView.tsx';
 import { ExpeditionScreen } from './ExpeditionScreen.tsx';
 import { HordeScreen } from './HordeScreen.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
+import type { IconName } from '../icons.ts';
+import { Icon } from './Icon.tsx';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
@@ -27,7 +29,7 @@ import { Shaper } from './Shaper.tsx';
 import { SuitShop } from './SuitShop.tsx';
 import { type Builds, loadLabGrade, loadLabTraits, loadGear, loadLoot, loadWork, type Mode, NO_SHIELD, saveLabGrade, saveLabTraits, saveLoot, saveWork } from '../storage/saves.ts';
 import { Tool, usePress } from './Tool.tsx';
-import { Workshop } from './Workshop.tsx';
+import { type Preview, Workshop } from './Workshop.tsx';
 
 /** Fingers wobble, so a press must move this far before it counts as a drag. */
 const DRAG_DISTANCE = { mouse: 4, touch: 10 };
@@ -86,7 +88,7 @@ function useMedia(query: string): boolean {
 }
 
 function describe(unfound: readonly ModuleId[]): string {
-  return unfound.length === 0 ? '' : `Still to find: ${unfound.map((module) => MODULES[module].name).join(', ')}`;
+  return unfound.length === 0 ? '' : `Missing: ${unfound.map((module) => MODULES[module].name).join(', ')}`;
 }
 
 /** The lowest limit you can get that is enough. */
@@ -108,8 +110,8 @@ interface BuilderProps {
 
 /** Anyone from before there was gear to own, or suits to pay for, will wonder where their work went. */
 function welcome(replaced: readonly GridKind[]): string {
-  if (replaced.length > 0) return `Suits now start small. Your old ${replaced.join(' and ')} ${replaced.length > 1 ? 'are' : 'is'} under Builds`;
-  return !loadWork('gear') && loadWork('lab') ? 'Your earlier builds are in the test lab, under Builds' : '';
+  if (replaced.length > 0) return `Old ${replaced.join(' and ')} moved to Builds`;
+  return !loadWork('gear') && loadWork('lab') ? 'Old builds: see Builds, Test lab' : '';
 }
 
 /** In the lab everything is free, so nothing needs pointing out. */
@@ -185,17 +187,17 @@ export function Builder({ mode, onMode }: BuilderProps) {
     const enough = GRID_SIZES[kind].slice(loot.suit[kind]).find((size) => resizeGrid(next, size, MODULES)) ?? mine;
     const { weight, idlePower } = buildLoad({ ...next, placements: next.placements.map(asWorn) }, MODULES);
     const needs = [
-      !sameSize(enough, mine) && `the ${sizeText(enough)} grid`,
-      weight > suit.weightCap && `a weight limit of ${limitFor(weight, SUITS.early.weightCap)}`,
-      idlePower > suit.idlePowerCap && `a power limit of ${limitFor(idlePower, SUITS.early.idlePowerCap)}`,
+      !sameSize(enough, mine) && `${sizeText(enough)} grid`,
+      weight > suit.weightCap && `weight limit ${limitFor(weight, SUITS.early.weightCap)}`,
+      idlePower > suit.idlePowerCap && `power limit ${limitFor(idlePower, SUITS.early.idlePowerCap)}`,
     ].filter(Boolean);
-    return [describe(missing(loot, next)), needs.length > 0 && `Needs ${needs.join(' and ')}`].filter(Boolean).join('. ');
+    return [describe(missing(loot, next)), needs.length > 0 && `Needs ${needs.join(', ')}`].filter(Boolean).join('. ');
   };
   const load = addLoads(buildLoad(worn[kind], MODULES), otherLoad);
   const warnings = useMemo(() => {
     const list = layoutWarnings(worn[kind], MODULES, kind);
-    if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy for this suit' });
-    if (load.idlePower > suit.idlePowerCap) list.unshift({ placementId: null, message: 'Needs more power than this suit has' });
+    if (load.weight > suit.weightCap) list.unshift({ placementId: null, message: 'Too heavy' });
+    if (load.idlePower > suit.idlePowerCap) list.unshift({ placementId: null, message: 'Not enough power' });
     const short = mode === 'gear' && describe(missing(loot, build));
     if (short) list.unshift({ placementId: null, message: short });
     return list;
@@ -291,7 +293,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const showPlaced = (module: ModuleId) => {
     setArmed(null);
     dispatch({ type: 'select', id: build.placements.find((p) => p.module === module)!.id });
-    setNotice(`${nameOf(module)} is placed already`);
+    setNotice('Already placed');
   };
 
   // A quick click can end before the next render, so the ref is the truth and state follows it.
@@ -395,7 +397,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     }
     // Room is not the only limit, so ask why the corner was refused.
     const result = checkPlacement({ ...build, placements: [] }, next, MODULES, suit, load);
-    refuse(result.ok ? `There is no room for ${nameOf(module)}` : result.message);
+    refuse(result.ok ? 'No room' : result.message);
   };
 
   const turn = (placement: Placement): Placement | null => {
@@ -403,7 +405,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
     if (next) {
       dispatch({ type: 'put', placement: next });
       sound.play('turn');
-    } else refuse(`There is no room to turn ${nameOf(placement.module as ModuleId)}`);
+    } else refuse('No room to rotate');
     return next;
   };
 
@@ -556,18 +558,18 @@ export function Builder({ mode, onMode }: BuilderProps) {
   };
 
   const over = [load.weight > suit.weightCap && 'weight', load.idlePower > suit.idlePowerCap && 'power'].filter(Boolean).join(' and ');
-  const blocked = mode === 'gear' && over ? `Over your suit's ${over} limit. Remove something, or upgrade the suit.` : '';
+  const blocked = mode === 'gear' && over ? `Over your ${over} limit` : '';
 
   /** What you wear would do with a module at this grade, or null if it isn't in it. */
   const preview = useCallback(
-    (module: ModuleId, grade: number): string | null => {
+    (module: ModuleId, grade: number): Preview | null => {
       const at = (b: Build): Build => ({ ...b, placements: b.placements.map((p) => (p.module === module ? { ...p, grade } : p)) });
       const has = (b: Build) => b.placements.some((p) => p.module === module);
       if (has(worn.gun)) {
         const { damagePerSecond, burnPerSecond } = benchTest(at(worn.gun), MODULES, suit);
-        return `${Math.round(damagePerSecond + burnPerSecond)} damage/s`;
+        return { icon: 'damage', value: Math.round(damagePerSecond + burnPerSecond) };
       }
-      return has(worn.shield) ? `${percent(shieldTest(at(worn.shield), worn.gun, MODULES, suit).stopped)} blocked` : null;
+      return has(worn.shield) ? { icon: 'shield', value: Math.round(shieldTest(at(worn.shield), worn.gun, MODULES, suit).stopped * 100) } : null;
     },
     [worn, suit],
   );
@@ -610,8 +612,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
               hint
             )}
           </p>
-          <Meter label="Weight" value={Math.max(0, load.weight)} cap={suit.weightCap} />
-          <Meter label="Power" value={Math.max(0, load.idlePower)} cap={suit.idlePowerCap} />
+          <Meter icon="weight" label="Weight" value={Math.max(0, load.weight)} cap={suit.weightCap} />
+          <Meter icon="power" label="Power" value={Math.max(0, load.idlePower)} cap={suit.idlePowerCap} />
           <button
             type="button"
             onClick={() => {
@@ -782,7 +784,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
               setArmed(null);
               setDialog(null);
               const extras = [suitId && weak && 'suit', !fitted && 'grid'].filter(Boolean).join(' and ');
-              setNotice(`Loaded ${name}${extras && ` and the ${extras} it needs`}`);
+              setNotice(`Loaded ${name}${extras && ` and its ${extras}`}`);
             }}
           />
         )}
@@ -828,13 +830,13 @@ function TabButton({ class: extra, active, disabled, onPress, children }: TabBut
   );
 }
 
-function Meter({ label, value: exact, cap }: { label: string; value: number; cap: number }) {
+function Meter({ icon, label, value: exact, cap }: { icon: IconName; label: string; value: number; cap: number }) {
   // Rounded up, so it never looks as if a build that is too heavy would fit.
   const value = Math.ceil(exact * 10) / 10;
   return (
     <div class={`meter ${value > cap ? 'over' : ''}`} role="group" aria-label={`${label}: ${value} of ${cap}`}>
       <span>
-        {label} <b>{value}</b>/{cap}
+        <Icon name={icon} /> <b>{value}</b>/{cap}
       </span>
       <i style={{ width: `${Math.min(100, (value / cap) * 100)}%` }} />
     </div>

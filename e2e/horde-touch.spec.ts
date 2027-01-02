@@ -28,8 +28,8 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 708 }
     const result = page.getByRole('region', { name: 'Result' });
     await expect(result).toBeVisible(FIGHT);
     await expect(result.getByText(/^[1-9]\d* of 4\d\d$/)).toBeVisible();
-    await expect(result.getByRole('button', { name: 'Fight again' })).toBeInViewport({ ratio: 1 });
-    await result.getByRole('button', { name: 'Fight again' }).tap();
+    await expect(result.getByRole('button', { name: 'Again' })).toBeInViewport({ ratio: 1 });
+    await result.getByRole('button', { name: 'Again' }).tap();
     await expect(result).toHaveCount(0);
   });
 }

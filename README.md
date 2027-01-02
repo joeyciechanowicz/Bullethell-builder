@@ -9,7 +9,7 @@ once its checks pass. Progress is saved in your browser, so each device has its 
 **The game is optimised for mobile first**: a phone held upright, played with one thumb. See
 [what that means](docs/PLAN.md#mobile-first) before changing any screen.
 
-**Status:** steps 1 to 28 of the plan. You can build a gun and a shield by mouse, touch or keyboard,
+**Status:** steps 1 to 29 of the plan. You can build a gun and a shield by mouse, touch or keyboard,
 bench test them, shoot at dummies in the firing range, and replay the gun in the debugger to see why
 it jams or overheats. You can take both into a fight against a horde you choose, or on an expedition
 from the star map to bring home loot, with crates that hold a small boost for that run or a part to take home, and a boss at the end.

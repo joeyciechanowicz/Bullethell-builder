@@ -7,14 +7,14 @@ test('moves by keyboard and by mouse, while the gun fires by itself', async ({ p
   await page.goto('/');
   await openRange(page);
   const start = await playerAt(page);
-  await expect(page.getByText('Move with WASD')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Move with WASD' })).toBeVisible();
   await expect.poll(() => rangeDps(page)).toBeGreaterThan(20);
 
   await page.keyboard.down('s');
   await expect.poll(async () => (await playerAt(page)).y).toBeGreaterThan(start.y + 60);
   await page.keyboard.up('s');
   expect((await playerAt(page)).x).toBe(start.x);
-  await expect(page.getByText('Move with WASD')).toHaveCount(0);
+  await expect(page.getByRole('img', { name: 'Move with WASD' })).toHaveCount(0);
 
   const box = (await page.getByTestId('arena').boundingBox())!;
   await page.mouse.move(box.x + 300, box.y + 400);

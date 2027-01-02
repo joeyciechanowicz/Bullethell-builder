@@ -35,7 +35,7 @@ export const gradeNeeded = ({ tier }: NonNullable<Starter['needs']>): number => 
 export const STARTERS: readonly Starter[] = [
   {
     name: 'Simple repeater',
-    hint: 'One line, no cooling. Watch it overheat, then fix it',
+    hint: 'No cooling',
     ...on(
       'gun',
       'early',
@@ -48,7 +48,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Twin charge',
-    hint: 'Splits each slug first, so the generator bonus applies twice',
+    hint: 'Splitter before the generator',
     ...on(
       'gun',
       'early',
@@ -63,7 +63,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Burner',
-    hint: 'An igniter cools the generator and turns its heat into burn',
+    hint: 'Igniter cools the generator',
     ...on(
       'gun',
       'early',
@@ -76,7 +76,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Cooled loop',
-    hint: 'Packets circle until the gate sees 60 charge',
+    hint: 'Loops up to 60 charge',
     ...on(
       'gun',
       'mid',
@@ -100,7 +100,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Plasma coil',
-    hint: 'Fire first, then lightning. Plasma needs both, and spreads the fire to everyone the lightning reaches',
+    hint: 'Fire + lightning',
     ...on(
       'gun',
       'mid',
@@ -116,7 +116,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Firebomber',
-    hint: 'Napalm turns fire and blast into burning ground. Lead them through it',
+    hint: 'Fire + blast',
     ...on(
       'gun',
       'mid',
@@ -132,7 +132,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Cold snap',
-    hint: 'Sets them on fire, slows them, and then thermal shock deals all of the burn at once',
+    hint: 'Fire + cold',
     ...on(
       'gun',
       'mid',
@@ -148,7 +148,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Plasma loop',
-    hint: 'A loop for big shots, with the igniter inside it to gather fire. Lightning and plasma wait outside',
+    hint: 'Loop, fire + lightning',
     ...on(
       'gun',
       'late',
@@ -179,7 +179,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Storm loop',
-    hint: 'A cooled loop for big shots. Blast and lightning on the way out make a storm of each',
+    hint: 'Loop, blast + lightning',
     ...on(
       'gun',
       'late',
@@ -208,7 +208,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Rail needle',
-    hint: 'Three accelerators, so each shot goes through a whole line of enemies',
+    hint: '3 accelerators, piercing',
     ...on(
       'gun',
       'mid',
@@ -226,7 +226,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Frost nova',
-    hint: 'Cold shockwaves hit everything around you. Let them get close',
+    hint: 'Cold, close range',
     ...on(
       'gun',
       'mid',
@@ -241,12 +241,12 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Mine runner',
-    hint: 'Leaves mines behind you, so keep moving and let them chase',
+    hint: 'Mines',
     ...on('gun', 'early', ['feeder', 1, 5, 1], ['conduit-left', 3, 5, 1], ['generator', 3, 3], ['mine-layer', 3, 1], ['radiator', 5, 3]),
   },
   {
     name: 'Hammer',
-    hint: 'One big slug a second, made fast. Shrugs off armour, but slow against swarms',
+    hint: 'Heavy slugs',
     ...on(
       'gun',
       'mid',
@@ -260,7 +260,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Furnace',
-    hint: 'No cooling, on purpose: the hotter it gets, the harder it hits',
+    hint: 'Stronger when hot',
     ...on(
       'gun',
       'mid',
@@ -274,7 +274,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Twin resonator',
-    hint: 'Two lines meet, so packets arrive close enough together to resonate',
+    hint: '2 lines into a resonator',
     ...on(
       'gun',
       'mid',
@@ -291,7 +291,7 @@ export const STARTERS: readonly Starter[] = [
   },
   {
     name: 'Recycler',
-    hint: 'Four generators need more power than the suit has. Heat engines make some from their heat',
+    hint: '4 generators, 2 heat engines',
     ...on(
       'gun',
       'mid',
@@ -313,7 +313,7 @@ export const STARTERS: readonly Starter[] = [
 /** What everyone sets out with the first time. */
 export const FIRST_GUN: Starter = {
   name: 'Cooled repeater',
-  hint: 'The simple repeater, with a radiator to keep the generator going',
+  hint: 'Simple repeater + radiator',
   ...on(
     'gun',
     'early',
@@ -330,13 +330,13 @@ export const FIRST_GUN: Starter = {
 export const BREAKTHROUGH_GUNS: readonly Starter[] = [
   {
     name: 'Double charge',
-    hint: 'Two generators in a row. Their safety valves do all the cooling',
+    hint: '2 generators, no cooling',
     needs: { module: 'generator', tier: 'rare' },
     ...on('gun', 'early', ['feeder', 1, 5, 1], ['conduit-left', 3, 5, 1], ['generator', 3, 3], ['generator', 3, 1], ['scatter-muzzle', 3, 0]),
   },
   {
     name: 'Twin stream',
-    hint: 'Two lines of heavy slugs. No generator, hardly any heat, and light enough to run with',
+    hint: '2 lines, no generator',
     needs: { module: 'feeder', tier: 'rare' },
     ...on(
       'gun',
@@ -351,7 +351,7 @@ export const BREAKTHROUGH_GUNS: readonly Starter[] = [
   },
   {
     name: 'Spark tree',
-    hint: 'All of its damage comes from splitting. Uses next to no power',
+    hint: 'All damage from splitting',
     needs: { module: 'splitter', tier: 'rare' },
     ...on(
       'gun',
@@ -367,7 +367,7 @@ export const BREAKTHROUGH_GUNS: readonly Starter[] = [
   },
   {
     name: 'Lone spark',
-    hint: 'Plasma without an igniter: lightning that burns everyone it jumps to',
+    hint: 'Plasma, no igniter',
     needs: { module: 'plasma', tier: 'rare' },
     ...on(
       'gun',
@@ -384,7 +384,7 @@ export const BREAKTHROUGH_GUNS: readonly Starter[] = [
   },
   {
     name: 'Torches',
-    hint: 'Two pilot lights that need no heat to burn. Everything it touches goes up in flames',
+    hint: '2 igniters, no heat',
     needs: { module: 'igniter', tier: 'epic' },
     ...on(
       'gun',
@@ -402,17 +402,17 @@ export const BREAKTHROUGH_GUNS: readonly Starter[] = [
 export const STARTER_SHIELDS: readonly Starter[] = [
   {
     name: 'Basic shield',
-    hint: 'Takes 15 off big hits, but a swarm is too quick for it',
+    hint: 'Absorber',
     ...on('shield', 'early', ['collector', 1, 4], ['absorber', 1, 2], ['radiator', 2, 2]),
   },
   {
     name: 'Layered shield',
-    hint: 'A plate stops small hits before they reach the slow absorber',
+    hint: 'Plate, then absorber',
     ...on('shield', 'early', ['collector', 1, 4], ['deflector', 1, 3], ['absorber', 1, 1], ['radiator', 2, 1]),
   },
   {
     name: 'Shockwave shield',
-    hint: 'Stores what it blocks, then throws everything near you back',
+    hint: 'Pushes enemies away',
     ...on(
       'shield',
       'mid',
@@ -425,12 +425,12 @@ export const STARTER_SHIELDS: readonly Starter[] = [
   },
   {
     name: 'Mirror shield',
-    hint: 'Sends hits back at the nearest enemy, until it gets too hot',
+    hint: 'Reflects hits',
     ...on('shield', 'early', ['collector', 1, 4], ['reflector', 1, 2]),
   },
   {
     name: 'Split shield',
-    hint: 'Halves each hit first, so big ones are absorbed twice',
+    hint: 'Halves big hits',
     ...on(
       'shield',
       'mid',
@@ -448,7 +448,7 @@ export const SHOWCASES: Readonly<Record<GridKind, readonly Starter[]>> = {
   gun: [
     {
       name: 'Black hole',
-      hint: 'The singularity barrel drags a crowd together, and the next blast hits all of it',
+      hint: 'Singularity + blast',
       ...on(
         'gun',
         'mid',
@@ -463,7 +463,7 @@ export const SHOWCASES: Readonly<Record<GridKind, readonly Starter[]>> = {
     },
     {
       name: 'Sun engine',
-      hint: 'Heat engines all around the Sunheart turn what it throws off back into power',
+      hint: 'Sunheart + heat engines',
       ...on(
         'gun',
         'mid',
@@ -479,7 +479,7 @@ export const SHOWCASES: Readonly<Record<GridKind, readonly Starter[]>> = {
     },
     {
       name: 'Phase echo',
-      hint: 'A loop closed by the phase link instead of conduits, with an echo on the way out',
+      hint: 'Phase link loop + echo',
       ...on(
         'gun',
         'mid',
@@ -502,7 +502,7 @@ export const SHOWCASES: Readonly<Record<GridKind, readonly Starter[]>> = {
   shield: [
     {
       name: 'Siphon shield',
-      hint: 'Every hit it stops helps to pay for your next shots',
+      hint: 'Charges the battery',
       ...on('shield', 'early', ['collector', 1, 4], ['deflector', 1, 3], ['absorber', 1, 1], ['siphon', 2, 1], ['radiator', 0, 1]),
     },
   ],

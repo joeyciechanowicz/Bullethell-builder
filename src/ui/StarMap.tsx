@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { gradeIn, hasBeaten, isOpen, type Loot, openThreat, owned, type Place } from '../sim/collection.ts';
 import { BOSSES } from '../sim/content/bosses.ts';
-import { type ClusterId, CLUSTERS, harshness, levelBefore, LEVEL_IDS, type LevelId, LEVELS, modulesIn, THREAT } from '../sim/content/levels.ts';
+import { type ClusterId, CLUSTERS, harshness, levelBefore, type LevelId, LEVELS, modulesIn, THREAT } from '../sim/content/levels.ts';
 import { legendariesFrom, tierOf } from '../sim/content/loot.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import { createRandom } from '../sim/random.ts';
 import { STORY } from '../story.ts';
 import { Dialog } from './Dialogs.tsx';
 import { gradeName } from './grades.tsx';
-import { LevelEmblem } from './LevelEmblem.tsx';
+import { Amount, Icon } from './Icon.tsx';
+import { LevelEmblem, levelSigns } from './LevelEmblem.tsx';
+import { breakable, ModulePicture } from './Palette.tsx';
 
 /** Where the three levels of a cluster are, in percent of the map. */
 const PLACES: readonly [x: number, y: number][] = [[17, 66], [50, 42], [83, 66]];
@@ -164,7 +166,11 @@ function Locked({ level }: { level: LevelId }) {
   const before = levelBefore(level)!;
   return (
     <section aria-label="The level">
-      <p class="quiet">Beat {STORY.levels[before].name} and get home to open this level.</p>
+      <p class="chips">
+        <span>
+          <Icon name="lock" /> Beat {STORY.levels[before].name}
+        </span>
+      </p>
     </section>
   );
 }
@@ -179,42 +185,56 @@ interface FactsProps {
 
 function Facts({ loot, practice, place: { level, threat }, rehearse, onRehearse }: FactsProps) {
   const { before } = STORY.levels[level];
-  const { hint, boss: waiting } = LEVELS[level];
-  const prize = !practice && legendariesFrom(waiting, loot.legendaries, threat).length > 0;
+  const { boss } = LEVELS[level];
+  const { overload } = BOSSES[boss];
+  const prize = !practice && legendariesFrom(boss, loot.legendaries, threat).length > 0;
   return (
     <section aria-label="The level">
-      <p class="story">{!practice && Object.keys(loot.beaten).length === 0 && level === LEVEL_IDS[0] ? `${STORY.opening} ${before}` : before}</p>
-      <ul class="found-list" aria-label="Found here">
+      {before && <p class="story">{before}</p>}
+      <ul class="drops" aria-label="Found here">
         {modulesIn(level).map((id) => {
           const grade = gradeIn(loot, id);
           return (
             <li key={id}>
-              {MODULES[id].name}
+              <ModulePicture module={id} fit={32} />
+              <span>{breakable(MODULES[id].name)}</span>
               {!practice && (owned(loot, id) ? <b class={`tier-${tierOf(grade)}`}> {gradeName(grade).replace('Common ', '')}</b> : <b class="new"> New</b>)}
             </li>
           );
         })}
       </ul>
-      <p>{hint}.</p>
+      <p class="chips boss-chips">
+        <span>
+          <Icon name="boss" /> {STORY.bosses[boss]}
+        </span>
+        {overload && <Amount icon="time" value={`${overload} s`} label="until it overloads" />}
+        {prize && (
+          <span class="tier-legendary">
+            <Icon name="legendary" /> Legendary
+          </span>
+        )}
+        {levelSigns(level).map(({ icon, text }) => (
+          <span key={icon}>
+            <Icon name={icon} /> {text}
+          </span>
+        ))}
+      </p>
       {threat > 1 && (
-        <p>
-          <b>Threat {threat}:</b> enemies have ×{times(THREAT.health ** (threat - 1))} health and hit ×{times(harshness(threat))} as hard. ×
-          {times(1 + THREAT.scrap * (threat - 1))} scrap, and better modules.
+        <p class="chips threat-chips">
+          <Amount icon="health" value={`×${times(THREAT.health ** (threat - 1))}`} label="enemy health" />
+          <Amount icon="damage" value={`×${times(harshness(threat))}`} label="enemy damage" />
+          <Amount icon="scrap" value={`×${times(1 + THREAT.scrap * (threat - 1))}`} label="scrap" />
         </p>
       )}
-      <p class="waiting">
-        <b>{STORY.bosses[waiting]}</b> waits at the end{BOSSES[waiting].overload && `, and overloads after ${BOSSES[waiting].overload} seconds`}. {BOSSES[waiting].hint}.
-        {prize && (loot.legendaries.length === 0 ? ' Your first win leaves a legendary module.' : ' It may leave a legendary module.')}
-      </p>
       {practice && (
-        <label class="wanted">
-          <span>Start</span>
-          <select value={rehearse ? 'boss' : ''} onChange={(e) => onRehearse(e.currentTarget.value !== '')}>
-            <option value="">At the beginning</option>
-            <option value="boss">At {STORY.bosses[waiting]}, with boosts</option>
-          </select>
-          <small>A practice run, so nothing you find is kept</small>
-        </label>
+        <div class="row" role="group" aria-label="Start">
+          <button type="button" aria-pressed={!rehearse} onClick={() => onRehearse(false)}>
+            Full run
+          </button>
+          <button type="button" aria-pressed={rehearse} onClick={() => onRehearse(true)}>
+            Boss only
+          </button>
+        </div>
       )}
     </section>
   );

@@ -73,6 +73,20 @@ In a fight, drawn in `src/render` and never part of the simulation:
 - **At most 500 sparks**, where new ones replace the oldest, so a crowd dying at once costs no more.
 - Devices set to reduce motion get no shaking, slow motion or flash.
 
+### Words
+
+Every word on screen has to earn its place.
+
+- **Show it if you can**: an icon from `src/icons.ts`, a picture of the module, a bar, a colour or a
+  pulse. Whatever turns into a picture keeps a label for screen readers.
+- **Then a number with a unit**: "+20 charge", "−15 damage per hit", "Too heavy: 45/40".
+- **Then a word or two**: "No barrel", "Already placed". No full stops, and nothing twice.
+- **Never** advice, teaching, reassurance, scene setting or jokes. Hazards, bosses and enemies show
+  what they do by doing it.
+- **Say it plainly where something could be lost**: a save that failed, practice, giving up a haul.
+
+`tests/copy.test.ts` keeps the longest kinds of text short.
+
 ### Telling things apart
 
 - **Tapping a module says what it does.** From the list, in the message line at the top; on the grid, by
@@ -418,7 +432,8 @@ tests with both mouse and emulated touch.
 | 25. Combat effects | Sparks, boss deaths, and finds you can spot from afar | Beating a boss feels like the high point of a run, and it still runs at 60 frames per second on a phone |
 | 26. Sound | Fights, upgrades, loot and building, and a mute button | You can tell a heavy gun from a fast one with your eyes shut, and an hour of it doesn't annoy |
 | 27. Clarity | What a module does on tapping it, an emblem for each level, and whole tiles that go off | You know what a module does and where you are without reading a manual |
-| 28. Breakthroughs | Upgrades that change what a module does, smaller boosts, parts in crates, and hunting | Most trips home bring an upgrade you can feel, and a stronger gun comes from the workshop, not from crates |
+| 28. Fewer words | Every text cut, shortened or turned into a picture | You can play from start to finish without reading a sentence |
+| 29. Breakthroughs | Upgrades that change what a module does, smaller boosts, parts in crates, and hunting | Most trips home bring an upgrade you can feel, and a stronger gun comes from the workshop, not from crates |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -472,18 +487,18 @@ Twelve levels in four clusters, one after another.
 
 | Cluster | Level | Design | Boss | Modules |
 |---|---|---|---|---|
-| The Rim, swarms | Landing | Open ground | The Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
-| | The Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | The Broodmother | Generator, igniter, mine layer, arc coil |
-| | The Hive | Narrow and crowded, with carriers that burst into swarmers | The Hive | Collector, absorber, deflector plate, reflector |
-| The Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | The Bellows | Radiator, coolant pump, heat pipe, heat sink |
-| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | The Governor | Accelerator, merger, gate, plasma |
-| | The Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | The Kiln | Heat feeder, furnace accelerator, wildfire |
-| The Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | The Crane | Heavy feeder, compressor |
-| | The Line | Moving belts carry you, enemies and loot to a press at one end | The Foreman | Crossover, overflow valve, warhead |
-| | The Ram | Carts charge through wherever you are, and through whoever is in the way | The Ram | Rail barrel, napalm, storm |
-| The Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Snow around crates and exits gives grip. Guns cool half as fast again | The Glacier | Chiller, nova ring, brittle, thermal shock |
-| | Blackout | You only see what is near or lit, and the gun only aims at that | The Lantern | Delay coil, pulse emitter, superconductor |
-| | The Heart | Each beat sends a wave down the level, with one gap | The Heart | Resonator, heat engine, shatter |
+| Rim, swarms | Landing | Open ground | Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
+| | Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | Broodmother | Generator, igniter, mine layer, arc coil |
+| | Hive | Narrow and crowded, with carriers that burst into swarmers | Hive | Collector, absorber, deflector plate, reflector |
+| Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | Bellows | Radiator, coolant pump, heat pipe, heat sink |
+| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | Governor | Accelerator, merger, gate, plasma |
+| | Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | Kiln | Heat feeder, furnace accelerator, wildfire |
+| Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | Crane | Heavy feeder, compressor |
+| | Assembly Line | Moving belts carry you, enemies and loot to a press at one end | Foreman | Crossover, overflow valve, warhead |
+| | Ram | Carts charge through wherever you are, and through whoever is in the way | Ram | Rail barrel, napalm, storm |
+| Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Snow around crates and exits gives grip. Guns cool half as fast again | Glacier | Chiller, nova ring, brittle, thermal shock |
+| | Blackout | You only see what is near or lit, and the gun only aims at that | Lantern | Delay coil, pulse emitter, superconductor |
+| | Heart | Each beat sends a wave down the level, with one gap | Heart | Resonator, heat engine, shatter |
 
 **Threat.** Once every level of a cluster is beaten, all of it opens at Threat 2. Beating all of it there opens
 Threat 3, and so on **without end**. The buttons are beside the level's name on the star map, and any Threat you have
@@ -529,8 +544,8 @@ opened can be played again. Each step, on top of the last:
 
 How long each takes is under [Pacing](#pacing).
 
-**The story is in one file**, `src/story.ts`: every name of a cluster, level, stretch and boss, and every line.
-Nothing else depends on it, and saves only remember ids that are never shown, so it can all be rewritten freely.
+**The story is in one file**, `src/story.ts`: every name of a cluster, level and boss, and room for a line
+before and after each level. Those are all empty for now, and then take up no space. Nothing else depends on it, and saves only remember ids that are never shown, so it can all be rewritten freely.
 A line or two shows before a level and after beating it, and never has to be waited for.
 
 ### Boosts
@@ -579,18 +594,18 @@ choice, but only beating it opens the next level.
 
 | Boss | What it does | Below half health, it adds | Bring |
 |---|---|---|---|
-| The Sentry | Slow rings and small fans of shots | A spiral of shots | Anything. It is the first |
-| The Broodmother | Lays nests, up to three at once. Fans of shots, and marks that explode | Swarms called to its side | Enough damage to clear nests as well |
-| The Hive | Rings and fans of shots, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
-| The Bellows | Breathes in to drag you close, then sets off the ground around it. Fans of shots | Breathes out to push you off, then a spiral of shots | A light build, that can run in time |
-| The Governor | Walls of shots with one gap, marks that explode, and cinders called to its side | More walls, and faster | Damage while you line up with the gap |
-| The Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build, or a strong shield |
-| The Crane | Drops wrecks on you, which stay, and rings and fans too thick to dodge | More wrecks at once, and a spiral of shots | Hide behind what it dropped. It crushes wrecks it walks into |
-| The Foreman | Moves the floor under you, and stamps every other square. Calls a bulwark at a time to armour it | A spiral of shots while the floor moves | Something that hits many at once, for the bulwarks |
-| The Ram | Shows a line, then charges along it and throws out shots. Lines of explosions and wide fans | Four quick charges in a row | Heavy hits or burn, as it is armoured |
-| The Glacier | Explosions under you and in a ring around you, with safe ground between, on ice. Rings and fans of shots | Stalkers called to its side, and a spiral of shots | Something accurate, as you will be sliding |
-| The Lantern | Puts out its light and goes around you. Fans and rings of shots, and marks that explode | It hides more often, and moves faster | Burn, which gives it away in the dark |
-| The Heart | Never moves. Beams that turn around it, walls of shots, stamps, and stalkers | Lines of explosions, and a spiral of shots | Damage while you keep walking |
+| Sentry | Slow rings and small fans of shots | A spiral of shots | Anything. It is the first |
+| Broodmother | Lays nests, up to three at once. Fans of shots, and marks that explode | Swarms called to its side | Enough damage to clear nests as well |
+| Hive | Rings and fans of shots, and swarms called to its side | A spiral of shots, and shooters | Something that hits many at once |
+| Bellows | Breathes in to drag you close, then sets off the ground around it. Fans of shots | Breathes out to push you off, then a spiral of shots | A light build, that can run in time |
+| Governor | Walls of shots with one gap, marks that explode, and cinders called to its side | More walls, and faster | Damage while you line up with the gap |
+| Kiln | Marks the ground under you and around you, which then explodes, and spirals of shots | Lines of explosions all around | A light build, or a strong shield |
+| Crane | Drops wrecks on you, which stay, and rings and fans too thick to dodge | More wrecks at once, and a spiral of shots | Hide behind what it dropped. It crushes wrecks it walks into |
+| Foreman | Moves the floor under you, and stamps every other square. Calls a bulwark at a time to armour it | A spiral of shots while the floor moves | Something that hits many at once, for the bulwarks |
+| Ram | Shows a line, then charges along it and throws out shots. Lines of explosions and wide fans | Four quick charges in a row | Heavy hits or burn, as it is armoured |
+| Glacier | Explosions under you and in a ring around you, with safe ground between, on ice. Rings and fans of shots | Stalkers called to its side, and a spiral of shots | Something accurate, as you will be sliding |
+| Lantern | Puts out its light and goes around you. Fans and rings of shots, and marks that explode | It hides more often, and moves faster | Burn, which gives it away in the dark |
+| Heart | Never moves. Beams that turn around it, walls of shots, stamps, and stalkers | Lines of explosions, and a spiral of shots | Damage while you keep walking |
 
 - **You know who waits before you set out**, so you can build for it.
 - **Every attack gives a warning**, and they come in the same order, so a boss can be learned. Even the
@@ -764,17 +779,17 @@ After two tries at a level it goes back twice for more. On average, over 8 playt
 | Level | Tries | Trips back | Minutes in it, with the trips back | Minutes so far | Upgrades of what it wears, out of 14 |
 |---|---|---|---|---|---|
 | Landing | 1 | 0 | 3 | 3 | 0 |
-| The Nests | 1.6 | 0.3 | 8 | 12 | 2 |
-| **The Hive** | 2 | 0.8 | 12 | 24 | 4 |
+| Nests | 1.6 | 0.3 | 8 | 12 | 2 |
+| **Hive** | 2 | 0.8 | 12 | 24 | 4 |
 | Ash Fields | 1 | 0 | 5 | 28 | 5 |
 | Pipeworks | 1.1 | 0 | 7 | 35 | 6 |
-| **The Kiln** | 2 | 0.8 | 17 | 52 | 7 |
+| **Kiln** | 2 | 0.8 | 17 | 52 | 7 |
 | Scrapyard | 1 | 0 | 4 | 56 | 7 |
-| The Line | 1.2 | 0.2 | 7 | 63 | 7 |
-| **The Ram** | 1.9 | 0.5 | 15 | 77 | 7 |
+| Assembly Line | 1.2 | 0.2 | 7 | 63 | 7 |
+| **Ram** | 1.9 | 0.5 | 15 | 77 | 7 |
 | Frozen Sea | 1 | 0 | 4 | 81 | 8 |
 | Blackout | 1 | 0 | 3 | 84 | 8 |
-| **The Heart** | 1.6 | 0.2 | 11 | 95 | 8 |
+| **Heart** | 1.6 | 0.2 | 11 | 95 | 8 |
 
 - **The whole game takes it 16 to 25 trips, 19 on average**, or about 1.6 hours of expeditions. Before breakthroughs it took
   35 trips and 3.4 hours. People also build, look around and make mistakes, so they should take longer.

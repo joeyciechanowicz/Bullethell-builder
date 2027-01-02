@@ -26,14 +26,14 @@ test('duplicates raise a module, and every copy with it, in a tap and a hold', a
   // Whatever can be upgraded comes first.
   const first = bench(page).getByRole('listitem').first();
   await expect(first).toContainText('Explosion generator');
-  await expect(first).toContainText('Ready: 8% more damage than new');
+  await expect(first).toContainText('+8% damage');
   // What it would do for the gun you wear.
-  await expect(first).toContainText(/122 damage\/s → 1[2-9]\d damage\/s/);
+  await expect(first.getByRole('img', { name: /^122 to 1[2-9]\d damage\/s/ })).toBeVisible();
   await hold(page, add(page, 'Explosion generator'));
   await expect(page.getByTestId('scrap')).toHaveText('70');
   await expect(first.getByRole('img', { name: 'Common 2★' })).toBeVisible();
   await expect(add(page, 'Explosion generator')).toBeDisabled();
-  await expect(first).toContainText('Needs 1 more common');
+  await expect(first).toContainText('Needs 1 common');
   await page.getByRole('button', { name: 'Close' }).tap();
   await expect.poll(() => dps(page)).toBeGreaterThan(122);
 
@@ -41,9 +41,9 @@ test('duplicates raise a module, and every copy with it, in a tap and a hold', a
   await expect((await showInPalette(page, 'Explosion generator')).locator('.stars')).toContainText('2★');
   await module(page, 'Explosion generator').tap();
   await page.getByRole('button', { name: 'Details' }).tap();
-  await expect(page.getByRole('region', { name: 'Selected module' })).toContainText('8% more damage');
+  await expect(page.getByRole('region', { name: 'Selected module' })).toContainText('+8% damage');
   // Straight to the same module.
-  await page.getByRole('button', { name: 'Upgrade it' }).tap();
+  await page.getByRole('button', { name: 'Upgrade', exact: true }).tap();
   await expect(bench(page).getByRole('listitem').first()).toContainText('Explosion generator');
 });
 
@@ -52,9 +52,9 @@ test('the whole tile charges up and goes off, and says what the module does', as
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   const tile = row(page, 'Explosion generator');
   await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
-  await expect(tile).toContainText('Adds 20 charge. Runs very hot');
+  await expect(tile).toContainText('+20 charge. Very hot');
   await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
-  await expect(tile).not.toContainText('Adds 20 charge');
+  await expect(tile).not.toContainText('+20 charge');
 
   const box = (await add(page, 'Explosion generator').boundingBox())!;
   const fingers = await Fingers.on(page);
@@ -83,7 +83,7 @@ test('an upgrade takes holding, by finger or key, and a mark shows when one is r
   await expect(bench(page).getByRole('button', { name: /^Suit/ })).not.toContainText('ready');
   const button = add(page, 'Explosion generator');
   await button.tap();
-  await expect(button).toContainText('Keep holding');
+  await expect(button).toContainText('Hold');
   await hold(page, button, 200);
   // Scrolling the list, with a finger that happened to start on the button.
   const at = (await button.boundingBox())!;
@@ -119,11 +119,11 @@ test('copies saved with levels of their own become one, the best, with the rest 
   await hold(page, add(page, 'Absorber'));
   const moment = page.getByTestId('moment');
   await expect(moment).toContainText('Cold plates');
-  await expect(moment).toContainText('Rare Absorber. Makes a third of the heat');
+  await expect(moment).toContainText('Rare absorber: −67% heat');
   for (const part of await moment.locator('strong, .module-picture, > span:last-child').all()) await expect(part).toBeInViewport({ ratio: 1 });
   await enjoy(page);
   await expect(row(page, 'Absorber').getByRole('img', { name: 'Rare 1★' })).toBeVisible();
-  await expect(row(page, 'Radiator')).toContainText('Needs 2 more rare, or 17 more common');
+  await expect(row(page, 'Radiator')).toContainText('Needs 2 rare or 17 common');
   expect((await stored(page)).modules).toMatchObject({ absorber: { grade: 5, spare: 1 }, radiator: { grade: 5, spare: 5 } });
 });
 
@@ -131,28 +131,30 @@ test('a module says what it will learn, and can be hunted for', async ({ page })
   await begin(page, 100, { generator: { common: 6, rare: 0, epic: 0 } });
   await page.getByRole('button', { name: 'Upgrades' }).tap();
   const tile = row(page, 'Explosion generator');
-  await expect(tile).toContainText('At Rare: Safety valve, 50% found');
+  await expect(tile).toContainText('Rare: Safety valve 50%');
   await tile.getByRole('button', { name: /^Explosion generator/ }).tap();
-  await expect(tile).toContainText('Rare: Safety valve. Blows off heat');
-  await expect(tile).toContainText('Epic: Twin core.');
-  await expect(tile).toContainText(/and \d+ damage\/s at Rare/);
-  await tile.getByRole('button', { name: /^Hunt for this/ }).tap();
-  await expect(tile).toContainText('Every crate has a part for it');
+  await expect(tile).toContainText('Rare: Safety valve Never overheats');
+  await expect(tile).toContainText('Epic: Twin core');
+  await expect(tile.getByRole('img', { name: /^122 to \d+ damage\/s, \d+ at Rare$/ })).toBeVisible();
+  const hunt = (name: string) => row(page, name).getByRole('button', { name: /^Hunt/ });
+  await hunt('Explosion generator').tap();
+  await expect(hunt('Explosion generator')).toHaveAttribute('aria-pressed', 'true');
   expect((await stored(page)).hunted).toBe('generator');
   // Only one at a time, and it can be called off.
-  const other = row(page, 'Bullet feeder');
-  await other.getByRole('button', { name: /^Bullet feeder/ }).tap();
-  await other.getByRole('button', { name: /^Hunt for this/ }).tap();
-  await expect(tile).not.toContainText('Hunting');
-  await other.getByRole('button', { name: /^Stop hunting/ }).tap();
+  await row(page, 'Bullet feeder').getByRole('button', { name: /^Bullet feeder/ }).tap();
+  await hunt('Bullet feeder').tap();
+  await expect(hunt('Bullet feeder')).toHaveAttribute('aria-pressed', 'true');
+  expect((await stored(page)).hunted).toBe('feeder');
+  await hunt('Bullet feeder').tap();
+  await expect(hunt('Bullet feeder')).toHaveAttribute('aria-pressed', 'false');
   expect((await stored(page)).hunted).toBeNull();
 });
 
-test('breakthrough guns say what they are waiting for, and whether you have it', async ({ page }) => {
+test('breakthrough guns say what they need, and whether you have it', async ({ page }) => {
   await begin(page, 0, { generator: { common: 0, rare: 1, epic: 0 } });
   await page.getByRole('button', { name: 'Builds' }).tap();
-  await expect(row(page, 'Double charge')).toContainText('✓ Your explosion generator is Rare');
-  await expect(row(page, 'Twin stream')).toContainText('Comes alive with a rare bullet feeder');
+  await expect(row(page, 'Double charge')).toContainText('✓ Rare explosion generator');
+  await expect(row(page, 'Twin stream')).toContainText('Needs rare bullet feeder');
 });
 
 test('the test lab can try every module at any level', async ({ page }) => {

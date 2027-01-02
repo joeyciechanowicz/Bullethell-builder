@@ -3,7 +3,8 @@ import { sound } from '../audio/player.ts';
 import { canImprove, improveSuit, type Loot, suitPrice } from '../sim/collection.ts';
 import { gridAt, SUIT_PARTS, suitAt, type SuitLevels, type SuitPart } from '../sim/content/suit-parts.ts';
 import { sizeText } from './Dialogs.tsx';
-import { coresText, scrapText } from './grades.tsx';
+import type { IconName } from '../icons.ts';
+import { Cores, Icon, Scrap } from './Icon.tsx';
 import { HoldButton } from './HoldButton.tsx';
 import { Tile } from './Tile.tsx';
 
@@ -17,6 +18,8 @@ const NAMES: Readonly<Record<SuitPart, string>> = {
   gun: 'Gun grid',
   shield: 'Shield grid',
 };
+
+const ICON: Readonly<Record<SuitPart, IconName>> = { weight: 'weight', power: 'power', battery: 'battery', gun: 'damage', shield: 'shield' };
 
 function valueOf(part: SuitPart, levels: SuitLevels): string {
   const suit = suitAt(levels);
@@ -39,8 +42,9 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
   const [charging, setCharging] = useState<SuitPart | null>(null);
   return (
     <>
-      <p>
-        <b data-testid="scrap">{loot.scrap.toLocaleString('en')}</b> scrap, <b data-testid="cores">{loot.cores}</b> {loot.cores === 1 ? 'core' : 'cores'}
+      <p class="chips">
+        <Scrap value={loot.scrap} testid="scrap" />
+        <Cores value={loot.cores} testid="cores" />
       </p>
       <ul class="workshop-list suit-list" aria-label="Your suit">
         {SUIT_PARTS.map((part) => {
@@ -48,6 +52,7 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
           const next = { ...loot.suit, [part]: loot.suit[part] + 1 };
           return (
             <Tile key={part} charging={charging === part} raised={bought === part} seconds={HOLD}>
+              <Icon name={ICON[part]} />
               <span>
                 {NAMES[part]}
                 <small>
@@ -70,11 +75,11 @@ export function SuitShop({ loot, onBuy }: { loot: Loot; onBuy(part: SuitPart, lo
                     onBuy(part, improveSuit(loot, part));
                   }}
                 >
-                  {scrapText(price.scrap)}
-                  {price.cores > 0 && <small>{coresText(price.cores)}</small>}
+                  <Scrap value={price.scrap} class={loot.scrap < price.scrap ? 'short' : ''} />
+                  {price.cores > 0 && <Cores value={price.cores} class={loot.cores < price.cores ? 'short' : ''} />}
                 </HoldButton>
               ) : (
-                <small>As good as it gets</small>
+                <small>Max</small>
               )}
             </Tile>
           );

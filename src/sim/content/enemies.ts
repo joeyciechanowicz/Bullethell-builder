@@ -1,7 +1,6 @@
 /** Each kind tests a different side of a gun, so no single build beats every horde easily. */
 export interface EnemyDef {
   name: string;
-  hint: string;
   radius: number;
   /** World units per second. */
   speed: number;
@@ -31,7 +30,6 @@ export type EnemyKind = HordeKind | 'carrier' | 'nest' | 'cinder' | 'bulwark' | 
 export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   swarmer: {
     name: 'Swarmers',
-    hint: 'Weak and quick. Big shots are wasted on them',
     radius: 10,
     speed: 125,
     health: 12,
@@ -40,7 +38,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   shooter: {
     name: 'Shooters',
-    hint: 'Fire from beyond scatter range',
     radius: 14,
     speed: 85,
     health: 45,
@@ -50,7 +47,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   brute: {
     name: 'Brutes',
-    hint: 'Slow. Armour blunts weak hits, but not burn',
     radius: 30,
     speed: 75,
     health: 360,
@@ -59,7 +55,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   carrier: {
     name: 'Carriers',
-    hint: 'Burst into swarmers when they die',
     radius: 19,
     speed: 80,
     health: 80,
@@ -69,7 +64,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   nest: {
     name: 'Nests',
-    hint: 'Stay put, and spawn swarmers until destroyed',
     radius: 34,
     speed: 0,
     health: 260,
@@ -79,7 +73,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   cinder: {
     name: 'Cinders',
-    hint: 'Blow up when they die, and hurt everyone near',
     radius: 13,
     speed: 105,
     health: 34,
@@ -89,7 +82,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   bulwark: {
     name: 'Bulwarks',
-    hint: 'Armour everyone near them. Kill them first',
     radius: 21,
     speed: 72,
     health: 150,
@@ -99,7 +91,6 @@ export const ENEMIES: Readonly<Record<EnemyKind, EnemyDef>> = {
   },
   stalker: {
     name: 'Stalkers',
-    hint: 'Swell up, then leap at you. Step aside',
     radius: 14,
     speed: 95,
     health: 55,

@@ -5,6 +5,7 @@ import { LOOT_MODULES } from '../sim/content/levels.ts';
 import { gradeOf, tierOf, TIERS } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { gainText, Grade, Learns, TIER_NAMES } from './grades.tsx';
+import { Icon, Scrap } from './Icon.tsx';
 import { HoldButton } from './HoldButton.tsx';
 import { Moment, type MomentProps } from './Moment.tsx';
 import { ModulePicture } from './Palette.tsx';
@@ -13,12 +14,18 @@ import { Tile } from './Tile.tsx';
 /** How long to hold for a star, and for a whole new tier. */
 const HOLD = { star: 0.6, tier: 1.1 };
 
+/** Damage a second of the gun you wear, or the % of hits your shield stops. */
+export interface Preview {
+  icon: 'damage' | 'shield';
+  value: number;
+}
+
 interface WorkshopProps {
   loot: Loot;
   /** The module to show first, or null for whatever is ready. */
   first: ModuleId | null;
   /** What you wear would do with a module at this grade, and null if you don't wear it. Takes a moment to work out. */
-  preview(module: ModuleId, grade: number): string | null;
+  preview(module: ModuleId, grade: number): Preview | null;
   onLoot(loot: Loot): void;
 }
 
@@ -45,16 +52,15 @@ export function Workshop({ loot, first, preview, onLoot }: WorkshopProps) {
     setRaised(module);
     if (tier !== tierOf(gradeIn(loot, module))) {
       const learned = MODULES[module].breakthroughs?.[TIERS.indexOf(tier) - 1];
-      setMoment({ module, tier, title: learned?.name ?? `${TIER_NAMES[tier]}!`, text: `${TIER_NAMES[tier]} ${MODULES[module].name}. ${learned?.text ?? gainText(module, grade)}` });
+      setMoment({ module, tier, title: learned?.name ?? `${TIER_NAMES[tier]}!`, text: `${TIER_NAMES[tier]} ${MODULES[module].name.toLowerCase()}: ${learned?.text ?? gainText(module, grade)}` });
     }
     onLoot(after);
   };
   return (
     <>
       {moment && <Moment {...moment} onDone={() => setMoment(null)} />}
-      <p class="quiet">Parts fill a module's bar, and each star makes it stronger. At Rare and Epic it learns something new. Tap one to see what, or to hunt for it.</p>
-      <p>
-        <b data-testid="scrap">{loot.scrap}</b> scrap
+      <p class="chips">
+        <Scrap value={loot.scrap} testid="scrap" />
       </p>
       <ul class="workshop-list" aria-label="Your modules">
         {order.map((id) => (
@@ -115,8 +121,10 @@ function Row({ module, loot, raised, asked, preview, onHunt, onAsk, onCharge, on
       </button>
       {step && (
         <HoldButton label={`Upgrade ${name}`} disabled={!ready} seconds={seconds} onCharge={(on) => (setCharging(on), on && onCharge())} onDone={onUpgrade}>
-          {newTier ? `To ${tierOf(step.to)}` : 'Upgrade'}
-          <small>{step.scrap} scrap</small>
+          {newTier ? TIER_NAMES[tierOf(step.to)] : '+1★'}
+          <small>
+            <Scrap value={step.scrap} class={loot.scrap < step.scrap ? 'short' : ''} />
+          </small>
         </HoldButton>
       )}
       {asked && (
@@ -129,20 +137,25 @@ function Row({ module, loot, raised, asked, preview, onHunt, onAsk, onCharge, on
       )}
       {step && <progress aria-label={`Duplicates for ${name}`} value={step.progress} max={1} />}
       <small class="status">
-        {step ? status(loot, module, step) : `As good as it gets: ${gainText(module, grade)}`}
-        {hunted && <b class="hunted"> Hunting</b>}
+        {step ? status(module, grade, step) : `Max: ${gainText(module, grade)}`}
+        {hunted && !asked && (
+          <span class="hunted" role="img" aria-label="Hunting">
+            <Icon name="crate" />
+          </span>
+        )}
       </small>
       {road && !asked && (
         <small class="status">
-          At {TIER_NAMES[road.tier]}: <b class={`tier-${road.tier}`}>{road.breakthrough.name}</b>
-          {grade + 1 < gradeOf(road.tier) && road.progress > 0 && `, ${Math.floor(road.progress * 100)}% found`}
+          <b class={`tier-${road.tier}`}>
+            {TIER_NAMES[road.tier]}: {road.breakthrough.name}
+          </b>
+          {grade + 1 < gradeOf(road.tier) && road.progress > 0 && ` ${Math.floor(road.progress * 100)}%`}
         </small>
       )}
       {(ready || asked) && step && <Gains preview={preview} module={module} grades={asked && road && gradeOf(road.tier) > step.to ? [grade, step.to, gradeOf(road.tier)] : [grade, step.to]} />}
       {asked && step && (
         <button type="button" class="hunt" aria-pressed={hunted} onClick={onHunt}>
-          {hunted ? 'Stop hunting' : 'Hunt for this'}
-          <small>{hunted ? 'Every crate has a part for it' : 'Every crate will have a part for it'}</small>
+          <Icon name="crate" /> {hunted ? 'Hunting in every crate' : 'Hunt in every crate'}
         </button>
       )}
     </Tile>
@@ -151,23 +164,35 @@ function Row({ module, loot, raised, asked, preview, onHunt, onAsk, onCharge, on
 
 /** What it does for the gun or shield you wear, worked out once the rest is on screen. */
 function Gains({ preview, module, grades }: Pick<WorkshopProps, 'preview'> & { module: ModuleId; grades: number[] }) {
-  const [texts, setTexts] = useState<(string | null)[]>([]);
+  const [values, setValues] = useState<(Preview | null)[]>([]);
   useEffect(() => {
-    const timer = setTimeout(() => setTexts(grades.map((grade) => preview(module, grade))), 50);
+    const timer = setTimeout(() => setValues(grades.map((grade) => preview(module, grade))), 50);
     return () => clearTimeout(timer);
   }, [preview, grades.join()]);
-  const [now, next, later] = texts;
+  const [now, next, later] = values;
   if (!now || !next) return null;
+  const gun = now.icon === 'damage';
+  const unit = gun ? '/s' : '%';
+  const tier = TIER_NAMES[tierOf(grades.at(-1)!)];
   return (
     <small class="status gains">
-      {now} → <b>{next}</b>
-      {later && `, and ${later} at ${TIER_NAMES[tierOf(grades[2])]}`}
+      <span role="img" aria-label={`${now.value} to ${next.value}${gun ? ' damage/s' : '% blocked'}${later ? `, ${later.value} at ${tier}` : ''}`}>
+        <Icon name={now.icon} /> {now.value} → <b>{next.value}</b>
+        {unit}
+        {later && (
+          <>
+            {' · '}
+            {tier} <b>{later.value}</b>
+            {unit}
+          </>
+        )}
+      </span>
     </small>
   );
 }
 
-function status(loot: Loot, module: ModuleId, step: Step): string {
-  if (step.short.length > 0) return `Needs ${step.short.map(({ tier, count }) => `${count} more ${tier}`).join(', or ')}`;
-  if (loot.scrap < step.scrap) return `Needs ${step.scrap - loot.scrap} more scrap`;
-  return `Ready: ${gainText(module, step.to)} than new`;
+/** The duplicates still missing, or else what the upgrade would change. */
+function status(module: ModuleId, grade: number, step: Step): string {
+  if (step.short.length > 0) return `Needs ${step.short.map(({ tier, count }) => `${count} ${tier}`).join(' or ')}`;
+  return gainText(module, grade, step.to);
 }

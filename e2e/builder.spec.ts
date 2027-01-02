@@ -17,7 +17,7 @@ test('builds a working gun from an empty grid by dragging', async ({ page }) => 
   await drag(page, 'Left-turn conduit', 2.5, 5.5, 1);
   await drag(page, 'Explosion generator', 3, 4);
   await drag(page, 'Accelerator', 2.5, 2);
-  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('This gun has no barrel');
+  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('No barrel');
   await drag(page, 'Scatter muzzle', 2.5, 0.5);
   await expect(page.getByRole('list', { name: 'Problems' })).toHaveCount(0);
   await expect.poll(() => dps(page)).toBeGreaterThan(50);
@@ -41,7 +41,7 @@ test('says why a module cannot be placed, and leaves the gun alone', async ({ pa
   const taken = await cellAt(page, 3.5, 4);
   await page.mouse.move(taken.x, taken.y, { steps: 3 });
   await expect(page.getByTestId('ghost')).toHaveAttribute('data-ok', 'false');
-  await expect(page.getByRole('status')).toHaveText('Explosion generator is in the way');
+  await expect(page.getByRole('status')).toHaveText('Blocked by Explosion generator');
   await page.mouse.up();
   await expect(module(page, 'Radiator')).toHaveCount(0);
 });
@@ -50,7 +50,7 @@ test('enforces the suit weight limit', async ({ page }) => {
   await page.goto('/');
   await drag(page, 'Explosion generator', 5, 2);
   await drag(page, 'Bullet feeder', 0.5, 1);
-  await expect(page.getByRole('status')).toHaveText('Needs 49 weight; your suit carries 45');
+  await expect(page.getByRole('status')).toHaveText('Too heavy: 49/45');
   await expect(module(page, 'Bullet feeder')).toHaveCount(1);
 });
 
@@ -75,13 +75,13 @@ test('selects on a quick click, then moves, turns and removes', async ({ page })
   await expect(module(page, 'Scatter muzzle')).toHaveAccessibleName(/column 5, row 1/);
   await module(page, 'Accelerator').click();
   await page.getByRole('button', { name: 'Rotate' }).click();
-  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('Accelerator has nothing feeding it');
+  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('Accelerator: no input');
 
   // Dropping a placed module on the list removes it.
   await module(page, 'Accelerator').hover();
   await page.mouse.down();
   await page.mouse.move(100, 300, { steps: 4 });
-  await expect(page.getByText('Drop here to remove')).toBeVisible();
+  await expect(page.locator('.palette-remove')).toBeVisible();
   await page.mouse.up();
   await expect(module(page, 'Accelerator')).toHaveCount(0);
 });
@@ -100,12 +100,12 @@ test('works with the keyboard alone', async ({ page }) => {
 test('gate settings change how a loop behaves', async ({ page }) => {
   await page.goto('/');
   await load(page, 'Cooled loop');
-  await expect(page.getByRole('status')).toContainText('and the suit and grid it needs');
+  await expect(page.getByRole('status')).toContainText('and its suit and grid');
   await expect.poll(() => dps(page)).toBeGreaterThan(150);
   await module(page, 'Gate').click();
-  await expect(page.getByText('Released packets go right; the rest go down.')).toBeVisible();
+  await expect(page.getByRole('img', { name: /or more right, less down/ })).toBeVisible();
   await page.getByRole('button', { name: 'Swap exits' }).click();
-  await expect(page.getByText('Released packets go down; the rest go right.')).toBeVisible();
+  await expect(page.getByRole('img', { name: /or more down, less right/ })).toBeVisible();
   await expect.poll(() => dps(page)).toBeLessThan(150);
   await page.getByLabel('Release at charge').fill('0');
   await page.keyboard.press('Enter');
@@ -133,7 +133,7 @@ test('keeps work after a reload, and saves, shares and loads guns', async ({ pag
   await page.getByRole('button', { name: 'Builds' }).click();
   await page.getByLabel('Paste a gun code').fill('nonsense');
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('dialog').getByRole('status')).toContainText("isn't a gun");
+  await expect(page.getByRole('dialog').getByRole('status')).toContainText('Not a gun code');
   await page.getByLabel('Paste a gun code').fill(code);
   await page.keyboard.press('Enter');
   await expect(module(page, 'Igniter')).toHaveCount(1);
@@ -143,9 +143,9 @@ test('lowering the suit below the gun is flagged, not blocked', async ({ page })
   await page.goto('/');
   await load(page, 'Cooled loop');
   await page.getByRole('button', { name: 'Upgrades' }).click();
-  await page.getByRole('button', { name: 'Early game' }).click();
+  await page.getByRole('button', { name: 'Early' }).click();
   await page.getByRole('button', { name: 'Close' }).click();
-  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('Too heavy for this suit');
+  await expect(page.getByRole('list', { name: 'Problems' })).toContainText('Too heavy');
   await module(page, 'Coolant pump').click();
   await page.keyboard.press('Delete');
   await expect(module(page, 'Coolant pump')).toHaveCount(0);
@@ -175,7 +175,7 @@ test('a bigger grid gives more room, and is remembered', async ({ page }) => {
   await open();
   const gunGrids = page.getByRole('group', { name: 'Gun grid' }).last();
   await expect(gunGrids.getByRole('button', { name: '6 × 6' })).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('button', { name: 'Late game' }).click();
+  await page.getByRole('button', { name: 'Late' }).click();
   await expect(page.getByRole('button', { name: '10 × 8' })).toHaveAttribute('aria-pressed', 'true');
   await close();
 
@@ -187,7 +187,7 @@ test('a bigger grid gives more room, and is remembered', async ({ page }) => {
   // The gun now covers too much to go back, until that radiator is gone.
   await open();
   await expect(gunGrids.getByRole('button', { name: '6 × 6' })).toBeDisabled();
-  await expect(page.getByText("so it won't fit a smaller grid")).toBeVisible();
+  await expect(page.getByText("In use: ")).toBeVisible();
   await close();
   await module(page, 'Radiator').click();
   await page.keyboard.press('Delete');
