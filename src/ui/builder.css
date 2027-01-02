@@ -1939,6 +1939,13 @@ dialog::backdrop {
     height: 26px;
   }
 
+  /* As tall as the icons beside it, which leaves more room for words. */
+  .choice .module-picture {
+    justify-self: start;
+    width: auto;
+    height: 26px;
+  }
+
   .fight-result h2,
   .fight-result .row {
     grid-column: 1 / -1;
