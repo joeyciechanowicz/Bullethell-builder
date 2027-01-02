@@ -6,7 +6,7 @@ import { gradeOf, SPARES_PER_STAR, STAR_COST, starsOf, starWorth, tierOf, TIERS,
 import { MODULES } from '../src/sim/content/modules.ts';
 import { FIRST_SUIT } from '../src/sim/content/suit-parts.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
-import { BEST_GAIN, BEST_GRADE, SUITS } from '../src/sim/content/tuning.ts';
+import { BEST_GRADE, GAIN_PER_STAR, LIGHTER_PER_STAR, SUITS } from '../src/sim/content/tuning.ts';
 import { TRAIT_COSTS } from '../src/sim/content/traits.ts';
 import { graded } from '../src/sim/pipeline/graded.ts';
 import { buildLoad } from '../src/sim/pipeline/grid.ts';
@@ -22,28 +22,28 @@ describe('stars and tiers', () => {
   });
 
   test('climb at the agreed price in duplicates', () => {
-    expect([gradeOf('common', 5), gradeOf('rare'), gradeOf('epic'), BEST_GRADE].map(worthOf)).toEqual([13, 16, 256, 3328]);
+    expect([gradeOf('common', 5), gradeOf('rare'), gradeOf('epic'), BEST_GRADE].map(worthOf)).toEqual([9, 11, 121, 1089]);
     for (let grade = 0; grade < BEST_GRADE; grade++) expect(worthOf(grade + 1), `from ${grade}`).toBe(worthOf(grade) + starWorth(grade));
     for (const tier of TIERS) expect(starWorth(gradeOf(tier))).toBe(SPARES_PER_STAR * worthOf(gradeOf(tier)));
   });
 
-  test('sixteen commons really do make a rare', () => {
-    let loot = having(0, 15);
+  test('eleven commons really do make a rare', () => {
+    let loot = having(0, 10);
     for (let i = 0; i < 5; i++) loot = upgrade(loot, 'generator');
     expect(loot.modules.generator).toEqual({ grade: gradeOf('rare'), spare: 0 });
     expect(loot.scrap).toBe(1e6 - 5 * STAR_COST.common);
   });
 
   test('say what is still short, in this tier or the one below', () => {
-    expect(nextStep(having(0, 2), 'generator')).toMatchObject({ to: 1, short: [{ tier: 'common', count: 1 }] });
-    expect(nextStep(having(5, 17), 'generator')).toMatchObject({ progress: 17 / 48, short: [{ tier: 'rare', count: 2 }, { tier: 'common', count: 31 }] });
-    expect(nextStep(having(10, 0), 'generator')!.short).toEqual([{ tier: 'epic', count: 3 }, { tier: 'rare', count: 48 }]);
-    expect(nextStep(having(5, 48), 'generator')).toMatchObject({ progress: 1, short: [] });
+    expect(nextStep(having(0, 1), 'generator')).toMatchObject({ to: 1, short: [{ tier: 'common', count: 1 }] });
+    expect(nextStep(having(5, 10), 'generator')).toMatchObject({ progress: 10 / 22, short: [{ tier: 'rare', count: 2 }, { tier: 'common', count: 12 }] });
+    expect(nextStep(having(10, 0), 'generator')!.short).toEqual([{ tier: 'epic', count: 2 }, { tier: 'rare', count: 22 }]);
+    expect(nextStep(having(5, 22), 'generator')).toMatchObject({ progress: 1, short: [] });
   });
 
   test('need enough duplicates and scrap', () => {
-    for (const loot of [having(0, 2), having(0, 3, STAR_COST.common - 1), having(BEST_GRADE, 1e6)]) expect(upgrade(loot, 'generator')).toBe(loot);
-    expect(upgrade(having(0, 5), 'generator').modules.generator).toEqual({ grade: 1, spare: 2 });
+    for (const loot of [having(0, 1), having(0, 2, STAR_COST.common - 1), having(BEST_GRADE, 1e6)]) expect(upgrade(loot, 'generator')).toBe(loot);
+    expect(upgrade(having(0, 5), 'generator').modules.generator).toEqual({ grade: 1, spare: 3 });
     expect(nextStep(having(BEST_GRADE, 9), 'generator')).toBeNull();
     expect(nextStep(having(0, 9), 'gate')).toBeNull();
   });
@@ -64,8 +64,8 @@ describe('wearing upgraded modules', () => {
       const [before, after] = [MODULES[id], graded(MODULES[id], BEST_GRADE)];
       expect(after.weight, id).toBeLessThanOrEqual(before.weight);
       expect(after.idlePower, id).toBeLessThanOrEqual(before.idlePower);
-      if (before.gains) expect(after.bonus, id).toBeCloseTo(1 + BEST_GAIN);
-      else expect(after.weight, id).toBeCloseTo(before.weight * (1 - BEST_GAIN));
+      if (before.gains) expect(after.bonus, id).toBeCloseTo(1 + BEST_GRADE * GAIN_PER_STAR);
+      else expect(after.weight, id).toBeCloseTo(before.weight * (1 - BEST_GRADE * LIGHTER_PER_STAR));
     }
   });
 
@@ -74,7 +74,7 @@ describe('wearing upgraded modules', () => {
     const results = [0, 4, 9, BEST_GRADE].map((grade) => benchTest(at(build, grade), MODULES, worn));
     const damage = results.map((r) => r.damagePerSecond + r.burnPerSecond);
     for (let i = 1; i < damage.length; i++) expect(damage[i]).toBeGreaterThan(damage[i - 1]);
-    expect(damage[3] / damage[0]).toBeGreaterThan(1.25);
+    expect(damage[3] / damage[0]).toBeGreaterThan(5);
     expect(results[3].overheats).toBeLessThanOrEqual(results[0].overheats);
     expect(results[3].jams).toBeLessThanOrEqual(results[0].jams);
     expect(buildLoad(at(build, BEST_GRADE), MODULES).weight).toBeLessThanOrEqual(buildLoad(build, MODULES).weight);
@@ -94,7 +94,7 @@ describe('what is ready to upgrade', () => {
   });
 
   test('takes both the duplicates and the scrap', () => {
-    const modules = { generator: { grade: 0, spare: 3 }, feeder: { grade: 0, spare: 2 } };
+    const modules = { generator: { grade: 0, spare: 2 }, feeder: { grade: 0, spare: 1 } };
     expect(readyModules({ ...broke, modules, scrap: STAR_COST.common })).toEqual(['generator']);
     expect(readyModules({ ...broke, modules, scrap: STAR_COST.common - 1 })).toEqual([]);
   });

@@ -1,6 +1,7 @@
-import { EFFECT, ELEMENT_NAMES, type Element, type Trick } from './effects.ts';
-import { HEAT_PER_DAMAGE } from './tuning.ts';
-import { combined, direct, scaled, sum } from '../pipeline/packet.ts';
+import { EFFECT, ELEMENT_NAMES, type Element, type Mix, type Trick } from './effects.ts';
+import { BREAKTHROUGHS } from './breakthroughs.ts';
+import { BURN_PER_HEAT, HEAT_PER_DAMAGE } from './tuning.ts';
+import { combined, direct, edge, scaled, sum } from '../pipeline/packet.ts';
 import { E, N, S, W, type Cell, type GridKind, type ModuleDef, type Packet, type Shot, type Work, type WorkContext } from '../pipeline/types.ts';
 
 /** Reads a shape drawn with '#' for filled cells. */
@@ -103,17 +104,12 @@ const defs = [
     heatCapacity: 100,
     venting: 8,
     gains: 'damage',
-    process: (p, { efficiency, bonus }) => ({
+    stats: { charge: GENERATOR_CHARGE },
+    // New charge arrives at velocity 1, so it dilutes any speed the packet already had.
+    process: (p, { efficiency, bonus, stats }) => ({
       ticks: 12,
       nominalDamage: GENERATOR_CHARGE,
-      // New charge arrives at velocity 1, so it dilutes any speed the packet already had.
-      outputs: [
-        {
-          ...p,
-          charge: p.charge + GENERATOR_CHARGE * efficiency * bonus,
-          momentum: p.momentum + GENERATOR_CHARGE * efficiency * bonus,
-        },
-      ],
+      outputs: [charged(p, stats.charge * efficiency * bonus, GENERATOR_CHARGE * efficiency)],
     }),
   },
   {
@@ -128,12 +124,16 @@ const defs = [
     heatCapacity: 50,
     venting: 4,
     gains: 'damage',
-    process: (p, { efficiency, bonus }) => ({
-      ticks: 8,
-      // Better feeders and generators send bigger packets, which would overheat it if it didn't keep up.
-      nominalDamage: (p.charge * ACCELERATOR_VELOCITY) / bonus,
-      outputs: [{ ...p, momentum: p.momentum + p.charge * ACCELERATOR_VELOCITY * efficiency * bonus }],
-    }),
+    stats: { velocity: ACCELERATOR_VELOCITY, heat: 1 },
+    process: (p, { efficiency, bonus, stats }) => {
+      const work = p.cost * ACCELERATOR_VELOCITY;
+      return {
+        ticks: 8,
+        nominalDamage: work,
+        heat: work * HEAT_PER_DAMAGE * (stats.heat - 1),
+        outputs: [{ ...p, momentum: p.momentum + p.charge * stats.velocity * efficiency * bonus }],
+      };
+    },
   },
   {
     id: 'furnace-accelerator',
@@ -147,12 +147,13 @@ const defs = [
     heatCapacity: 60,
     venting: 5,
     gains: 'damage',
-    process: (p, { temperature, bonus }) => {
-      const share = between(FURNACE.cool, FURNACE.hot, temperature);
-      const added = p.charge * (FURNACE.least + (FURNACE.most - FURNACE.least) * share);
+    stats: FURNACE,
+    process: (p, { temperature, bonus, stats }) => {
+      const share = between(stats.cool, stats.hot, temperature);
+      const velocity = stats.least + (stats.most - stats.least) * share;
+      const work = p.cost * Math.min(FURNACE.most, velocity);
       // It makes no heat of its own. If it did, it would always run away or go cold.
-      const heat = -added * HEAT_PER_DAMAGE;
-      return { ticks: 8, nominalDamage: added, heat, outputs: [{ ...p, momentum: p.momentum + added * bonus }] };
+      return { ticks: 8, nominalDamage: work, heat: -work * HEAT_PER_DAMAGE, outputs: [{ ...p, momentum: p.momentum + p.charge * velocity * bonus }] };
     },
   },
   {
@@ -167,9 +168,11 @@ const defs = [
     heatCapacity: 60,
     venting: 6,
     gains: 'damage',
-    process: (p, { efficiency, sinceLast, bonus }) => {
-      const added = p.charge * RESONATOR.velocity * between(RESONATOR.slow, RESONATOR.fast, sinceLast);
-      return { ticks: 4, nominalDamage: added / bonus, outputs: [{ ...p, momentum: p.momentum + added * efficiency * bonus }] };
+    stats: RESONATOR,
+    process: (p, { efficiency, sinceLast, bonus, stats }) => {
+      const share = between(stats.slow, stats.fast, sinceLast);
+      const added = p.charge * stats.velocity * share * efficiency * bonus;
+      return { ticks: 4, nominalDamage: p.cost * RESONATOR.velocity * share, outputs: [{ ...p, momentum: p.momentum + added }] };
     },
   },
   {
@@ -183,10 +186,11 @@ const defs = [
     idlePower: 4,
     heatCapacity: 100,
     venting: 8,
-    process: (p, { held }) => {
+    stats: { dense: 0 },
+    process: (p, { held, stats }) => {
       held.push(p);
       const full = held.length >= COMPRESSOR_PACKETS;
-      return { ticks: 6, outputs: full ? [sum(held.splice(0))] : [] };
+      return { ticks: 6, outputs: full ? [keeping(sum(held.splice(0)), 'dense', stats.dense)] : [] };
     },
   },
   {
@@ -203,7 +207,13 @@ const defs = [
     idlePower: 1,
     heatCapacity: 60,
     venting: 8,
-    process: (p) => ({ ticks: 4, outputs: [scaled(p, 0.5), scaled(p, 0.5)] }),
+    stats: { spark: 0 },
+    process: (p, { stats: { spark }, shield }) => {
+      if (!shield) return { ticks: 4, outputs: [0, 1].map(() => charged(scaled(p, 0.5), spark)) };
+      const absorbed = Math.min(p.charge, spark * 2);
+      const half = absorbed < p.charge ? scaled(p, (1 - absorbed / p.charge) / 2) : null;
+      return { ticks: 4, absorbed, outputs: [half, half && { ...half }] };
+    },
   },
   {
     id: 'merger',
@@ -219,7 +229,8 @@ const defs = [
     idlePower: 1,
     heatCapacity: 60,
     venting: 8,
-    process: (p) => ({ ticks: 4, outputs: [p] }),
+    stats: { velocity: 0 },
+    process: (p, { stats }) => ({ ticks: 4, outputs: [{ ...p, momentum: p.momentum + p.charge * stats.velocity }] }),
   },
   {
     id: 'gate',
@@ -235,9 +246,11 @@ const defs = [
     idlePower: 2,
     heatCapacity: 25,
     venting: 2,
-    process: (p, { config }) => {
+    stats: { surge: 0 },
+    process: (p, { config, stats }) => {
       const released = p.charge >= (config.threshold ?? DEFAULT_GATE_THRESHOLD);
-      return { ticks: 2, outputs: released !== (config.swapped ?? false) ? [p, null] : [null, p] };
+      const out = released ? keeping(p, 'surge', stats.surge) : p;
+      return { ticks: 2, outputs: released !== (config.swapped ?? false) ? [out, null] : [null, out] };
     },
   },
   {
@@ -257,7 +270,11 @@ const defs = [
     idlePower: 0,
     heatCapacity: 25,
     venting: 2,
-    process: (p, { input }) => ({ ticks: 2, outputs: input === 0 ? [p, null] : [null, p] }),
+    stats: { charged: 0 },
+    process: (p, { input, stats }) => {
+      const out = keeping(p, 'charged', stats.charged);
+      return { ticks: 2, outputs: input === 0 ? [out, null] : [null, out] };
+    },
   },
   {
     id: 'overflow-valve',
@@ -288,7 +305,13 @@ const defs = [
     heatCapacity: 75,
     venting: 4,
     gains: 'damage',
-    process: (p, { bonus }) => ({ ticks: 8, outputs: [{ ...p }], drawHeat: IGNITER_HEAT * bonus }),
+    stats: { burn: 0, burnPerHeat: BURN_PER_HEAT },
+    process: (p, { bonus, stats }) => ({
+      ticks: 8,
+      outputs: [{ ...p, burn: p.burn + stats.burn * bonus }],
+      drawHeat: IGNITER_HEAT * bonus,
+      burnPerHeat: stats.burnPerHeat,
+    }),
   },
   {
     id: 'warhead',
@@ -301,9 +324,11 @@ const defs = [
     idlePower: 3,
     heatCapacity: 50,
     venting: 5,
-    process: (p) => {
+    stats: { wide: 0, free: 0 },
+    process: (p, { stats }) => {
       const turned = direct(p) * WARHEAD_SHARE;
-      return { ticks: 8, heat: turned * WARHEAD_HEAT, outputs: [{ ...p, blast: p.blast + turned }] };
+      const out = { ...p, blast: p.blast + turned, momentum: p.momentum + turned * stats.free };
+      return { ticks: 8, heat: turned * WARHEAD_HEAT * upkeep(p), outputs: [keeping(out, 'wide', stats.wide)] };
     },
   },
   {
@@ -317,7 +342,8 @@ const defs = [
     idlePower: 3,
     heatCapacity: 40,
     venting: 3,
-    process: (p) => ({ ticks: 6, outputs: [{ ...p, chill: p.chill + CHILLER_CHILL }], pushHeat: CHILLER_HEAT }),
+    stats: { chill: CHILLER_CHILL, push: CHILLER_HEAT, shed: 0 },
+    process: (p, { stats }) => ({ ticks: 6, outputs: [{ ...p, chill: p.chill + stats.chill }], pushHeat: stats.push, shedHeat: stats.shed }),
   },
   {
     id: 'arc-coil',
@@ -331,10 +357,11 @@ const defs = [
     heatCapacity: 50,
     venting: 5,
     gains: 'effect',
-    process: (p, { bonus }) => {
+    stats: { forked: 0, free: 0 },
+    process: (p, { bonus, stats }) => {
       const turned = direct(p) * Math.min(1, ARC_SHARE * bonus);
-      // Like every module, no hotter for being upgraded.
-      return { ticks: 8, heat: direct(p) * ARC_SHARE * ARC_HEAT, outputs: [{ ...p, arc: p.arc + turned }] };
+      const out = { ...p, arc: p.arc + turned, momentum: p.momentum + turned * stats.free };
+      return { ticks: 8, heat: direct(p) * ARC_SHARE * ARC_HEAT * upkeep(p), outputs: [keeping(out, 'forked', stats.forked)] };
     },
   },
   trick('wildfire', 'wildfire', 'Wildfire', ['fire'], `Burning enemies ignite ${EFFECT.wildfireTargets} others on death`),
@@ -357,7 +384,8 @@ const defs = [
     heatCapacity: 75,
     venting: 8,
     gains: 'damage',
-    process: (p, { bonus }) => ({ ticks: 6, shot: shot(p, bonus, { pellets: 1, spread: 0.02, range: 1 }) }),
+    stats: { pierce: 0, share: 1 },
+    process: (p, { bonus, stats }) => ({ ticks: 6, shot: shot(p, bonus * stats.share, { pellets: 1, spread: 0.02, range: 1, pierce: stats.pierce }) }),
   },
   {
     id: 'scatter-muzzle',
@@ -371,7 +399,8 @@ const defs = [
     heatCapacity: 25,
     venting: 3,
     gains: 'damage',
-    process: (p, { bonus }) => ({ ticks: 3, shot: shot(p, bonus, { pellets: 5, spread: 0.7, range: 0.45 }) }),
+    stats: { range: 0.45, pierce: 0, share: 1 },
+    process: (p, { bonus, stats }) => ({ ticks: 3, shot: shot(p, bonus * stats.share, { pellets: 5, spread: 0.7, range: stats.range, pierce: stats.pierce }) }),
   },
   {
     id: 'rail-barrel',
@@ -385,11 +414,12 @@ const defs = [
     heatCapacity: 90,
     venting: 8,
     gains: 'damage',
-    process: (p, { bonus }) => {
+    stats: { step: RAIL_VELOCITY, most: RAIL_MOST, heavier: 0 },
+    process: (p, { bonus, stats }) => {
       // Rounded first, as four boosts of 0.25 can add up to a hair under 1.
-      const steps = Math.floor((p.momentum / p.charge - 1) / RAIL_VELOCITY + 1e-6);
-      const pierce = Math.max(0, Math.min(RAIL_MOST, steps));
-      return { ticks: 8, shot: shot(p, bonus, { pellets: 1, spread: 0, range: 0.8, pierce }) };
+      const steps = Math.floor((p.momentum / p.charge - 1) / stats.step + 1e-6);
+      const pierce = Math.max(0, Math.min(stats.most, steps));
+      return { ticks: 8, shot: shot(p, bonus * (1 + stats.heavier * pierce), { pellets: 1, spread: 0, range: 0.8, pierce }) };
     },
   },
   {
@@ -404,9 +434,10 @@ const defs = [
     heatCapacity: 110,
     venting: 9,
     gains: 'damage',
-    process: (p, { bonus }) => ({
+    stats: { share: NOVA_SHARE, radius: NOVA_RADIUS },
+    process: (p, { bonus, stats }) => ({
       ticks: 8,
-      shot: shot(p, NOVA_SHARE * bonus, { pellets: 1, spread: 0, range: 0, pulse: NOVA_RADIUS }),
+      shot: shot(p, stats.share * bonus, { pellets: 1, spread: 0, range: 0, pulse: stats.radius }),
     }),
   },
   {
@@ -421,7 +452,11 @@ const defs = [
     heatCapacity: 50,
     venting: 5,
     gains: 'damage',
-    process: (p, { bonus }) => ({ ticks: 6, shot: shot(p, MINE_SHARE * bonus, { pellets: 1, spread: 0, range: 0, mine: true }) }),
+    stats: { share: MINE_SHARE, wide: 0 },
+    process: (p, { bonus, stats }) => ({
+      ticks: 6,
+      shot: shot(keeping(p, 'wide', stats.wide), stats.share * bonus, { pellets: 1, spread: 0, range: 0, mine: true }),
+    }),
   },
   {
     id: 'radiator',
@@ -434,6 +469,7 @@ const defs = [
     idlePower: 0,
     heatCapacity: 50,
     venting: 40,
+    gains: 'cooling',
   },
   {
     id: 'coolant-pump',
@@ -446,6 +482,7 @@ const defs = [
     idlePower: 4,
     heatCapacity: 50,
     venting: 4,
+    gains: 'cooling',
     coolant: { heatPerSecond: 30, energyPerSecond: 8 },
   },
   {
@@ -459,6 +496,7 @@ const defs = [
     idlePower: 0,
     heatCapacity: 60,
     venting: 0,
+    gains: 'cooling',
     conducts: 8,
   },
   {
@@ -472,6 +510,7 @@ const defs = [
     idlePower: 0,
     heatCapacity: 800,
     venting: 12,
+    gains: 'cooling',
     conducts: 2,
   },
   {
@@ -513,7 +552,8 @@ const defs = [
     venting: 8,
     gains: 'blocking',
     stopsHits: true,
-    process: (p, { efficiency, bonus }) => absorb(p, DEFLECTOR_CHARGE * efficiency, bonus, 2, DEFLECTOR_HEAT),
+    stats: { charge: DEFLECTOR_CHARGE, work: 1 },
+    process: (p, { efficiency, bonus, stats }) => absorb(p, stats.charge * efficiency, bonus, 2, DEFLECTOR_HEAT * stats.work, stats.work),
   },
   {
     id: 'absorber',
@@ -528,7 +568,8 @@ const defs = [
     venting: 6,
     gains: 'blocking',
     stopsHits: true,
-    process: (p, { efficiency, bonus }) => absorb(p, ABSORBER_CHARGE * efficiency, bonus, 30, ABSORBER_HEAT),
+    stats: { ticks: 30, heat: ABSORBER_HEAT, work: 1 },
+    process: (p, { efficiency, bonus, stats }) => absorb(p, ABSORBER_CHARGE * efficiency, bonus, stats.ticks, stats.heat, stats.work),
   },
   {
     id: 'delay-coil',
@@ -556,11 +597,12 @@ const defs = [
     venting: 5,
     gains: 'damage',
     stopsHits: true,
-    process: (p, { bonus }) => ({
+    stats: { heat: REFLECTOR_HEAT, work: 1, share: 1 },
+    process: (p, { bonus, stats }) => ({
       ticks: 15,
-      nominalDamage: p.charge,
-      heat: p.charge * REFLECTOR_HEAT,
-      shot: shot(p, bonus, { pellets: 1, spread: 0, range: 1 }),
+      nominalDamage: p.charge * stats.work,
+      heat: p.charge * stats.heat,
+      shot: shot(p, bonus * stats.share, { pellets: 1, spread: 0, range: 1 }),
     }),
   },
   {
@@ -623,8 +665,7 @@ const defs = [
     conducts: 3,
     empowers: { by: 0.1, does: (times) => `+${10 * times}% charge` },
     process: (p, { efficiency, bonus }) => {
-      const added = SUNHEART_CHARGE * efficiency * bonus;
-      return { ticks: 12, nominalDamage: SUNHEART_CHARGE, outputs: [{ ...p, charge: p.charge + added, momentum: p.momentum + added }] };
+      return { ticks: 12, nominalDamage: SUNHEART_CHARGE, outputs: [charged(p, SUNHEART_CHARGE * efficiency * bonus, SUNHEART_CHARGE * efficiency)] };
     },
   },
   {
@@ -682,8 +723,17 @@ function conduit<Id extends string>(id: Id, name: string, exit: typeof N | typeo
   } satisfies ModuleDef;
 }
 
+/** Adds charge at velocity 1. `cost` is what it counts as for the heat and power of whatever comes next. */
+const charged = (p: Packet, charge: number, cost = 0): Packet => ({ ...p, charge: p.charge + charge, momentum: p.momentum + charge, cost: p.cost + cost });
+
+/** Heat per point of damage, compared with a gun that has nothing upgraded. */
+const upkeep = (p: Packet): number => p.cost / p.charge;
+
+/** Something a packet keeps until it hits. Like mixes, the strongest counts, so going round a loop gains nothing. */
+const keeping = (p: Packet, trick: Trick, strength: number): Packet => (strength > 0 ? { ...p, tricks: combined(p.tricks, { [trick]: strength }) } : p);
+
 /** Does something with what a packet already carries. One is enough, as several on a line are as good as the best of them. */
-function trick<Id extends string>(id: Id, does: Trick, name: string, needs: readonly Element[], effect: string) {
+function trick<Id extends string>(id: Id, does: Mix, name: string, needs: readonly Element[], effect: string) {
   // Those that need two elements are bigger.
   const size = needs.length;
   return {
@@ -699,31 +749,35 @@ function trick<Id extends string>(id: Id, does: Trick, name: string, needs: read
     venting: 7,
     gains: 'effect',
     needs,
-    process: (p: Packet, { bonus }: WorkContext): Work => ({ ticks: 4, heat: TRICK_HEAT, outputs: [{ ...p, tricks: combined(p.tricks, { [does]: bonus }) }] }),
+    stats: { strength: 1, burn: 0, chill: 0, arc: 0 },
+    process: (p: Packet, { bonus, stats }: WorkContext): Work => {
+      const mixed = { ...p, burn: p.burn + stats.burn * bonus, chill: p.chill + stats.chill, arc: p.arc + direct(p) * stats.arc };
+      return { ticks: 4, heat: TRICK_HEAT, outputs: [keeping(mixed, does, bonus * stats.strength)] };
+    },
   } satisfies ModuleDef;
 }
 
 /** Takes up to `most` charge out of a packet for good. */
-function absorb(p: Packet, most: number, bonus: number, ticks: number, heatPerDamage: number): Work {
+function absorb(p: Packet, most: number, bonus: number, ticks: number, heatPerDamage: number, work: number): Work {
   const absorbed = Math.min(p.charge, most * bonus);
   // An upgraded one blocks more for the same heat and power.
   const cost = absorbed / bonus;
   const left = scaled(p, 1 - absorbed / p.charge);
-  return { ticks, nominalDamage: cost, heat: cost * heatPerDamage, absorbed, outputs: [left.charge > 0 ? left : null] };
+  return { ticks, nominalDamage: cost * work, heat: cost * heatPerDamage, absorbed, outputs: [left.charge > 0 ? left : null] };
 }
 
 type Barrel = Pick<Shot, 'pellets' | 'spread' | 'range'> & Partial<Pick<Shot, 'pierce' | 'mine' | 'pulse' | 'pull'>>;
 
-/** `share` is how much of the packet's damage the barrel gets out of it. */
+/** `share` is how much of the packet's damage the barrel gets out of it. What routed the packet may add to that. */
 function shot(packet: Packet, share: number, barrel: Barrel): Shot {
-  const { charge, momentum, burn, blast, chill, arc, tricks } = scaled(packet, share);
+  const { charge, momentum, burn, blast, chill, arc, tricks } = scaled(packet, share * edge(packet.tricks));
   const velocity = momentum / charge;
   return { damage: momentum, charge, velocity, burn, blast, chill, arc, tricks, pierce: 0, mine: false, pulse: 0, pull: 0, ...barrel };
 }
 
 export type ModuleId = (typeof defs)[number]['id'];
 
-export const MODULES = Object.fromEntries<ModuleDef>(defs.map((d) => [d.id, d])) as Record<ModuleId, ModuleDef>;
+export const MODULES = Object.fromEntries<ModuleDef>(defs.map((d) => [d.id, { ...d, breakthroughs: BREAKTHROUGHS[d.id] }])) as Record<ModuleId, ModuleDef>;
 
 const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'feeder',

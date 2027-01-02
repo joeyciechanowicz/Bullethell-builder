@@ -131,7 +131,7 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
   kiln: {
     radius: 50,
     speed: 40,
-    health: 31000,
+    health: 20000,
     overload: 90,
     armour: 0,
     touchDamage: 20,

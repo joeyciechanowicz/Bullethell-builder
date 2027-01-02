@@ -1,12 +1,13 @@
 import {
-  bank, canImprove, canTake, gradeIn, improveSuit, isOpen, type Loot, missing, nextStep, openThreat, owned, type Place, startingLoot, suitPrice, upgrade, wear,
+  bank, canImprove, canTake, gradeIn, hunt, improveSuit, isOpen, type Loot, missing, nextStep, openThreat, owned, type Place, roadAhead, startingLoot, suitPrice, upgrade, wear,
 } from '../../src/sim/collection.ts';
 import { benchTest, shieldTest } from '../../src/sim/bench.ts';
 import { Expedition } from '../../src/sim/combat/expedition.ts';
 import { HordeFight } from '../../src/sim/combat/horde-fight.ts';
 import { atThreat, homeOf, LEVEL_IDS, LEVELS, type LevelId } from '../../src/sim/content/levels.ts';
+import { gradeOf, WORTH } from '../../src/sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../../src/sim/content/modules.ts';
-import { STARTER_SHIELDS, STARTERS } from '../../src/sim/content/starters.ts';
+import { ALL_STARTERS, STARTER_SHIELDS } from '../../src/sim/content/starters.ts';
 import { gridAt, suitAt, SUIT_PARTS, type SuitLevels, type SuitPart } from '../../src/sim/content/suit-parts.ts';
 import { buildLoad } from '../../src/sim/pipeline/grid.ts';
 import type { Build, GridKind, Suit } from '../../src/sim/pipeline/types.ts';
@@ -33,6 +34,10 @@ export interface Trip {
   /** How strong the gun is, in damage per second. */
   strength: number;
   build: Build;
+  /** The module whose parts it looked for. */
+  hunted: ModuleId | null;
+  /** Breakthroughs it learned afterwards. */
+  learned: ModuleId[];
   /** Average grade of what is worn, conduits aside. */
   grade: number;
   /** Total scrap and cores in hand afterwards. */
@@ -59,6 +64,8 @@ const TRIPS_BACK = 2;
 const IDEAS = 300;
 /** How much stronger it must be before it goes back to farm where it died. */
 const WISER = 1.15;
+/** Takes the part from one crate in this many when trying to get further, and from every crate when farming. */
+const PART_EVERY = 3;
 /** What it calls its gun once it has changed it. */
 const OWN = 'Own';
 /** Long enough for the slowest runs, but nobody would wait around for longer. */
@@ -83,10 +90,11 @@ export function campaign(seed: number, from: Save | undefined, last: LevelId, mo
     const tooHard = (place: Place) => power < (deaths.get(nameOf(place)) ?? 0) * WISER;
     const place = farming ? richest(loot, goal, gear, tooHard) : { level: goal, threat: 1 };
 
+    loot = hunt(loot, mostWanted(loot, gear, power));
     const worn = wear(loot, gear);
-    const run = new Expedition(worn, MODULES, suitAt(loot.suit), 1000, { ...place, seed: seed * 1000 + i, legendaries: loot.legendaries });
+    const run = new Expedition(worn, MODULES, suitAt(loot.suit), 1000, { ...place, seed: seed * 1000 + i, legendaries: loot.legendaries, hunted: loot.hunted });
     // Going back for loot in the level it is stuck at, it leaves the boss alone.
-    explore(run, { zones: 3, boss: place.level !== goal || !farming }, LONGEST_RUN);
+    explore(run, { zones: 3, partEvery: farming ? 1 : PART_EVERY, boss: place.level !== goal || !farming }, LONGEST_RUN);
     const home = run.outcome === 'home';
     const before = loot;
     if (home) loot = bank(loot, run.haul);
@@ -108,6 +116,8 @@ export function campaign(seed: number, from: Save | undefined, last: LevelId, mo
       discovered: (Object.keys(loot.modules) as ModuleId[]).filter((id) => !known.includes(id)),
       stars: spent.stars,
       suitParts: spent.suitParts,
+      hunted: before.hunted ?? null,
+      learned: (Object.keys(loot.modules) as ModuleId[]).filter((id) => roadAhead(loot, id)?.tier !== roadAhead(before, id)?.tier && before.modules[id]),
       gun: gear.names[0],
       shield: gear.names[1],
       strength: power,
@@ -128,6 +138,19 @@ const averageGrade = (loot: Loot, gear: Gear): number => {
   const ids = worth(gear);
   return ids.reduce((sum, id) => sum + gradeIn(loot, id), 0) / ids.length;
 };
+
+/** The module in its gun whose next breakthrough does the most for what it takes. */
+function mostWanted(loot: Loot, gear: Gear, power: number): ModuleId | null {
+  const suit = suitAt(loot.suit);
+  const inGun = worth(gear).filter((id) => gear.gun.placements.some((p) => p.module === id));
+  const wanted = inGun.flatMap((id) => {
+    const road = roadAhead(loot, id);
+    if (!road) return [];
+    const then = { ...loot, modules: { ...loot.modules, [id]: { grade: gradeOf(road.tier), spare: 0 } } };
+    return [{ id, value: Math.log(strength(wear(then, gear).gun, suit) / power) / (WORTH[road.tier] * (1.05 - road.progress)) }];
+  });
+  return wanted.sort((a, b) => b.value - a.value)[0]?.id ?? null;
+}
 
 /** Where to find what the gear needs most, as hard as it can be without being harder than the goal. */
 function richest(loot: Loot, goal: LevelId, gear: Gear, tooHard: (place: Place) => boolean): Place {
@@ -213,7 +236,7 @@ function scored(key: string, score: () => number): number {
 /** The strongest of its own gun and the ready-made builds that this suit carries and whose modules have all been found. */
 function bestGear(loot: Loot, levels: SuitLevels, own?: Build): Gear {
   const suit = suitAt(levels);
-  const guns = [...STARTERS, ...(own ? [{ name: OWN, build: own }] : [])].filter((s) => missing(loot, s.build).length === 0);
+  const guns = [...ALL_STARTERS.gun, ...(own ? [{ name: OWN, build: own }] : [])].filter((s) => missing(loot, s.build).length === 0);
   const shields = STARTER_SHIELDS.filter((s) => missing(loot, s.build).length === 0);
   let best: { gear: Gear; score: number } | undefined;
   for (const gun of guns) {

@@ -27,7 +27,7 @@ async function takeOff(page: Page, name: string): Promise<void> {
 
 test('a new player has a working gun and shield, and only the modules they own', async ({ page }) => {
   await page.goto('/');
-  await expect(page.getByTestId('dps')).toHaveText('74');
+  await expect(page.getByTestId('dps')).toHaveText('122');
   await expect(module(page, 'Accelerator')).toHaveCount(1);
   await expect(await stars(page, 'Explosion generator')).toContainText('1★');
   await expect(palette(page, 'Resonator')).toHaveCount(0);
@@ -60,7 +60,7 @@ test('tapping a module says what it does, in the list and on the grid', async ({
   await expect(item).toBeVisible();
   await takeOff(page, 'Accelerator');
   await put(page, 'Radiator', 0.5, 1);
-  await expect(module(page, 'Radiator')).toHaveCount(1);
+  await expect(module(page, 'Radiator')).toHaveCount(2);
   await expect(item).toBeVisible();
 });
 
@@ -68,17 +68,17 @@ test('a module can be placed as often as it fits, on the gun and the shield', as
   await page.goto('/');
   await takeOff(page, 'Accelerator');
   await put(page, 'Radiator', 0.5, 1);
-  await expect(module(page, 'Radiator')).toHaveCount(1);
+  await expect(module(page, 'Radiator')).toHaveCount(2);
   // It stays ready to place, and only the suit's limits are in the way.
   const at = await cellAt(page, 4.5, 1);
   await page.touchscreen.tap(at.x, at.y);
-  await expect(message(page)).toContainText('/40');
+  await expect(message(page)).toContainText('/45');
   await page.evaluate(() => {
     localStorage.setItem('gun-builder.loot', JSON.stringify({ modules: {}, suit: { weight: 10 } }));
   });
   await page.reload();
   await put(page, 'Radiator', 4.5, 1);
-  await expect(module(page, 'Radiator')).toHaveCount(2);
+  await expect(module(page, 'Radiator')).toHaveCount(3);
   await openGrid(page, 'Shield');
   await expect(module(page, 'Radiator')).toHaveCount(1);
   await put(page, 'Radiator', 4.5, 1);

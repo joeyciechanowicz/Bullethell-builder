@@ -4,9 +4,9 @@ import { type BossKind, BOSSES, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
   BELT, BIGGEST_CROWD, BOSS_QUIET, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, CRATE_SECONDS, dangerAfter, DROPS, EXIT_REACH, EXIT_SECONDS,
-  DARK, FIERCER, GUARD_DISTANCE, healthForShares, ICE, LAIR_HEIGHT, MODULE_REACH, PULSE, REHEARSAL, SCRAP_INSTEAD, SCRAP_REACH, VALVE, VENT, WRECK,
+  DARK, FIERCER, GUARD_DISTANCE, healthForShares, ICE, LAIR_HEIGHT, MODULE_REACH, PART_LUCK, PULSE, REHEARSAL, SCRAP_REACH, VALVE, VENT, WRECK,
 } from '../content/expedition.ts';
-import { atThreat, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
+import { atThreat, FEROCITY, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
 import type { ModuleId } from '../content/modules.ts';
 import { moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
@@ -139,8 +139,8 @@ export type Pickup = { x: number; y: number } & ({ kind: 'scrap'; amount: number
 /** What an opened crate holds. Nothing moves until you decide. */
 export interface Offer {
   choices: BoostChoice[];
-  /** What you get for taking none of them. */
-  scrap: number;
+  /** What you can take home instead of any of them: help now, or getting stronger for good. */
+  part: Found;
 }
 
 export interface ExpeditionStep extends BattleStep {
@@ -157,6 +157,8 @@ export interface Trip {
   rehearse?: boolean;
   /** Legendaries you have already, which bosses won't give again. */
   legendaries?: readonly ModuleId[];
+  /** The module you are hunting for, which every crate then has a part for, wherever you are. */
+  hunted?: ModuleId | null;
 }
 
 /** A run through a level: fight, gather, and leave before it is too much. */
@@ -170,6 +172,7 @@ export class Expedition extends Battle {
   offer: Offer | null = null;
   /** Legendaries you have already, which bosses won't give again. */
   private readonly legendaries: readonly ModuleId[];
+  private readonly hunted: ModuleId | null;
   deepest = 0;
   readonly boosts: Boosts;
 
@@ -199,7 +202,7 @@ export class Expedition extends Battle {
 
   constructor(
     loadout: Loadout, catalog: ModuleCatalog, suit: Suit, projectileLimit: number,
-    { level: id, threat = 1, seed = 1, rehearse = false, legendaries = [] }: Trip,
+    { level: id, threat = 1, seed = 1, rehearse = false, legendaries = [], hunted = null }: Trip,
   ) {
     const level = atThreat(LEVELS[id], threat);
     const size = { width: level.width, height: level.length * level.stretches.length + LAIR_HEIGHT };
@@ -208,6 +211,7 @@ export class Expedition extends Battle {
     this.haul = { level: id, threat, scrap: 0, cores: 0, modules: [], legendary: null, boss: null };
     if (level.dark) this.sight = DARK.sight;
     this.legendaries = legendaries;
+    this.hunted = hunted;
     this.boosts = new Boosts(loadout);
     this.luck = createRandom(seed ^ 0x5eed);
     this.worn = buildLoad(loadout.gun, catalog).weight + (loadout.shield ? buildLoad(loadout.shield, catalog).weight : 0);
@@ -237,7 +241,7 @@ export class Expedition extends Battle {
       });
     }
     this.layHazards();
-    this.gun.cooling = this.cooling;
+    this.gun.cooling = level.cooling ?? 1;
     if (rehearse) this.skipToLair();
   }
 
@@ -272,10 +276,6 @@ export class Expedition extends Battle {
   get turning(): Valve | undefined {
     const { x, y } = this.player;
     return this.valves.find((v) => !v.open && Math.hypot(v.x - x, v.y - y) <= VALVE.reach);
-  }
-
-  private get cooling(): number {
-    return this.boosts.cooling * (this.level.cooling ?? 1);
   }
 
   /** Everything that lies around, spread along each stretch and never where you have to wait for something. */
@@ -478,12 +478,12 @@ export class Expedition extends Battle {
     return result;
   }
 
-  /** Takes one of the boosts on offer, or the scrap instead. */
+  /** Takes one of the boosts on offer, or the part instead. */
   choose(index: number | null): void {
     const { offer, boosts } = this;
     if (!offer) return;
     const choice = index === null ? undefined : offer.choices[index];
-    if (!choice) this.addScrap(offer.scrap);
+    if (!choice) this.take(offer.part);
     else if (choice.boost === 'patch-up') this.health = Math.min(PLAYER_HEALTH, this.health + BOOST.patchUp);
     else {
       boosts.take(choice);
@@ -492,7 +492,6 @@ export class Expedition extends Battle {
       this.effects.jumps = EFFECT.jumps + boosts.jumps;
       this.effects.strength = boosts.catalyst;
       this.projectiles.blastReach = boosts.blastReach;
-      this.gun.cooling = this.cooling;
       this.forecast.recheck();
       this.updateSpeed();
     }
@@ -572,7 +571,7 @@ export class Expedition extends Battle {
     });
     const zone = this.level.stretches[this.zone];
     const { danger } = this;
-    this.fierceness = (1 + (danger - 1) * FIERCER) * harshness(this.haul.threat);
+    this.fierceness = (1 + (danger - 1) * FIERCER) * harshness(this.haul.threat) * FEROCITY[this.level.cluster];
     const quiet = this.boss?.awake ? BOSS_QUIET : 1;
     const { turning } = this;
     this.arriving += zone.rate * danger * quiet * (turning ? VALVE.rate : 1) * DT;
@@ -720,11 +719,10 @@ export class Expedition extends Battle {
   }
 
   private fill({ zone }: Crate): Offer {
-    const heat = Math.max(0, ...this.gun.status().map((m) => m.temperature));
-    const now = { health: this.health, mostHealth: PLAYER_HEALTH, heat };
+    const { modules, tiers } = this.level.stretches[zone];
     return {
-      choices: this.boosts.offer(CRATE_CHOICES, zone, now, this.luck),
-      scrap: Math.round(SCRAP_INSTEAD * this.level.stretches[zone].scrap * this.danger),
+      choices: this.boosts.offer(CRATE_CHOICES, zone, { health: this.health, mostHealth: PLAYER_HEALTH }, this.luck),
+      part: rollFound({ modules: this.hunted ? [this.hunted] : modules, tiers }, this.luck, this.danger * PART_LUCK),
     };
   }
 }

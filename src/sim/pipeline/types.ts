@@ -25,6 +25,8 @@ export type Tricks = Readonly<Partial<Record<Trick, number>>>;
 export interface Packet {
   charge: number;
   momentum: number;
+  /** What its charge would be with nothing upgraded. Heat and power go by this, so upgrades never make a gun hotter. */
+  cost: number;
   /** Damage dealt over time after the hit. */
   burn: number;
   /** How much of its damage goes off around the first enemy it hits. */
@@ -86,8 +88,24 @@ export interface Work {
   absorbed?: number;
   /** Heat to pull from neighbouring modules into the outgoing packet as burn. */
   drawHeat?: number;
+  /** Burn for each point of that heat, if not the usual. */
+  burnPerHeat?: number;
   /** Heat to force into neighbouring modules, shared equally. */
   pushHeat?: number;
+  /** Heat to take from neighbouring modules, and get rid of. */
+  shedHeat?: number;
+}
+
+/** The numbers a module works with. Breakthroughs change them. */
+export type Stats = Readonly<Record<string, number>>;
+
+/** What reaching a tier does for a module, on top of its stars. */
+export interface Breakthrough {
+  name: string;
+  /** What changes, in a few words. */
+  text: string;
+  /** Replaces these parts of the module. Groups of settings only change where they are named. */
+  change: { [K in keyof ModuleDef]?: ModuleDef[K] extends readonly unknown[] | undefined ? ModuleDef[K] : Partial<ModuleDef[K]> };
 }
 
 export interface WorkContext {
@@ -102,6 +120,9 @@ export interface WorkContext {
   config: ModuleConfig;
   /** What upgrades multiply its effect by. 1 for a new module. */
   bonus: number;
+  stats: Stats;
+  /** Whether packets are hits on their way to the player, so that charge is bad. */
+  shield: boolean;
   /** Packets a module is holding on to between arrivals. */
   held: Packet[];
 }
@@ -124,17 +145,19 @@ export interface ModuleDef {
   feeder?: {
     intervalTicks: number;
     charge: number;
+    /** What the charge counts as for heat and power. The same as the charge if left out. */
+    cost?: number;
     /** Velocity of new slugs at a given temperature. 1 if left out. */
     velocity?(temperature: number): number;
   };
   /** Shield: turns hits into packets, keeping some waiting while it is busy. */
-  collector?: { queue: number; intervalTicks: number };
-  /** Holds several packets at once, each for a fixed time. */
-  delay?: { ticks: number; capacity: number };
+  collector?: { queue: number; intervalTicks: number; /** Taken off every hit it catches. */ cushion?: number };
+  /** Holds several packets at once, each for a fixed time. They gain charge meanwhile, and hits lose as much. */
+  delay?: { ticks: number; capacity: number; soak?: number };
   /** Shield: can keep damage from reaching the player. */
   stopsHits?: boolean;
   /** Shield: stores the damage its neighbours absorb, and shoves enemies away each time it fills up. */
-  pulse?: { capacity: number; radius: number; heat: number; energy: number };
+  pulse?: { capacity: number; radius: number; heat: number; energy: number; /** How much of their health enemies it throws lose. */ share?: number };
   /** Actively removes heat from neighbours. */
   coolant?: { heatPerSecond: number; energyPerSecond: number };
   /** Turns heat from neighbours at or above a temperature into battery power. */
@@ -151,14 +174,23 @@ export interface ModuleDef {
   echo?: { every: number };
   /** Never overheats, and works no worse when it is hot. */
   fireproof?: boolean;
+  /** Blows off everything above this temperature. */
+  valve?: number;
+  /** Whatever touches it never shuts down from heat. */
+  shelters?: boolean;
   /** Whatever goes into one of these comes out of the other. */
   linked?: boolean;
   /** How many times faster than usual heat passes between this and its neighbours. */
   conducts?: number;
   /** Tries its other output each time a packet has waited this many steps. */
   overflowTicks?: number;
-  /** What stars and tiers improve. Without one, they make it lighter and use less power. */
-  gains?: 'damage' | 'blocking' | 'effect';
+  /** How much harder packets that it turned aside hit. */
+  bypass?: number;
+  stats?: Stats;
+  /** What stars improve. Without one, they make it lighter and use less power. */
+  gains?: 'damage' | 'blocking' | 'effect' | 'cooling';
+  /** What it learns on reaching rare, and then epic. */
+  breakthroughs?: readonly [rare: Breakthrough, epic: Breakthrough];
   /** How much better than new it is at that. Only upgraded modules have one. */
   bonus?: number;
   /** Passes packets on unchanged unless they already carry all of these. */

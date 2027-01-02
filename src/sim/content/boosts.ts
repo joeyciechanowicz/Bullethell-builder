@@ -15,26 +15,28 @@ export interface BoostDef {
   once?: boolean;
 }
 
-/** What each level adds. */
+/**
+ * What each level adds. Small on purpose: crates help a good gun along, and never stand in for one. None of them
+ * cools the gun, as keeping it cool is what building it is about.
+ */
 export const BOOST = {
-  overclock: 0.2,
-  heavyRounds: 0.25,
-  twinShot: 0.3,
+  overclock: 0.1,
+  heavyRounds: 0.12,
+  twinShot: 0.12,
   /** How far to the side the second shot goes, in radians. */
   twinAngle: 0.14,
   /** Enemies each shot goes through. */
   drill: 1,
-  coolant: 0.4,
-  plating: 0.2,
-  lightFeet: 0.12,
-  patchUp: 40,
-  stoke: 0.7,
-  deepFreeze: 0.5,
+  plating: 0.1,
+  lightFeet: 0.08,
+  patchUp: 35,
+  stoke: 0.25,
+  deepFreeze: 0.3,
   /** Of every explosion. */
-  wideBlasts: 0.2,
+  wideBlasts: 0.12,
   /** Enemies that lightning jumps to. */
   chain: 1,
-  catalyst: 0.5,
+  catalyst: 0.2,
 } as const;
 
 const percent = (share: number) => `${Math.round(share * 100)}%`;
@@ -44,7 +46,6 @@ export const BOOSTS = {
   'heavy-rounds': { name: 'Heavy rounds', family: 'gun', text: (n) => `+${percent(BOOST.heavyRounds * n)} damage` },
   'twin-shot': { name: 'Twin shot', family: 'gun', text: (n) => `+1 shot at ${percent(BOOST.twinShot * n)} damage` },
   drill: { name: 'Drill', family: 'gun', text: (n) => `Pierces +${BOOST.drill * n}` },
-  coolant: { name: 'Coolant', family: 'body', text: (n) => `+${percent(BOOST.coolant * n)} cooling` },
   plating: { name: 'Plating', family: 'body', text: (n) => `−${percent(BOOST.plating * n)} damage taken` },
   'light-feet': { name: 'Light feet', family: 'body', text: (n) => `+${percent(BOOST.lightFeet * n)} move speed` },
   'patch-up': { name: 'Patch up', family: 'body', once: true, text: () => `+${BOOST.patchUp} health` },
@@ -71,5 +72,3 @@ export const DOUBLE_CHANCE = [0, 0.25, 0.5];
 
 /** Barrels whose shots fly, and so can go through something. */
 export const FLYING: readonly ModuleId[] = ['long-barrel', 'scatter-muzzle', 'rail-barrel'];
-/** Modules that work better hot, which cooling would spoil. */
-export const HEAT_LOVERS: readonly ModuleId[] = ['furnace-accelerator', 'heat-feeder', 'heat-engine'];

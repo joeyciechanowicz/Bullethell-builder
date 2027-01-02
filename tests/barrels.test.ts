@@ -5,7 +5,7 @@ import { ENEMIES, type HordeSetup } from '../src/sim/content/enemies.ts';
 import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { BLAST_RADIUS, MINE_BLAST_RADIUS, MINE_LIMIT, MINE_SECONDS } from '../src/sim/content/tuning.ts';
 import { plainPacket } from '../src/sim/pipeline/packet.ts';
-import type { Packet } from '../src/sim/pipeline/types.ts';
+import type { ModuleDef, Packet } from '../src/sim/pipeline/types.ts';
 import { layout, run, shotWith, TEST_SUIT } from './helpers.ts';
 
 const middle = () => 0.5;
@@ -23,7 +23,7 @@ const shoot = (over: Parameters<typeof shotWith>[0], targets: Target[]) => {
   return { hits: land(p, targets), p };
 };
 const process = (module: ModuleId, packet: Partial<Packet>, efficiency = 1) =>
-  MODULES[module].process!({ ...plainPacket(20), ...packet }, { efficiency, temperature: 0.5, sinceLast: 60, input: 0, config: {}, bonus: 1, held: [] });
+  MODULES[module].process!({ ...plainPacket(20), ...packet }, { efficiency, temperature: 0.5, sinceLast: 60, input: 0, config: {}, bonus: 1, held: [], stats: (MODULES[module] as ModuleDef).stats ?? {}, shield: false });
 
 describe('rail barrel', () => {
   it.each([[1, 0], [1.2, 0], [1.25, 1], [1.75, 3], [9, 8]])('at velocity %d goes through %d enemies', (velocity, pierce) => {

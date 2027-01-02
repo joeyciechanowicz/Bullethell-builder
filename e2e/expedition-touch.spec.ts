@@ -111,7 +111,7 @@ test('a beaten cluster can be made harder, one Threat at a time', async ({ page 
   await threat.getByRole('button', { name: 'More Threat' }).tap();
   await expect(threat.getByRole('status')).toHaveText('Threat 2');
   await expect(threat.getByRole('button', { name: 'More Threat' })).toBeDisabled();
-  for (const change of ['×1.5 enemy health', '×1.2 enemy damage', '×1.8 scrap']) await expect(map.getByRole('img', { name: change })).toBeVisible();
+  for (const change of ['×1.6 enemy health', '×1.3 enemy damage', '×1.8 scrap']) await expect(map.getByRole('img', { name: change })).toBeVisible();
   // Nothing is beaten at this Threat yet, and all of it is open.
   for (const name of ['Landing', 'Nests', 'Hive']) await expect(map.getByRole('button', { name, exact: true })).toBeVisible();
   // The next cluster has yet to be beaten, and only its first level is open.
@@ -152,7 +152,7 @@ test('falling loses the haul', async ({ page }) => {
   await page.keyboard.down('KeyW');
   const result = page.getByRole('region', { name: 'Result' });
   await expect(async () => {
-    const leave = page.getByRole('button', { name: /scrap instead/ });
+    const leave = page.getByRole('button', { name: /^Take the part/ });
     if (await leave.isVisible()) await leave.tap();
     await expect(result).toBeVisible({ timeout: 100 });
   }).toPass({ timeout: 120_000 });
@@ -222,7 +222,13 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const crate = page.getByRole('region', { name: 'Crate' });
     await walkTo(page, map.crates[0], () => crate.isVisible());
     const choices = crate.locator('.choice');
-    await expect(choices).toHaveCount(3);
+    // Three boosts, and a part to take home instead.
+    await expect(choices).toHaveCount(4);
+    // Which part depends on the fight so far, so on how fast the page runs.
+    const part = (await choices.last().getAttribute('aria-label'))!.replace('Take the part: ', '');
+    const had = Object.keys(goodGear().loot.modules).some((id) => MODULES[id as ModuleId].name === part);
+    await expect(choices.last()).toContainText(had ? /\d% to (Rare|Epic)|(Rare|Epic) ready: / : 'New');
+    test.info().annotations.push({ type: 'part', description: `${part}, ${had ? 'owned' : 'new'}` });
     // As it looks late in a run, with every boost there is.
     await crate.evaluate((panel) => panel.append(Object.assign(document.createElement('ul'), { className: 'found-list boost-list' })));
     await fillOut(crate.locator('.boost-list'), Object.values(BOOSTS).map((b) => `${b.name} 3`));
@@ -263,11 +269,22 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const found = (await modules.getByRole('listitem').first().locator('span').first().textContent())!;
     await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
     await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare Better`));
+    // As many breakthroughs as it ever names.
+    await boosts.evaluate((list) => {
+      const text = 'Epic furnace accelerator ready. Smooth bore. Pierces 1 more per 0.1 velocity, up to 12';
+      const entries = [1, 2].map(() => Object.assign(document.createElement('li'), { textContent: text }));
+      const all = Object.assign(document.createElement('ul'), { className: 'arrivals' });
+      all.append(...entries);
+      list.before(all);
+    });
     await boosts.evaluate((list) => list.before(Object.assign(document.createElement('p'), { textContent: 'Kiln beaten' })));
     for (const button of await result.getByRole('button').all()) await expect(button).toBeInViewport({ ratio: 1 });
     // Without how many there were, or the places where a long name may break.
     const name = found.replace(/\s×\s\d+$/, '').replaceAll('\u00ad', '');
-    await result.getByRole('button', { name: 'Builder' }).tap();
+    await result.getByRole('button', { name: /^(Builder|Upgrade)/ }).tap();
+    // With something to upgrade, it leads straight to the workshop.
+    const upgrades = page.getByRole('dialog', { name: 'Upgrades' });
+    if (await upgrades.isVisible()) await upgrades.getByRole('button', { name: 'Close' }).tap();
     // Ready to build with.
     await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');
     await expect((await showInPalette(page, name)).locator('.stars')).toContainText('1★');

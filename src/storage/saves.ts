@@ -4,7 +4,7 @@ import { gradeOf, TIERS, worthOf } from '../sim/content/loot.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { HORDE_KINDS, HORDE_LIMITS, HORDES, type HordeSetup, TOUGHNESS } from '../sim/content/enemies.ts';
 import { FIRST_SUIT, gridAt, SUIT_PARTS, SUIT_PRICES, suitAt, type SuitLevels } from '../sim/content/suit-parts.ts';
-import { STARTER_SHIELDS, STARTERS } from '../sim/content/starters.ts';
+import { FIRST_GUN, STARTER_SHIELDS } from '../sim/content/starters.ts';
 import { TRAIT_COSTS, TRAIT_IDS } from '../sim/content/traits.ts';
 import { BEST_GRADE, GRID_SIZES, SHIELD_GRIDS, SUITS } from '../sim/content/tuning.ts';
 import { resizeGrid } from '../sim/pipeline/arrange.ts';
@@ -205,6 +205,7 @@ export function loadLoot(): Loot {
     const level = isLoot(id) && isRecord(stored) ? readLevel(stored) : undefined;
     if (level) loot.modules[id as ModuleId] = level;
   }
+  loot.hunted = isLoot(data.hunted) && loot.modules[data.hunted] ? data.hunted : null;
   // Loot from before there was a starting set.
   return data.started === true ? loot : withStartingSet(loot);
 }
@@ -227,7 +228,7 @@ export function savePlace(place: Place): void {
 }
 
 /** What everyone wears the first time. The starting set has all it needs. */
-const FIRST_BUILDS: Builds = { gun: STARTERS[0].build, shield: STARTER_SHIELDS[0].build };
+const FIRST_BUILDS: Builds = { gun: FIRST_GUN.build, shield: STARTER_SHIELDS[0].build };
 
 /**
  * What you were wearing, in the grids you own. Suits and grids used to be free, so what no longer

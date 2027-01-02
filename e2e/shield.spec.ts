@@ -4,13 +4,13 @@ import { cellAt, load, module, openGrid, palette } from './helpers.ts';
 test('builds a working shield on its own tab, sharing the suit with the gun', async ({ page }) => {
   await page.goto('/');
   const weight = page.getByRole('group', { name: /^Weight/ });
-  await expect(weight).toHaveAccessibleName('Weight: 27 of 40');
+  await expect(weight).toHaveAccessibleName('Weight: 31 of 45');
 
   await openGrid(page, 'Shield');
   await expect(page.getByRole('region', { name: 'Shield test' })).toContainText('No shield');
   await expect(palette(page, 'Bullet feeder')).toHaveCount(0);
   await expect(palette(page, 'Splitter')).toHaveCount(1);
-  await expect(weight).toHaveAccessibleName('Weight: 27 of 40');
+  await expect(weight).toHaveAccessibleName('Weight: 31 of 45');
 
   const place = async (name: string, x: number, y: number) => {
     await palette(page, name).click();
@@ -25,13 +25,13 @@ test('builds a working shield on its own tab, sharing the suit with the gun', as
   await place('Absorber', 1.5, 3);
   await expect(page.getByRole('list', { name: 'Problems' })).toHaveCount(0);
   await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
-  await expect(weight).toHaveAccessibleName('Weight: 36 of 40');
+  await expect(weight).toHaveAccessibleName('Weight: 40 of 45');
 
   // The gun counts towards the limit too.
   await palette(page, 'Reflector').click();
   const free = await cellAt(page, 4.5, 2);
   await page.mouse.click(free.x, free.y);
-  await expect(page.getByRole('status')).toHaveText('Too heavy: 43/40');
+  await expect(page.getByRole('status')).toHaveText('Too heavy: 47/45');
   await page.keyboard.press('Escape');
 
   // Each grid has its own history, and both are kept.

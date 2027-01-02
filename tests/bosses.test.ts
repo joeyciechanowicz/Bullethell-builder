@@ -20,8 +20,9 @@ const GOOD = {
 
 const raise = (build: Build, grade: number): Build => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
 const raised = (grade: number) => ({ gun: raise(GOOD.gun, grade), shield: raise(GOOD.shield, grade) });
-/** Nobody gets as far as the Ironworks with modules fresh from the start, or to the Deep without better ones still. */
-const BETTER = raised(9);
+/** Nobody gets past the Rim with modules fresh from the start. Each cluster after it is built for a breakthrough or more. */
+const RARE = raised(6);
+const BETTER = raised(10);
 const BEST = raised(12);
 
 const levelOf = (boss: BossKind): LevelId => LEVEL_IDS.find((id) => LEVELS[id].boss === boss)!;
@@ -446,7 +447,7 @@ describe('bosses', () => {
   // Those that guard the way on take more, and are checked with their levels in expedition.test.ts.
   test.each(BOSS_KINDS.filter((kind) => !BOSSES[kind].overload))('good gear with boosts can beat %s', (kind) => {
     const wins = [1, 2, 3].filter((seed) => {
-      const gear = LEVEL_IDS.indexOf(levelOf(kind)) >= LEVEL_IDS.indexOf('ice') ? BEST : LEVELS[levelOf(kind)].cluster === 'iron' ? BETTER : GOOD;
+      const gear = ({ swarms: GOOD, heat: RARE, iron: BETTER, deep: BEST })[LEVELS[levelOf(kind)].cluster];
       const run = new Expedition(gear, MODULES, SUITS.mid, 1000, rehearse(kind, seed));
       for (const crate of run.crates) crate.open = true;
       return explore(run, { zones: 3, boss: true, careful: 0 }, 150).haul.boss === kind;

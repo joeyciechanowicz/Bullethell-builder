@@ -1,4 +1,4 @@
-import { BOOST, BOOST_IDS, BOOST_LEVELS, type BoostId, BOOSTS, DOUBLE_CHANCE, FLYING, HEAT_LOVERS, SOURCES } from '../content/boosts.ts';
+import { BOOST, BOOST_IDS, BOOST_LEVELS, type BoostId, BOOSTS, DOUBLE_CHANCE, FLYING, SOURCES } from '../content/boosts.ts';
 import { MODULES, type ModuleId } from '../content/modules.ts';
 import type { ModuleDef, Shot } from '../pipeline/types.ts';
 import type { Loadout } from './arena.ts';
@@ -13,8 +13,6 @@ export interface BoostChoice {
 export interface Condition {
   health: number;
   mostHealth: number;
-  /** Of the gun's hottest module. */
-  heat: number;
 }
 
 /** What you have picked up on this run. All of it is gone once the run ends. */
@@ -65,12 +63,10 @@ export class Boosts {
     });
   }
 
-  private helps(id: BoostId, { health, mostHealth, heat }: Condition): boolean {
+  private helps(id: BoostId, { health, mostHealth }: Condition): boolean {
     switch (id) {
       case 'drill':
         return this.has(...FLYING);
-      case 'coolant':
-        return heat >= 0.3 && !this.has(...HEAT_LOVERS);
       case 'patch-up':
         return health <= mostHealth * 0.75;
       case 'stoke':
@@ -84,13 +80,11 @@ export class Boosts {
     }
   }
 
-  private suits(id: BoostId, { health, mostHealth, heat }: Condition): boolean {
+  private suits(id: BoostId, { health, mostHealth }: Condition): boolean {
     if (this.level(id) > 0) return true;
     switch (id) {
       case 'drill':
         return this.has('scatter-muzzle', 'rail-barrel');
-      case 'coolant':
-        return heat >= 0.6;
       case 'plating':
         return !this.hasShield;
       case 'patch-up':
@@ -127,10 +121,6 @@ export class Boosts {
 
   get gunSpeed(): number {
     return 1 + BOOST.overclock * this.level('overclock');
-  }
-
-  get cooling(): number {
-    return 1 + BOOST.coolant * this.level('coolant');
   }
 
   /** How much of a hit gets to you. */

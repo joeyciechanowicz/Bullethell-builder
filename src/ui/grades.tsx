@@ -1,8 +1,8 @@
-import { type Prize, STARS, starsOf, tierOf } from '../sim/content/loot.ts';
+import { type Prize, STARS, starsOf, type Tier, tierOf } from '../sim/content/loot.ts';
 import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { TRAIT_HASTE, TRAIT_IDLE_POWER, TRAIT_VENTING, TRAIT_WEIGHT } from '../sim/content/traits.ts';
-import { gainAt } from '../sim/pipeline/graded.ts';
-import type { Trait } from '../sim/pipeline/types.ts';
+import { gainAt, reliefAt } from '../sim/pipeline/graded.ts';
+import type { Breakthrough, Trait } from '../sim/pipeline/types.ts';
 
 export const TIER_NAMES: Record<Prize['tier'], string> = { common: 'Common', rare: 'Rare', epic: 'Epic', legendary: 'Legendary' };
 
@@ -23,12 +23,25 @@ export function Grade({ grade }: { grade: number }) {
   );
 }
 
-/** What upgrades do for a module at this grade, or what the next one changes. */
+/** What stars do for a module at this grade, or what the next one changes. */
 export function gainText(module: ModuleId, grade: number, next?: number): string {
   const { gains = 'weight', idlePower } = MODULES[module];
-  const gain = (at: number) => `${gains === 'weight' ? '−' : '+'}${Math.round(gainAt(at) * 100)}%`;
+  const gain = (at: number) => (gains === 'weight' ? `−${Math.round(reliefAt(at) * 100)}%` : `+${Math.round(gainAt(at) * 100)}%`);
   const what = gains === 'weight' ? (idlePower > 0 ? 'weight, power' : 'weight') : gains === 'blocking' ? 'blocked' : gains;
   return `${next === undefined || grade === 0 ? '' : `${gain(grade)} → `}${gain(next ?? grade)} ${what}`;
+}
+
+/** What a module learns at a tier. Dim until it gets there. */
+export function Learns({ tier, breakthrough: { name, text }, reached }: { tier: Tier; breakthrough: Breakthrough; reached: boolean }) {
+  return (
+    <p class={`learns ${reached ? '' : 'is-locked'}`}>
+      <b class={`tier-${tier}`}>
+        {TIER_NAMES[tier]}: {name}
+      </b>{' '}
+      {text}
+      {!reached && <span class="unseen"> (not reached yet)</span>}
+    </p>
+  );
 }
 
 export const countTraits = (traits: readonly Trait[], trait: Trait): number => traits.filter((t) => t === trait).length;
@@ -51,4 +64,3 @@ export function traitText(module: ModuleId, trait: Trait, times: number): string
       return `−${share(TRAIT_IDLE_POWER)} power${each}`;
   }
 }
-

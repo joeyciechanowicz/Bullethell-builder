@@ -9,8 +9,10 @@ export interface Plan {
   zones: number;
   /** Leaves at once when health drops to this. */
   careful?: number;
-  /** Takes scrap instead of boosts. */
+  /** Takes the part from every crate instead of a boost. */
   plain?: boolean;
+  /** Takes the part from one crate in every so many. */
+  partEvery?: number;
   /** Fights the boss once every crate is open. */
   boss?: boolean;
 }
@@ -19,9 +21,10 @@ export interface Plan {
 const DETOUR = 350;
 
 /** Heads for each crate in turn and then for an exit, picking up modules and keeping away from enemies. */
-export function explore(run: Expedition, { zones, careful = 40, plain = false, boss = false }: Plan, maxSeconds = 600): Expedition {
+export function explore(run: Expedition, { zones, careful = 40, plain = false, partEvery = Infinity, boss = false }: Plan, maxSeconds = 600): Expedition {
+  let opened = 0;
   for (let i = 0; i < maxSeconds * TICKS_PER_SECOND && run.outcome === 'out there'; i++) {
-    if (run.offer) run.choose(plain ? null : Math.floor(run.seconds) % run.offer.choices.length);
+    if (run.offer) run.choose(plain || ++opened % partEvery === 0 ? null : Math.floor(run.seconds) % run.offer.choices.length);
     run.step(run.boss?.awake && boss ? duel(run) : towards(run, run.health <= careful ? null : zones, boss));
   }
   return run;

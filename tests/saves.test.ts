@@ -27,7 +27,7 @@ describe('saves', () => {
   test('come back from any store, without touching the browser', () => {
     // There is no local storage in these tests, so using it would lose them.
     expect(typeof localStorage).toBe('undefined');
-    const loot = { ...startingLoot(), scrap: 321, cores: 4, beaten: { plain: 2 } };
+    const loot = { ...startingLoot(), scrap: 321, cores: 4, hunted: 'feeder' as const, beaten: { plain: 2 } };
     const builds = { gun: STARTERS[0].build, shield: STARTER_SHIELDS[0].build };
     expect(saveLoot(loot)).toBe(true);
     saveMode('lab');

@@ -50,13 +50,14 @@ test('enforces the suit weight limit', async ({ page }) => {
   await page.goto('/');
   await drag(page, 'Explosion generator', 5, 2);
   await drag(page, 'Bullet feeder', 0.5, 1);
-  await expect(page.getByRole('status')).toHaveText('Too heavy: 45/40');
+  await expect(page.getByRole('status')).toHaveText('Too heavy: 49/45');
   await expect(module(page, 'Bullet feeder')).toHaveCount(1);
 });
 
 test('cooling the starter gun raises its damage, and undo takes it back', async ({ page }) => {
   await page.goto('/');
-  await expect.poll(() => dps(page)).toBeGreaterThan(50);
+  await load(page, 'Simple repeater');
+  await expect.poll(() => dps(page)).toBeLessThan(100);
   const before = await dps(page);
   await drag(page, 'Radiator', 5.5, 4);
   await expect.poll(() => dps(page)).toBeGreaterThan(before * 1.3);
@@ -164,6 +165,7 @@ test('zooms with the wheel and fits again', async ({ page }) => {
 
 test('a bigger grid gives more room, and is remembered', async ({ page }) => {
   await page.goto('/');
+  await load(page, 'Simple repeater');
   const grid = page.getByRole('group', { name: 'Gun grid' });
   const open = () => page.getByRole('button', { name: 'Upgrades' }).click();
   const close = async () => {

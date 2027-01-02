@@ -14,12 +14,13 @@ import {
   TICKS_PER_SECOND,
 } from '../content/tuning.ts';
 import { Battery } from './battery.ts';
-import { carries, plainPacket, scaled } from './packet.ts';
+import { carries, combined, plainPacket, scaled } from './packet.ts';
 import { compileGrid, type GridNode } from './grid.ts';
 import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
 const EPSILON = 1e-9;
+const NO_STATS = {};
 /** Pumps leave modules alone once they are this cool, to save power. */
 const COOLANT_TARGET = COOL_BELOW / 2;
 
@@ -29,7 +30,7 @@ export type PipelineEvent =
   /** Shield: damage that got to the end of the grid. */
   | { type: 'leaked'; placementId: string; charge: number }
   /** Shield: shoves away enemies this near. */
-  | { type: 'pulse'; placementId: string; radius: number }
+  | { type: 'pulse'; placementId: string; radius: number; share: number }
   | { type: 'overheated'; placementId: string }
   | { type: 'restarted'; placementId: string };
 
@@ -102,6 +103,8 @@ export interface ModuleStatus {
 
 interface Runtime {
   grid: GridNode;
+  /** Touches something that keeps it from shutting down. */
+  sheltered: boolean;
   /** How fast it works, with help from itself and its neighbours. */
   pace: number;
   heat: number;
@@ -186,6 +189,7 @@ export class Pipeline {
     this.observer = options.observer;
     this.nodes = compileGrid(build, catalog).map((grid, _, all) => ({
       grid,
+      sheltered: grid.neighbours.some((nb) => all[nb.index].def.shelters),
       pace: 1 + [grid, ...grid.neighbours.map((nb) => all[nb.index])].reduce((sum, { def }) => sum + (def.haste ?? 0), 0),
       heat: 0,
       newHeat: 0,
@@ -383,8 +387,8 @@ export class Pipeline {
       if (def.feeder) {
         n.cooldown = Math.max(0, n.cooldown - n.pace);
         if (triggerHeld && n.cooldown === 0 && isEmpty(n)) {
-          const { charge, intervalTicks, velocity } = def.feeder;
-          const slug = plainPacket(charge);
+          const { charge, cost = charge, intervalTicks, velocity } = def.feeder;
+          const slug = plainPacket(charge, cost);
           slug.momentum *= velocity?.(temperature(n)) ?? 1;
           n.outbox[0] = slug;
           n.cooldown = intervalTicks;
@@ -396,18 +400,25 @@ export class Pipeline {
       if (def.collector) {
         n.cooldown = Math.max(0, n.cooldown - n.pace);
         if (n.cooldown === 0 && n.queue.length > 0 && isEmpty(n)) {
-          const charge = n.queue.shift()!;
-          n.outbox[0] = plainPacket(charge);
+          const hit = n.queue.shift()!;
+          const cushioned = Math.min(hit, def.collector.cushion ?? 0);
           n.cooldown = def.collector.intervalTicks;
-          this.observer?.fed(n.grid.placement.id, n.outbox[0]);
+          if (cushioned > 0) this.recordAbsorbed(n, cushioned);
+          if (hit > cushioned) {
+            n.outbox[0] = plainPacket(hit - cushioned);
+            this.observer?.fed(n.grid.placement.id, n.outbox[0]);
+          }
         }
       }
 
       if (def.delay && n.held.length > 0 && this.tick >= n.due[0] && isEmpty(n)) {
-        n.outbox[0] = n.held.shift()!;
+        const packet = this.soaked(n, n.held.shift()!, def.delay.soak ?? 0);
         n.due.shift();
         n.blockedTicks = 0;
-        this.observer?.released(n.grid.placement.id, n.outbox[0]);
+        if (packet) {
+          n.outbox[0] = packet;
+          this.observer?.released(n.grid.placement.id, packet);
+        }
       }
 
       if (n.copy && !n.work && isEmpty(n)) {
@@ -418,14 +429,10 @@ export class Pipeline {
 
       if (def.coolant) {
         const energy = this.energyDemand(n) * this.poweredSpeed;
-        if (energy > 0) {
-          this.spend(energy);
-          draws.push({
-            amount: def.coolant.heatPerSecond * DT * this.poweredSpeed,
-            sources: this.coolable(n),
-            packet: null,
-          });
-        }
+        this.spend(energy);
+        // One that needs no power keeps going with an empty battery.
+        const speed = def.coolant.energyPerSecond > 0 ? this.poweredSpeed : 1;
+        draws.push({ amount: def.coolant.heatPerSecond * DT * speed, sources: this.coolable(n), packet: null });
       }
 
       if (def.heatEngine) {
@@ -437,7 +444,7 @@ export class Pipeline {
         n.stored = 0;
         this.spend(def.pulse.energy);
         this.addHeat(n, def.pulse.heat);
-        this.events.push({ type: 'pulse', placementId: n.grid.placement.id, radius: def.pulse.radius });
+        this.events.push({ type: 'pulse', placementId: n.grid.placement.id, radius: def.pulse.radius, share: def.pulse.share ?? 0 });
       }
 
       if (def.overflowTicks && n.blockedTicks >= def.overflowTicks) this.turnAside(n, def.overflowTicks);
@@ -462,8 +469,20 @@ export class Pipeline {
     const from = n.outbox.findIndex((p) => p !== null);
     const to = 1 - from;
     if (from === -1 || (!n.grid.links[to] && !this.shield)) return;
-    n.outbox[to] = n.outbox[from];
+    const packet = n.outbox[from]!;
+    const { bypass } = n.grid.def;
+    if (bypass && to === 1) packet.tricks = combined(packet.tricks, { bypass });
+    n.outbox[to] = packet;
     n.outbox[from] = null;
+  }
+
+  /** What a packet has become by waiting. A hit can be gone by then. */
+  private soaked(n: Runtime, packet: Packet, soak: number): Packet | null {
+    if (soak === 0) return packet;
+    if (!this.shield) return { ...packet, charge: packet.charge + soak, momentum: packet.momentum + soak };
+    const taken = Math.min(packet.charge, soak);
+    this.recordAbsorbed(n, taken);
+    return taken < packet.charge ? scaled(packet, 1 - taken / packet.charge) : null;
   }
 
   private finishWork(n: Runtime, work: Work, draws: HeatDraw[]): void {
@@ -476,8 +495,9 @@ export class Pipeline {
     if (work.drawHeat) {
       const packet = n.outbox.find((p) => p !== null) ?? null;
       const sources = n.grid.neighbours.map((nb) => this.nodes[nb.index]);
-      draws.push({ amount: work.drawHeat, sources, packet });
+      draws.push({ amount: work.drawHeat, sources, packet, burnPerHeat: work.burnPerHeat });
     }
+    if (work.shedHeat) draws.push({ amount: work.shedHeat, sources: n.grid.neighbours.map((nb) => this.nodes[nb.index]), packet: null });
     if (work.pushHeat) {
       const { neighbours } = n.grid;
       const into = neighbours.length > 0 ? neighbours.map((nb) => this.nodes[nb.index]) : [n];
@@ -522,7 +542,7 @@ export class Pipeline {
     const granted = requests.map((r) => r.amount * Math.min(1, r.source.heat / (requested.get(r.source) || 1)));
     requests.forEach((r, i) => {
       r.source.heat = Math.max(0, r.source.heat - granted[i]);
-      if (r.draw.packet) r.draw.packet.burn += granted[i] * BURN_PER_HEAT;
+      if (r.draw.packet) r.draw.packet.burn += granted[i] * (r.draw.burnPerHeat ?? BURN_PER_HEAT);
       if (r.draw.energyPerHeat) {
         this.power.gain(granted[i] * r.draw.energyPerHeat);
         this.totals.energyMade += granted[i] * r.draw.energyPerHeat;
@@ -549,8 +569,10 @@ export class Pipeline {
 
   private updateOverheating(): void {
     for (const n of this.nodes) {
+      const { valve } = n.grid.def;
+      if (valve || n.sheltered) n.heat = Math.min(n.heat, n.grid.def.heatCapacity * (valve ?? 1));
       const t = temperature(n);
-      if (!n.overheated && t >= 1 && !n.grid.def.fireproof) {
+      if (!n.overheated && !n.sheltered && t >= 1 && !n.grid.def.fireproof) {
         n.overheated = true;
         this.events.push({ type: 'overheated', placementId: n.grid.placement.id });
       } else if (n.overheated && t < RESTART_BELOW) {
@@ -662,6 +684,8 @@ export class Pipeline {
       input,
       config: n.grid.placement.config ?? {},
       bonus: n.grid.def.bonus ?? 1,
+      stats: n.grid.def.stats ?? NO_STATS,
+      shield: this.shield,
       held: n.held,
     });
     this.observer?.entered(n.grid.placement.id, packet, n.work, output);
@@ -722,6 +746,8 @@ interface HeatDraw {
   sources: Runtime[];
   /** Receives the heat as burn; null when it is simply removed. */
   packet: Packet | null;
+  /** If not the usual. */
+  burnPerHeat?: number;
   /** Set when the heat charges the battery. */
   energyPerHeat?: number;
 }

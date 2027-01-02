@@ -59,7 +59,8 @@ function line(seed, n, t) {
     `g${t.grade.toFixed(1)} s${t.strength.toFixed(0)}`.padEnd(11),
     `${t.gun} & ${t.shield}`.padEnd(34),
     `★${t.stars}`.padEnd(4),
-    [...t.suitParts, ...t.discovered.map((id) => `new ${id}`)].join(', '),
+    `hunts ${t.hunted}`.padEnd(26),
+    [...t.suitParts, ...t.learned.map((id) => `BREAK ${id}`), ...t.discovered.map((id) => `new ${id}`)].join(', '),
   ].join(' ');
 }
 
@@ -71,9 +72,11 @@ function summarise(plays) {
     if (!plays.flat().some((t) => t.level === level && !t.farming)) continue;
     const parts = [];
     for (const trips of plays) {
-      const end = trips.findIndex((t) => t.level === level && t.outcome === 'beaten');
+      // Farming at a higher Threat comes later, and doesn't count.
+      const won = (id) => trips.findIndex((t) => t.level === id && t.threat === 1 && t.outcome === 'beaten');
+      const end = won(level);
       if (end < 0) continue;
-      const start = trips.findIndex((t) => t.level === LEVEL_IDS[i - 1] && t.outcome === 'beaten') + 1;
+      const start = won(LEVEL_IDS[i - 1]) + 1;
       parts.push({ trips: trips.slice(start, end + 1), upTo: trips.slice(0, end + 1) });
     }
     const of = (f) => mean(parts.map(f));

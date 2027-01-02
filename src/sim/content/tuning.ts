@@ -25,10 +25,14 @@ export const BROWNOUT_SPEED = 0.5;
 export const JAM_TICKS = 2 * TICKS_PER_SECOND;
 export const BURST_HEAT_PER_DAMAGE = 0.5;
 
+/** Common, rare and epic, with this many stars in each. */
+export const STARS = 5;
 /** Tiers times stars, less the one a new module has. */
 export const BEST_GRADE = 14;
-/** How much better the last upgrade is than a new module. */
-export const BEST_GAIN = 0.5;
+/** What each star adds to what a module does, as a share of a new one. Reaching a new tier adds a breakthrough as well. */
+export const GAIN_PER_STAR = 0.08;
+/** What each star takes off the weight and power of modules that have nothing to gain. */
+export const LIGHTER_PER_STAR = 0.035;
 
 /** Room to build in, from the first upgrade level to the last. */
 export const GUN_GRIDS: readonly GridSize[] = [
@@ -47,9 +51,9 @@ export const SHIELD_GRIDS: readonly GridSize[] = [
 export const GRID_SIZES: Readonly<Record<GridKind, readonly GridSize[]>> = { gun: GUN_GRIDS, shield: SHIELD_GRIDS };
 
 export const SUITS = {
-  early: { weightCap: 40, idlePowerCap: 20, batteryCapacity: 60, recharge: 30 },
+  early: { weightCap: 45, idlePowerCap: 20, batteryCapacity: 60, recharge: 30 },
   mid: { weightCap: 80, idlePowerCap: 45, batteryCapacity: 120, recharge: 60 },
-  late: { weightCap: 140, idlePowerCap: 90, batteryCapacity: 240, recharge: 120 },
+  late: { weightCap: 145, idlePowerCap: 90, batteryCapacity: 240, recharge: 120 },
 } as const satisfies Record<string, Suit>;
 
 /** The grids you could expect to have alongside each suit. */

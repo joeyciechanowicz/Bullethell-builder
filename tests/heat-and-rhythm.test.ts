@@ -4,11 +4,11 @@ import { MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { plainPacket } from '../src/sim/pipeline/packet.ts';
-import type { Build, WorkContext } from '../src/sim/pipeline/types.ts';
+import type { Build, ModuleDef, WorkContext } from '../src/sim/pipeline/types.ts';
 import { layout, RIGHT, run } from './helpers.ts';
 
 const boost = (module: ModuleId, ctx: Partial<WorkContext>) => {
-  const context = { efficiency: 1, temperature: 0.5, sinceLast: Infinity, input: 0, config: {}, bonus: 1, held: [], ...ctx };
+  const context = { efficiency: 1, temperature: 0.5, sinceLast: Infinity, input: 0, config: {}, bonus: 1, held: [], stats: (MODULES[module] as ModuleDef).stats ?? {}, shield: false, ...ctx };
   return MODULES[module].process!(plainPacket(20), context).outputs![0]!.momentum / 20 - 1;
 };
 const starter = (name: string) => STARTERS.find((s) => s.name === name)!.build;

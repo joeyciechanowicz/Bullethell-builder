@@ -2,10 +2,11 @@ import { graded } from '../pipeline/graded.ts';
 import type { BossKind } from './bosses.ts';
 import type { Stretch } from './levels.ts';
 import { LEGENDARIES, MODULES, type ModuleId } from './modules.ts';
+import { STARS } from './tuning.ts';
 
 export const TIERS = ['common', 'rare', 'epic'] as const;
 export type Tier = (typeof TIERS)[number];
-export const STARS = 5;
+export { STARS };
 
 /** Every upgrade is one grade up: 0 is a new common with 1 star, and 5 a rare with 1 star. */
 export const gradeOf = (tier: Tier, stars = 1): number => TIERS.indexOf(tier) * STARS + stars - 1;
@@ -13,9 +14,9 @@ export const tierOf = (grade: number): Tier => TIERS[Math.floor(grade / STARS)];
 export const starsOf = (grade: number): number => (grade % STARS) + 1;
 
 /** Duplicates of the same tier that go into each upgrade. */
-export const SPARES_PER_STAR = 3;
+export const SPARES_PER_STAR = 2;
 /** What a new module of each tier is worth as a duplicate, in new commons: as much as it takes to make one. */
-export const WORTH: Readonly<Record<Tier, number>> = { common: 1, rare: 16, epic: 256 };
+export const WORTH: Readonly<Record<Tier, number>> = { common: 1, rare: 11, epic: 121 };
 /** What the upgrade from this grade takes, in new commons. */
 export const starWorth = (grade: number): number => SPARES_PER_STAR * WORTH[tierOf(grade)];
 /** What a module of this grade is worth, in new commons. */
@@ -78,7 +79,7 @@ export function rollLegendary(boss: BossKind, have: readonly ModuleId[], random:
 }
 
 /** Carried modules slow you down by this share of what they weigh when worn. */
-const CARRIED_SHARE = 0.22;
+const CARRIED_SHARE = 0.1;
 
 export function carriedWeight(modules: readonly Found[]): number {
   return modules.reduce((sum, { module, tier }) => sum + graded(MODULES[module], gradeOf(tier)).weight, 0) * CARRIED_SHARE;
