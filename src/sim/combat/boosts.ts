@@ -1,148 +1,61 @@
-import { BOOST, BOOST_IDS, BOOST_LEVELS, type BoostId, BOOSTS, DOUBLE_CHANCE, FLYING, SOURCES } from '../content/boosts.ts';
-import { MODULES, type ModuleId } from '../content/modules.ts';
-import type { ModuleDef, Shot } from '../pipeline/types.ts';
+import { BOOST, BOOST_LEVELS, DOUBLE_CHANCE, isBoostable } from '../content/boosts.ts';
+import type { ModuleId } from '../content/modules.ts';
+import type { Build } from '../pipeline/types.ts';
 import type { Loadout } from './arena.ts';
 
 export interface BoostChoice {
-  boost: BoostId;
+  /** One that you wear. Every copy of it gets stronger. */
+  module: ModuleId;
   /** The level it would reach. */
   level: number;
 }
 
-/** How a run is going, for telling which boosts would help. */
-export interface Condition {
-  health: number;
-  mostHealth: number;
-}
+const boostableIn = (build?: Build): ModuleId[] => [...new Set(build?.placements.map((p) => p.module as ModuleId))].filter(isBoostable);
 
-/** What you have picked up on this run. All of it is gone once the run ends. */
+/** How much stronger crates have made your modules on this run. All of it is gone once the run ends. */
 export class Boosts {
-  private readonly levels = new Map<BoostId, number>();
-  private readonly modules: ReadonlySet<ModuleId>;
-  private readonly hasShield: boolean;
+  private readonly levels = new Map<ModuleId, number>();
+  private readonly inGun: readonly ModuleId[];
+  private readonly worn: readonly ModuleId[];
 
   constructor({ gun, shield }: Loadout) {
-    this.modules = new Set(gun.placements.map((p) => p.module as ModuleId));
-    this.hasShield = (shield?.placements.length ?? 0) > 0;
+    this.inGun = boostableIn(gun);
+    this.worn = [...new Set([...this.inGun, ...boostableIn(shield)])];
   }
 
-  level(id: BoostId): number {
-    return this.levels.get(id) ?? 0;
+  level(module: ModuleId): number {
+    return this.levels.get(module) ?? 0;
   }
 
   get list(): BoostChoice[] {
-    return [...this.levels].map(([boost, level]) => ({ boost, level }));
+    return [...this.levels].map(([module, level]) => ({ module, level }));
   }
 
-  take({ boost, level }: BoostChoice): void {
-    if (!(BOOSTS[boost] as { once?: boolean }).once) this.levels.set(boost, level);
+  take({ module, level }: BoostChoice): void {
+    this.levels.set(module, level);
   }
 
-  /** The modules in your gun that it makes stronger. None for boosts that suit any gun. */
-  strengthens(id: BoostId): ModuleId[] {
-    const { family } = BOOSTS[id];
-    if (family === 'gun' || family === 'body') return [];
-    return [...this.modules].filter((module) => (family === 'mix' ? (MODULES[module] as ModuleDef).needs : SOURCES[family].includes(module)));
+  /** How much stronger a module is, as a share. */
+  strength(module: ModuleId): number {
+    return BOOST * this.level(module);
   }
 
-  /** Never offers anything that would do nothing, and always something that suits the gun if it can. */
-  offer(count: number, zone: number, now: Condition, random: () => number): BoostChoice[] {
-    const useful = BOOST_IDS.filter((id) => this.level(id) < BOOST_LEVELS && this.helps(id, now));
-    const picked: BoostId[] = [];
-    const draw = (from: readonly BoostId[]) => {
-      const free = from.filter((id) => !picked.includes(id));
+  /** Only ever offers modules you wear that can still get stronger, one of them in your gun if it can. */
+  offer(count: number, zone: number, random: () => number): BoostChoice[] {
+    const picked: ModuleId[] = [];
+    const draw = (from: readonly ModuleId[]) => {
+      const free = from.filter((module) => this.level(module) < BOOST_LEVELS && !picked.includes(module));
       if (free.length > 0) picked.push(free[Math.floor(random() * free.length)]);
     };
-    // First something for its effects, if it has any that can still get stronger, or else whatever suits it.
-    const stronger = useful.filter((id) => this.strengthens(id).length > 0);
-    draw(stronger.length > 0 ? stronger : useful.filter((id) => this.suits(id, now)));
-    while (picked.length < Math.min(count, useful.length)) draw(useful);
-    return picked.map((boost) => {
+    draw(this.inGun);
+    while (picked.length < count) {
+      const before = picked.length;
+      draw(this.worn);
+      if (picked.length === before) break;
+    }
+    return picked.map((module) => {
       const gain = random() < DOUBLE_CHANCE[zone] ? 2 : 1;
-      return { boost, level: Math.min(BOOST_LEVELS, this.level(boost) + gain) };
+      return { module, level: Math.min(BOOST_LEVELS, this.level(module) + gain) };
     });
-  }
-
-  private helps(id: BoostId, { health, mostHealth }: Condition): boolean {
-    switch (id) {
-      case 'drill':
-        return this.has(...FLYING);
-      case 'patch-up':
-        return health <= mostHealth * 0.75;
-      case 'stoke':
-      case 'deep-freeze':
-      case 'wide-blasts':
-      case 'chain':
-      case 'catalyst':
-        return this.strengthens(id).length > 0;
-      default:
-        return true;
-    }
-  }
-
-  private suits(id: BoostId, { health, mostHealth }: Condition): boolean {
-    if (this.level(id) > 0) return true;
-    switch (id) {
-      case 'drill':
-        return this.has('scatter-muzzle', 'rail-barrel');
-      case 'plating':
-        return !this.hasShield;
-      case 'patch-up':
-        return health <= mostHealth * 0.4;
-      default:
-        return false;
-    }
-  }
-
-  private has(...modules: ModuleId[]): boolean {
-    return modules.some((m) => this.modules.has(m));
-  }
-
-  /** What a shot becomes as it leaves the barrel. */
-  shot(shot: Shot): Shot {
-    const by = 1 + BOOST.heavyRounds * this.level('heavy-rounds');
-    return {
-      ...shot,
-      damage: shot.damage * by,
-      blast: shot.blast * by,
-      arc: shot.arc * by,
-      burn: shot.burn * by * (1 + BOOST.stoke * this.level('stoke')),
-      chill: shot.chill * (1 + BOOST.deepFreeze * this.level('deep-freeze')),
-      pierce: shot.pierce + BOOST.drill * this.level('drill'),
-    };
-  }
-
-  /** The weaker shot that goes beside another, if there is one. */
-  twin(shot: Shot): Shot | null {
-    const share = BOOST.twinShot * this.level('twin-shot');
-    if (share === 0) return null;
-    return { ...shot, damage: shot.damage * share, blast: shot.blast * share, burn: shot.burn * share, chill: shot.chill * share, arc: shot.arc * share };
-  }
-
-  get gunSpeed(): number {
-    return 1 + BOOST.overclock * this.level('overclock');
-  }
-
-  /** How much of a hit gets to you. */
-  get hurt(): number {
-    return 1 - BOOST.plating * this.level('plating');
-  }
-
-  get walking(): number {
-    return 1 + BOOST.lightFeet * this.level('light-feet');
-  }
-
-  /** Extra enemies that lightning jumps to. */
-  get jumps(): number {
-    return BOOST.chain * this.level('chain');
-  }
-
-  get blastReach(): number {
-    return 1 + BOOST.wideBlasts * this.level('wide-blasts');
-  }
-
-  /** Multiplies what modules make of the elements. */
-  get catalyst(): number {
-    return 1 + BOOST.catalyst * this.level('catalyst');
   }
 }

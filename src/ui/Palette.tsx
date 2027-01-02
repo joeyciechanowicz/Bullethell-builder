@@ -13,7 +13,7 @@ import { usePress } from './Tool.tsx';
 const GROUPS: { name: string; short?: string; modules: readonly ModuleId[] }[] = [
   { name: 'Hits', modules: ['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter'] },
   { name: 'Charge', modules: ['feeder', 'heavy-feeder', 'heat-feeder', 'generator', 'accelerator', 'furnace-accelerator', 'resonator'] },
-  { name: 'Effects', modules: ['igniter', 'chiller', 'warhead', 'arc-coil'] },
+  { name: 'Effects', modules: ['igniter', 'chiller', 'warhead', 'arc-coil', 'overclocker', 'amplifier', 'twin-mount', 'drill', 'servo-legs', 'plating', 'medkit'] },
   { name: 'Mixes', modules: ['wildfire', 'brittle', 'plasma', 'napalm', 'storm', 'shatter', 'superconductor', 'thermal-shock'] },
   { name: 'Barrels', modules: ['scatter-muzzle', 'long-barrel', 'rail-barrel', 'nova-ring', 'mine-layer'] },
   { name: 'Heat', modules: ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink', 'heat-engine'] },

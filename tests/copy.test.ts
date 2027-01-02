@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
-import { BOOST_LEVELS, BOOSTS } from '../src/sim/content/boosts.ts';
+import { BOOST_LEVELS, boostText, isBoostable } from '../src/sim/content/boosts.ts';
 import { BREAKTHROUGHS } from '../src/sim/content/breakthroughs.ts';
-import { LEGENDARIES, MODULES } from '../src/sim/content/modules.ts';
+import { LEGENDARIES, MODULES, type ModuleId } from '../src/sim/content/modules.ts';
 import { ALL_STARTERS, SHOWCASES } from '../src/sim/content/starters.ts';
 
 const longerThan = (most: number, texts: string[]) => texts.filter((text) => text.length > most);
@@ -17,7 +17,7 @@ describe('text stays short', () => {
   });
 
   test('boosts', () => {
-    expect(longerThan(30, Object.values(BOOSTS).map((b) => b.text(BOOST_LEVELS)))).toEqual([]);
+    expect(longerThan(30, (Object.keys(MODULES) as ModuleId[]).filter(isBoostable).map((id) => boostText(id, BOOST_LEVELS)))).toEqual([]);
   });
 
   test('ready-made builds', () => {

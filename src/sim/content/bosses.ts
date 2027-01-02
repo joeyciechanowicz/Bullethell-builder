@@ -174,7 +174,7 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
   ram: {
     radius: 46,
     speed: 60,
-    health: 15500,
+    health: 30000,
     overload: 90,
     armour: 5,
     touchDamage: 26,
@@ -217,7 +217,7 @@ export const BOSSES: Readonly<Record<BossKind, BossDef>> = {
   heart: {
     radius: 66,
     speed: 0,
-    health: 19000,
+    health: 46000,
     overload: 90,
     armour: 2,
     touchDamage: 26,

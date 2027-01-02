@@ -6,6 +6,7 @@ import { sizeText } from './Dialogs.tsx';
 import type { IconName } from '../icons.ts';
 import { Cores, Icon, Scrap } from './Icon.tsx';
 import { HoldButton } from './HoldButton.tsx';
+import { GRID_NAMES } from './kinds.ts';
 import { Tile } from './Tile.tsx';
 
 /** How long to hold, in seconds. */
@@ -15,8 +16,7 @@ const NAMES: Readonly<Record<SuitPart, string>> = {
   weight: 'Weight limit',
   power: 'Power limit',
   battery: 'Battery',
-  gun: 'Gun grid',
-  shield: 'Shield grid',
+  ...GRID_NAMES,
 };
 
 const ICON: Readonly<Record<SuitPart, IconName>> = { weight: 'weight', power: 'power', battery: 'battery', gun: 'damage', shield: 'shield' };

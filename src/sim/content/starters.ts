@@ -240,6 +240,24 @@ export const STARTERS: readonly Starter[] = [
     ),
   },
   {
+    name: 'Tuned repeater',
+    hint: 'Boosts all around',
+    ...on(
+      'gun',
+      'mid',
+      ['feeder', 1, 5, 1],
+      ['conduit-left', 3, 5, 1],
+      ['generator', 3, 3],
+      ['accelerator', 3, 1],
+      ['scatter-muzzle', 3, 0],
+      ['overclocker', 2, 4],
+      ['amplifier', 4, 2],
+      ['twin-mount', 4, 0],
+      ['drill', 2, 0],
+      ['coolant-pump', 5, 3],
+    ),
+  },
+  {
     name: 'Mine runner',
     hint: 'Mines',
     ...on('gun', 'early', ['feeder', 1, 5, 1], ['conduit-left', 3, 5, 1], ['generator', 3, 3], ['mine-layer', 3, 1], ['radiator', 5, 3]),
@@ -403,12 +421,12 @@ export const STARTER_SHIELDS: readonly Starter[] = [
   {
     name: 'Basic shield',
     hint: 'Absorber',
-    ...on('shield', 'early', ['collector', 1, 4], ['absorber', 1, 2], ['radiator', 2, 2]),
+    ...on('shield', 'early', ['collector', 1, 4], ['absorber', 1, 2], ['medkit', 2, 2], ['servo-legs', 0, 2]),
   },
   {
     name: 'Layered shield',
     hint: 'Plate, then absorber',
-    ...on('shield', 'early', ['collector', 1, 4], ['deflector', 1, 3], ['absorber', 1, 1], ['radiator', 2, 1]),
+    ...on('shield', 'mid', ['collector', 1, 4], ['deflector', 1, 3], ['absorber', 1, 1], ['radiator', 2, 1], ['medkit', 3, 3], ['servo-legs', 3, 1], ['plating', 1, 0]),
   },
   {
     name: 'Shockwave shield',
@@ -427,6 +445,11 @@ export const STARTER_SHIELDS: readonly Starter[] = [
     name: 'Mirror shield',
     hint: 'Reflects hits',
     ...on('shield', 'early', ['collector', 1, 4], ['reflector', 1, 2]),
+  },
+  {
+    name: 'Runner suit',
+    hint: 'Quick, patched up by crates',
+    ...on('shield', 'mid', ['collector', 1, 5], ['absorber', 1, 3], ['plating', 2, 3], ['servo-legs', 0, 3], ['medkit', 2, 1]),
   },
   {
     name: 'Split shield',

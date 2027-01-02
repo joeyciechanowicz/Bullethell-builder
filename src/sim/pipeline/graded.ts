@@ -71,12 +71,40 @@ function changed(def: ModuleDef, { change }: Breakthrough): ModuleDef {
 }
 
 function upgrade(def: ModuleDef, grade: number): ModuleDef {
-  if (!def.gains) {
-    const share = 1 - reliefAt(grade);
-    return { ...def, weight: hundredths(def.weight * share), idlePower: hundredths(def.idlePower * share) };
+  if (def.gains) return strengthened(def, 1 + gainAt(grade));
+  const share = 1 - reliefAt(grade);
+  return { ...def, weight: hundredths(def.weight * share), idlePower: hundredths(def.idlePower * share) };
+}
+
+/** Whether boosting a module does anything for it. Left out are the legendaries that would only get hotter as well. */
+export const canStrengthen = ({ gains, swells, empowers, echo, linked }: ModuleDef): boolean =>
+  gains !== undefined || swells !== undefined || (empowers !== undefined && !echo && !linked);
+
+/** A module that does this many times as much, for the same heat and power. */
+export function strengthened(def: ModuleDef, by: number): ModuleDef {
+  if (by === 1 || !canStrengthen(def)) return def;
+  const { feeder, coolant, stats, swells } = def;
+  const times = (value: number | undefined) => value && value * by;
+  const bonus = (def.bonus ?? 1) * by;
+  if (swells === 'chill') return { ...def, stats: { ...stats, chill: stats!.chill * by } };
+  if (swells === 'wide') return { ...def, stats: { ...stats, wide: (1 + stats!.wide) * by - 1 } };
+  if (def.gains === 'cooling') {
+    return {
+      ...def,
+      bonus,
+      venting: def.venting * by,
+      conducts: Math.min(MOST_CONDUCTION, (def.conducts ?? 1) * by),
+      coolant: coolant && { ...coolant, heatPerSecond: coolant.heatPerSecond * by },
+    };
   }
-  const bonus = 1 + gainAt(grade);
-  const { feeder, coolant } = def;
-  if (def.gains === 'cooling') return { ...def, bonus, venting: def.venting * bonus, conducts: Math.min(MOST_CONDUCTION, (def.conducts ?? 1) * bonus), coolant: coolant && { ...coolant, heatPerSecond: coolant.heatPerSecond * bonus } };
-  return { ...def, bonus, feeder: feeder && { ...feeder, charge: feeder.charge * bonus, cost: feeder.cost ?? feeder.charge } };
+  return {
+    ...def,
+    bonus,
+    feeder: feeder && { ...feeder, charge: feeder.charge * by, cost: feeder.cost ?? feeder.charge },
+    amplifies: times(def.amplifies),
+    twins: times(def.twins),
+    stride: times(def.stride),
+    guard: times(def.guard),
+    mends: times(def.mends),
+  };
 }

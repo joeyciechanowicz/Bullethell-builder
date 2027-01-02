@@ -17,7 +17,7 @@ import {
 import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { MoveHint } from './MoveHint.tsx';
-import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
+import { coveredBy, Gauge, GunGauges, type GunReading, hasShield, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { Dialog } from './Dialogs.tsx';
 import { loadHorde, saveHorde } from '../storage/saves.ts';
 
@@ -135,7 +135,6 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
   const gauges = useRef<HTMLDivElement>(null);
   const [fight] = useState(() => new HordeFight(loadout, MODULES, suit, projectileLimit, setup, Math.random() * 2 ** 32));
   const [hud, setHud] = useState<Hud>({ health: PLAYER_HEALTH, left: fight.total, room: 1, gun: NO_READING });
-  const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [problem, setProblem] = useState('');
   const [over, setOver] = useState(false);
@@ -191,7 +190,7 @@ function Fight({ loadout, suit, bench, setup, onAgain, onChange, onLeave }: Figh
         </div>
         <div class="gauges">
           <Gauge icon="health" label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
-          {hasShield && <Gauge icon="shield" label="Shield" value={hud.room} bad={hud.room < 0.2} />}
+          {hasShield(loadout) && <Gauge icon="shield" label="Shield" value={hud.room} bad={hud.room < 0.2} />}
           <GunGauges reading={hud.gun} />
         </div>
       </div>

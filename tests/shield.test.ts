@@ -209,7 +209,8 @@ describe('the suit', () => {
   it('is slowed by the weight of both', () => {
     const speed = (shield?: Build) =>
       new HordeFight({ gun: STARTERS[0].build, shield }, MODULES, TEST_SUIT, 100, HORDES[0].setup).speed;
-    expect(speed(basic.build)).toBeLessThan(speed());
+    const mirror = STARTER_SHIELDS.find((s) => s.name === 'Mirror shield')!;
+    expect(speed(mirror.build)).toBeLessThan(speed());
   });
 });
 
@@ -254,7 +255,7 @@ it('200 random shields: every point of damage is absorbed, sent back, let throug
     expect(inside).toBeGreaterThanOrEqual(0);
     expect(absorbed + damageFired + leaked + inside).toBeCloseTo(caught);
     expect(caught + shield.missed).toBeCloseTo(shield.incoming);
-    expect(hurt).toBeCloseTo(shield.missed + leaked);
+    expect(hurt).toBeCloseTo((shield.missed + leaked) * (1 - shield.pipeline.perks.guard));
     seen.absorbed += absorbed;
     seen.sentBack += damageFired;
     seen.leaked += leaked;

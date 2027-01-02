@@ -120,8 +120,6 @@ export class Projectiles {
   pulls: Pull[] = [];
   /** Damage dealt beyond what was fired, by hitting several targets with one shot. */
   extra = 0;
-  /** Multiplies how far explosions reach. */
-  blastReach = 1;
   /** What found no room, added to the next shot that does. */
   private waiting = NOTHING;
   private readonly grid: SpatialGrid;
@@ -306,7 +304,7 @@ export class Projectiles {
   private explode<T extends Target>(
     { damage, burn, chill, arc, tricks }: Omit<Load, 'blast'>, x: number, y: number, usual: number, targets: readonly T[], strike: Strike<T>, fire = burn,
   ): void {
-    const radius = usual * this.blastReach * (1 + (tricks?.wide ?? 0));
+    const radius = usual * (1 + (tricks?.wide ?? 0));
     this.blasts.push({ x, y, radius, burn, chill, damage, fire, tricks });
     let dealt = 0;
     this.grid.near(x, y, radius + this.biggest, (index) => {

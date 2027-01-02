@@ -100,7 +100,7 @@ test('works with the keyboard alone', async ({ page }) => {
 test('gate settings change how a loop behaves', async ({ page }) => {
   await page.goto('/');
   await load(page, 'Cooled loop');
-  await expect(page.getByRole('status')).toContainText('and its suit and grid');
+  await expect(page.getByRole('status')).toContainText('and its limits and grid');
   await expect.poll(() => dps(page)).toBeGreaterThan(150);
   await module(page, 'Gate').click();
   await expect(page.getByRole('img', { name: /or more right, less down/ })).toBeVisible();

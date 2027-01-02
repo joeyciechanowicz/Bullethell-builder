@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { bank, isOpen, type Loot, nextPlace, openThreat, startingLoot } from '../src/sim/collection.ts';
 import type { Loadout } from '../src/sim/combat/arena.ts';
 import { channelState, Expedition } from '../src/sim/combat/expedition.ts';
-import type { BoostId } from '../src/sim/content/boosts.ts';
+import { BOOST_LEVELS, isBoostable } from '../src/sim/content/boosts.ts';
 import { BELT, CART, CHANNEL, CRATE_CHOICES, CRATE_REACH, dangerAfter, DARK, EXIT_REACH, EXIT_SECONDS, FIERCER, ICE, LAIR_HEIGHT, PULSE, VALVE, VENT } from '../src/sim/content/expedition.ts';
 import { atThreat, harshness, homeOf, LEVEL_IDS, type LevelId, LEVELS, LOOT_MODULES, modulesIn, THREAT } from '../src/sim/content/levels.ts';
 import { carriedWeight, rollFound, STARTING_SET } from '../src/sim/content/loot.ts';
@@ -61,7 +61,7 @@ describe('loot', () => {
   test('has a home level for every module, and only a few in each', () => {
     for (const id of LOOT_MODULES) expect(homeOf(id)).toBeDefined();
     for (const level of ['plain', 'nests', 'swarm'] as const) {
-      expect(modulesIn(level).length).toBeLessThanOrEqual(4);
+      expect(modulesIn(level).length).toBeLessThanOrEqual(5);
       expect(modulesIn(level).some((id) => !STARTING_SET.includes(id))).toBe(true);
     }
   });
@@ -88,7 +88,7 @@ describe('expedition', () => {
     const run = setOut();
     stayAt(run, run.crates[0], 2);
     expect(run.offer!.choices).toHaveLength(CRATE_CHOICES);
-    expect(new Set(run.offer!.choices.map((c) => c.boost)).size).toBe(CRATE_CHOICES);
+    expect(new Set(run.offer!.choices.map((c) => c.module)).size).toBe(CRATE_CHOICES);
     const { seconds } = run;
     run.step({ moveX: 1, moveY: 0 });
     expect(run.seconds).toBe(seconds);
@@ -188,10 +188,10 @@ describe('expedition', () => {
 
   test.each([1, 2, 3])('nobody can stay forever, however good their boosts (%i)', (seed) => {
     const run = setOut(seed);
-    // About as many levels as every crate on the map gives, spent as well as they can be.
-    const boosts = { overclock: 3, 'heavy-rounds': 3, 'twin-shot': 3, drill: 3, plating: 3, 'light-feet': 3 };
-    for (const [boost, level] of Object.entries(boosts)) {
-      run.offer = { choices: [{ boost: boost as BoostId, level }], part: { module: 'feeder', tier: 'common' } };
+    // More levels than every crate on the map gives.
+    for (const { module } of [LOADOUT.gun, LOADOUT.shield!].flatMap((grid) => grid.placements)) {
+      if (!isBoostable(module as ModuleId)) continue;
+      run.offer = { choices: [{ module: module as ModuleId, level: BOOST_LEVELS }], part: { module: 'feeder', tier: 'common' } };
       run.choose(0);
     }
     // Well into the run already, as the quiet start takes long to simulate.
@@ -860,7 +860,10 @@ describe('the star map', () => {
   test.each(['plain', 'nests'] as const)('%s can be beaten with the first suit', (level) => {
     const raised = (build: Build, grade: number) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
     const [name, grade] = { plain: ['Simple repeater', 0], nests: ['Burner', 2] }[level] as [string, number];
-    const gun = raised(STARTERS.find((s) => s.name === name)!.build, grade);
+    const { build } = STARTERS.find((s) => s.name === name)!;
+    // Landing, the first level, has overclockers.
+    const overclocker = { id: 'overclocker', module: 'overclocker', x: 2, y: 4, rotation: 0 } as const;
+    const gun = raised(level === 'plain' ? build : { ...build, placements: [...build.placements, overclocker] }, grade);
     const won = [1, 2, 3].some((seed) => {
       const run = new Expedition({ gun, shield: raised(STARTER_SHIELDS[0].build, grade) }, MODULES, SUITS.early, 1000, { level, seed });
       explore(run, { zones: 3, boss: true }, 700);
@@ -873,7 +876,10 @@ describe('the star map', () => {
 /** Whether any of a few runs gets home with the boss beaten, with these ready-made builds at this grade. */
 function beats(level: LevelId, name: string, grade: number, suit: Suit, runs: number): boolean {
   const better = (build: Build) => ({ ...build, placements: build.placements.map((p) => ({ ...p, grade })) });
-  const gun = better(STARTERS.find((s) => s.name === name)!.build);
+  const { build } = STARTERS.find((s) => s.name === name)!;
+  // Nests, the second level, has drills.
+  const drill = { id: 'drill', module: 'drill', x: 7, y: 1, rotation: 0 } as const;
+  const gun = better(name === 'Cooled loop' ? { ...build, placements: [...build.placements, drill] } : build);
   const shield = better(STARTER_SHIELDS.find((s) => s.name === 'Layered shield')!.build);
   return Array.from({ length: runs }, (_, i) => (i + 1) * 37).some((seed) => {
     const run = explore(new Expedition({ gun, shield }, MODULES, suit, 1000, { level, seed }), { zones: 3, boss: true });
@@ -889,7 +895,7 @@ test.each([['ash', 4], ['pipes', 6], ['yard', 9], ['belts', 10], ['ice', 11], ['
 const BARRIERS = [
   ['swarm', ['Burner', 2, 'early'], ['Cooled loop', 5, 'mid']],
   ['forge', ['Cooled loop', 5, 'mid'], ['Recycler', 10, 'late']],
-  ['press', ['Cooled loop', 9, 'mid'], ['Recycler', 10, 'late']],
+  ['press', ['Cooled loop', 9, 'mid'], ['Cooled loop', 10, 'late']],
   ['heart', ['Cooled loop', 10, 'late'], ['Rail needle', 14, 'late']],
 ] as const;
 

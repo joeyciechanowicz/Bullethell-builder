@@ -1,4 +1,6 @@
 import type { Covered } from '../render/battle-view.ts';
+import type { Loadout } from '../sim/combat/arena.ts';
+import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { PROJECTILE_LIMIT } from '../sim/content/tuning.ts';
 import type { Pipeline } from '../sim/pipeline/pipeline.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
@@ -33,6 +35,9 @@ export function readGun(gun: Pipeline, suit: Suit): GunReading {
     overheated: modules.some((m) => m.overheated),
   };
 }
+
+/** Whether anything in your suit catches hits, so that it has room to show. */
+export const hasShield = ({ shield }: Loadout): boolean => shield?.placements.some((p) => MODULES[p.module as ModuleId].collector) ?? false;
 
 export function GunGauges({ reading: { battery, hottest, overheated } }: { reading: GunReading }) {
   return (

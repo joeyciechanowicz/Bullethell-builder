@@ -70,13 +70,13 @@ export interface LevelDef {
 
 const several = (kind: EnemyKind, count: number): EnemyKind[] => Array<EnemyKind>(count).fill(kind);
 
-const PLAIN: readonly ModuleId[] = ['feeder', 'scatter-muzzle', 'splitter', 'long-barrel'];
-const NESTS: readonly ModuleId[] = ['generator', 'igniter', 'mine-layer', 'arc-coil'];
-const SWARM: readonly ModuleId[] = ['collector', 'absorber', 'deflector', 'reflector'];
-const ASH: readonly ModuleId[] = ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink'];
-const PIPES: readonly ModuleId[] = ['accelerator', 'merger', 'gate', 'plasma'];
-const FORGE: readonly ModuleId[] = ['heat-feeder', 'furnace-accelerator', 'wildfire'];
-const YARD: readonly ModuleId[] = ['heavy-feeder', 'compressor'];
+const PLAIN: readonly ModuleId[] = ['feeder', 'scatter-muzzle', 'splitter', 'long-barrel', 'overclocker'];
+const NESTS: readonly ModuleId[] = ['generator', 'igniter', 'mine-layer', 'arc-coil', 'drill'];
+const SWARM: readonly ModuleId[] = ['collector', 'absorber', 'deflector', 'reflector', 'plating'];
+const ASH: readonly ModuleId[] = ['radiator', 'coolant-pump', 'heat-pipe', 'heat-sink', 'servo-legs'];
+const PIPES: readonly ModuleId[] = ['accelerator', 'merger', 'gate', 'plasma', 'medkit'];
+const FORGE: readonly ModuleId[] = ['heat-feeder', 'furnace-accelerator', 'wildfire', 'amplifier'];
+const YARD: readonly ModuleId[] = ['heavy-feeder', 'compressor', 'twin-mount'];
 const BELTS: readonly ModuleId[] = ['crossover', 'overflow-valve', 'warhead'];
 const PRESS: readonly ModuleId[] = ['rail-barrel', 'napalm', 'storm'];
 const ICE: readonly ModuleId[] = ['chiller', 'nova-ring', 'brittle', 'thermal-shock'];

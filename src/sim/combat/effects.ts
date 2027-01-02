@@ -41,6 +41,8 @@ export interface Pool {
 
 type Spot = { x: number; y: number };
 
+const power = (tricks: Tricks | undefined, trick: Trick): number => tricks?.[trick] ?? 0;
+
 /** What the place where it happens takes care of. */
 export interface Scene<T extends Victim> {
   /** Everyone within reach of a spot, nearest first. */
@@ -58,9 +60,6 @@ export class Effects<T extends Victim> {
   pools: Pool[] = [];
   /** Damage dealt beyond what was fired. */
   extra = 0;
-  jumps: number = EFFECT.jumps;
-  /** Multiplies what every trick does. */
-  strength = 1;
 
   private readonly scene: Scene<T>;
 
@@ -68,23 +67,19 @@ export class Effects<T extends Victim> {
     this.scene = scene;
   }
 
-  private power(tricks: Tricks | undefined, trick: Trick): number {
-    return (tricks?.[trick] ?? 0) * this.strength;
-  }
-
   strike({ target, damage, arc, burn, chill, tricks, explosion }: Hit<T>): void {
     const { scene } = this;
     const slowed = target.chilled > SLOWED;
     let by = 1;
     if (slowed) {
-      by += EFFECT.brittle * this.power(tricks, 'brittle');
-      if (explosion) by *= 1 + EFFECT.shatter * this.power(tricks, 'shatter');
+      by += EFFECT.brittle * power(tricks, 'brittle');
+      if (explosion) by *= 1 + EFFECT.shatter * power(tricks, 'shatter');
     }
     this.extra += damage * (by - 1);
     target.burning += burn;
     target.chilled += chill;
-    if (target.burning > 0) target.wild = Math.max(target.wild, this.power(tricks, 'wildfire'));
-    const thermal = EFFECT.thermal * this.power(tricks, 'thermal');
+    if (target.burning > 0) target.wild = Math.max(target.wild, power(tricks, 'wildfire'));
+    const thermal = EFFECT.thermal * power(tricks, 'thermal');
     if (thermal > 0 && slowed && target.burning > 0) {
       const all = target.burning;
       target.burning = 0;
@@ -94,15 +89,15 @@ export class Effects<T extends Victim> {
     scene.hit(target, (damage - arc) * by);
     if (arc === 0) return;
     scene.wound(target, arc * by, false);
-    this.leap(target, arc * by, this.jumps + (tricks?.forked ?? 0), EFFECT.jumpReach, tricks, target);
+    this.leap(target, arc * by, EFFECT.jumps + (tricks?.forked ?? 0), EFFECT.jumpReach, tricks, target);
   }
 
   /** What follows from everything that hit in this step. */
   settle(blasts: readonly Blast[]): void {
     for (const { x, y, radius, damage, fire, tricks } of blasts) {
-      const storm = EFFECT.storm * this.power(tricks, 'storm');
+      const storm = EFFECT.storm * power(tricks, 'storm');
       if (storm > 0) this.leap({ x, y }, damage * storm, EFFECT.stormArcs, EFFECT.stormReach, tricks);
-      const fuel = fire * EFFECT.napalm * this.power(tricks, 'napalm');
+      const fuel = fire * EFFECT.napalm * power(tricks, 'napalm');
       if (fuel > 0) this.pour(x, y, radius, fuel);
     }
     this.pools = this.pools.filter((pool) => {
@@ -140,8 +135,8 @@ export class Effects<T extends Victim> {
   /** Lightning from a spot to those nearest to it, and maybe on from there. Nobody is struck twice. */
   private leap(from: Spot, damage: number, count: number, reach: number, tricks: Tricks | undefined, source?: T): void {
     const struck = new Set<T>(source && [source]);
-    const plasma = damage * EFFECT.plasma * this.power(tricks, 'plasma');
-    const cold = this.power(tricks, 'superconductor');
+    const plasma = damage * EFFECT.plasma * power(tricks, 'plasma');
+    const cold = power(tricks, 'superconductor');
     const slowed: T[] = [];
     const jump = (at: Spot, most: number, reach: number): number => {
       let jumps = 0;

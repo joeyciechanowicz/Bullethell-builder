@@ -8,7 +8,7 @@ export const palette = (page: Page, name: string): Locator =>
   page.getByRole('navigation', { name: 'Modules' }).getByRole('button', { name: startsWith(name) });
 
 export const module = (page: Page, name: string): Locator =>
-  page.getByRole('group', { name: /^(Gun|Shield) grid$/ }).getByRole('button', { name: startsWith(name) });
+  page.getByRole('group', { name: /^(Gun|Suit) grid$/ }).getByRole('button', { name: startsWith(name) });
 
 /** On an upright phone only one group of modules shows at a time, in a tab of its own, so this opens the right one. */
 export async function showInPalette(page: Page, name: string): Promise<Locator> {
@@ -23,8 +23,8 @@ export async function showInPalette(page: Page, name: string): Promise<Locator> 
   return item;
 }
 
-/** Switches between building the gun and the shield. */
-export const openGrid = (page: Page, kind: 'Gun' | 'Shield'): Promise<void> =>
+/** Switches between building the gun and the suit. */
+export const openGrid = (page: Page, kind: 'Gun' | 'Suit'): Promise<void> =>
   page.getByRole('group', { name: 'What to build' }).getByRole('button', { name: kind }).click();
 
 export async function load(page: Page, name: string): Promise<void> {

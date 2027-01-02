@@ -72,6 +72,8 @@ export interface Shot {
   pulse: number;
   /** Drags together everything this near to where it hits. 0 for other shots. */
   pull: number;
+  /** How far to the side of the target it goes, in radians. Straight at it if left out. */
+  turn?: number;
 }
 
 /** What a module decided to do with a packet, fixed at the moment the packet arrives. */
@@ -166,8 +168,20 @@ export interface ModuleDef {
   most?: number;
   /** A legendary: how much each power upgrade adds to its bonus, and what that does. */
   empowers?: { by: number; does(times: number): string };
-  /** How much faster it and its neighbours work, as a share. */
+  /** How much faster it and its neighbours work, as a share. Several add up. */
   haste?: number;
+  /** How much stronger its neighbours are, as a share. Only the best one next to a module counts. */
+  amplifies?: number;
+  /** Barrels next to it fire a second shot with this share of the damage. Only the best one counts. */
+  twins?: number;
+  /** Shots from barrels next to it go through this many more enemies. Several add up. */
+  drills?: number;
+  /** Suit: how much faster you walk, as a share. */
+  stride?: number;
+  /** Suit: the share of whatever gets past the shield that it keeps off you. */
+  guard?: number;
+  /** Suit: health you get back at each crate. */
+  mends?: number;
   /** Shield: charges the battery with the damage its neighbours absorb. */
   siphon?: { energyPerDamage: number };
   /** Sends out a copy of every so many packets. */
@@ -189,6 +203,8 @@ export interface ModuleDef {
   stats?: Stats;
   /** What stars improve. Without one, they make it lighter and use less power. */
   gains?: 'damage' | 'blocking' | 'effect' | 'cooling';
+  /** The setting that being boosted improves, for modules whose stars don't improve anything. */
+  swells?: 'chill' | 'wide';
   /** What it learns on reaching rare, and then epic. */
   breakthroughs?: readonly [rare: Breakthrough, epic: Breakthrough];
   /** How much better than new it is at that. Only upgraded modules have one. */
@@ -214,7 +230,7 @@ export interface Placement extends Cell {
   traits?: readonly Trait[];
 }
 
-/** The suit carries one grid of each kind. */
+/** You wear one grid of each kind. Players know `shield` as the suit, but saves and codes have always called it this. */
 export type GridKind = 'gun' | 'shield';
 
 export interface GridSize {

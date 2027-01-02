@@ -727,6 +727,12 @@ aside {
   border-left: 3px solid var(--bad);
 }
 
+.bench .perks {
+  grid-column: 1 / -1;
+  color: var(--good);
+  text-align: left;
+}
+
 .bench-empty {
   grid-column: 1 / -1;
 }
@@ -1389,7 +1395,7 @@ dialog:has(.star-map) {
 }
 
 .workshop-list button {
-  min-width: 92px;
+  min-width: 88px;
   line-height: 1.2;
 }
 
@@ -1597,22 +1603,11 @@ dialog:has(.star-map) {
   text-align: left;
 }
 
-.boost-icon {
-  width: 32px;
-  height: 32px;
-  fill: none;
-  stroke: currentcolor;
-  stroke-width: 1.8;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.choice .boost-icon,
 .choice .level {
   color: var(--family);
 }
 
-.choice .boost-icon {
+.choice > .module-picture {
   justify-self: center;
 }
 
@@ -1620,44 +1615,6 @@ dialog:has(.star-map) {
   display: flex;
   align-items: center;
   gap: 4px;
-}
-
-.boost-list .boost-icon {
-  width: 16px;
-  height: 16px;
-  color: var(--family);
-}
-
-.family-gun {
-  --family: var(--accent);
-}
-
-.family-fire {
-  --family: #ff9a4d;
-}
-
-.family-cold {
-  --family: #7fd4ff;
-}
-
-.family-blast {
-  --family: #ff6f91;
-}
-
-.family-shock {
-  --family: #a8b8ff;
-}
-
-.family-body {
-  --family: var(--good);
-}
-
-.family-mix {
-  --family: #ffffff;
-}
-
-.choice.family-mix {
-  border-color: var(--family);
 }
 
 .where {
@@ -1792,14 +1749,6 @@ dialog:has(.star-map) {
 .choice .level i {
   color: #fff;
   font-style: normal;
-}
-
-/* The modules of yours it makes stronger. */
-.strengthens {
-  display: flex;
-  flex-wrap: wrap;
-  grid-column: 2;
-  gap: 4px;
 }
 
 .gate-ways {
@@ -2203,16 +2152,6 @@ dialog::backdrop {
     align-content: start;
     gap: 6px;
     line-height: 1.25;
-  }
-
-  .choice .boost-icon {
-    justify-self: start;
-    width: 26px;
-    height: 26px;
-  }
-
-  .strengthens {
-    grid-column: 1;
   }
 
   /* As tall as the icons beside it, which leaves more room for words. */

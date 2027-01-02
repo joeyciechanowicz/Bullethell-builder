@@ -11,7 +11,7 @@ import { GRID_SIZES, SUITS } from '../sim/content/tuning.ts';
 import { gridAt, suitAt, SUIT_STEP } from '../sim/content/suit-parts.ts';
 import { firstFreeSpot, resizeGrid, rotateInPlace } from '../sim/pipeline/arrange.ts';
 import { hundredths } from '../sim/pipeline/graded.ts';
-import { buildLoad, checkPlacement, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
+import { buildLoad, checkPlacement, compileGrid, helpFor, layoutWarnings, type Load, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement, Rotation, Suit } from '../sim/pipeline/types.ts';
 import { DebugScreen } from './DebugScreen.tsx';
 import { BuildsDialog, ReadyDot, sameSize, sizeText, type SuitId, UpgradesDialog } from './Dialogs.tsx';
@@ -22,6 +22,7 @@ import { HordeScreen } from './HordeScreen.tsx';
 import { CELL, ModuleShape } from './module-art.tsx';
 import type { IconName } from '../icons.ts';
 import { Icon } from './Icon.tsx';
+import { KIND_NAMES } from './kinds.ts';
 import { Palette } from './Palette.tsx';
 import { BenchPanel, Inspector, percent, ShieldPanel } from './Panels.tsx';
 import { RangeScreen } from './RangeScreen.tsx';
@@ -110,7 +111,7 @@ interface BuilderProps {
 
 /** Anyone from before there was gear to own, or suits to pay for, will wonder where their work went. */
 function welcome(replaced: readonly GridKind[]): string {
-  if (replaced.length > 0) return `Old ${replaced.join(' and ')} moved to Builds`;
+  if (replaced.length > 0) return `Old ${replaced.map((kind) => KIND_NAMES[kind]).join(' and ')} moved to Builds`;
   return !loadWork('gear') && loadWork('lab') ? 'Old builds: see Builds, Test lab' : '';
 }
 
@@ -170,6 +171,12 @@ export function Builder({ mode, onMode }: BuilderProps) {
   const { build, selected } = editor;
   const chosen = build.placements.find((p) => p.id === selected) ?? null;
   const upright = useMedia(UPRIGHT_PHONE);
+  /** What its neighbours do for the one you touched last. */
+  const help = useMemo(() => {
+    const nodes = compileGrid(worn[kind], MODULES);
+    const node = nodes.find((n) => n.placement.id === selected);
+    return node && helpFor(node, nodes.map((n) => n.def));
+  }, [worn, kind, selected]);
   /** What the details are about: what you touched last, placed or not. */
   const inspected = chosen ?? (armed && { ...armed, id: '', x: 0, y: 0 });
   let tab = openTab === 'details' && !inspected ? 'modules' : openTab;
@@ -213,7 +220,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
   }, [worn, suit]);
 
   useEffect(() => {
-    // Only shown on the shield's tab.
+    // Only shown on the suit's tab.
     if (kind !== 'shield' || builds.shield.placements.length === 0) return;
     const timer = setTimeout(() => setShieldBench(shieldTest(worn.shield, worn.gun, MODULES, suit)), 30);
     return () => clearTimeout(timer);
@@ -569,6 +576,8 @@ export function Builder({ mode, onMode }: BuilderProps) {
         const { damagePerSecond, burnPerSecond } = benchTest(at(worn.gun), MODULES, suit);
         return { icon: 'damage', value: Math.round(damagePerSecond + burnPerSecond) };
       }
+      // These do nothing that the test could show.
+      if (MODULES[module].stride || MODULES[module].mends) return null;
       return has(worn.shield) ? { icon: 'shield', value: Math.round(shieldTest(at(worn.shield), worn.gun, MODULES, suit).stopped * 100) } : null;
     },
     [worn, suit],
@@ -593,13 +602,13 @@ export function Builder({ mode, onMode }: BuilderProps) {
     <>
       <div inert={screen !== null} data-tab={tab} class={`builder ${held ? 'is-dragging' : ''} ${held && !held.isNew ? 'is-removing' : ''} ${armed ? 'is-armed' : ''}`}>
         <header class="top">
-          <h1 class="unseen">Gun and shield builder</h1>
+          <h1 class="unseen">Gun and suit builder</h1>
           <div class="kinds" role="group" aria-label="What to build">
             <TabButton active={kind === 'gun'} onPress={() => open('gun')}>
               Gun
             </TabButton>
             <TabButton active={kind === 'shield'} onPress={() => open('shield')}>
-              Shield
+              Suit
             </TabButton>
           </div>
           <p class={`hint ${about ? 'about-module' : ''}`} role="status">
@@ -697,6 +706,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
             <Inspector
               placement={worn[kind].placements.find((p) => p.id === inspected.id) ?? asWorn(inspected)}
               placed={chosen !== null}
+              help={help}
               onConfigure={(config) => dispatch({ type: 'configure', id: inspected.id, config })}
               onUpgrade={
                 isLegendary(inspected.module as ModuleId) || (mode === 'gear' && isLootModule(inspected.module as ModuleId))
@@ -783,7 +793,7 @@ export function Builder({ mode, onMode }: BuilderProps) {
               dispatch({ type: 'load', build: fitted ?? next });
               setArmed(null);
               setDialog(null);
-              const extras = [suitId && weak && 'suit', !fitted && 'grid'].filter(Boolean).join(' and ');
+              const extras = [suitId && weak && 'limits', !fitted && 'grid'].filter(Boolean).join(' and ');
               setNotice(`Loaded ${name}${extras && ` and its ${extras}`}`);
             }}
           />

@@ -3,6 +3,7 @@ import { MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { tierOf } from '../sim/content/loot.ts';
 import { compileGrid, connections, placeShape } from '../sim/pipeline/grid.ts';
 import type { Build, GridKind, Placement } from '../sim/pipeline/types.ts';
+import { GRID_NAMES } from './kinds.ts';
 import { CELL, ModuleShape } from './module-art.tsx';
 
 /** Room around the grid, so edge outlines aren't cut off. */
@@ -50,7 +51,7 @@ export function GridView(props: GridViewProps) {
       class="grid"
       viewBox={`${-MARGIN} ${-MARGIN} ${width + MARGIN * 2} ${height + MARGIN * 2}`}
       role="group"
-      aria-label={kind === 'gun' ? 'Gun grid' : 'Shield grid'}
+      aria-label={GRID_NAMES[kind]}
       onPointerDown={props.onPressGrid}
     >
       <g ref={props.contentRef} transform={`translate(${zoom.x} ${zoom.y}) scale(${zoom.scale})`}>

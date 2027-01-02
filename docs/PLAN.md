@@ -1,7 +1,7 @@
 # Game plan
 
 A top-down looter shooter for the browser. Half the game is engineering a gun and
-shield from looted modules on a grid. The other half is taking them on expeditions
+a suit from looted modules on a grid. The other half is taking them on expeditions
 to find better parts.
 
 The first version is a **gun builder sandbox**. It tests the riskiest question
@@ -14,12 +14,12 @@ first: is building weapons this way fun and deep enough to carry half the game?
 | Gun model | Projectile pipeline: shots travel module to module and each one changes them |
 | Grid | Shaped, rotatable modules with fixed input and output ports |
 | Exploits | Loops allowed, limited by heat, power and time |
-| Shield | The same pipeline in reverse: incoming hits are processed |
+| Suit | The second grid. A shield on it is the same pipeline in reverse: incoming hits are processed. Whatever helps you rather than the gun goes here too, such as move speed |
 | Combat | Horde shooter |
 | Death | Lose that run's haul, keep your equipped gear |
 | Loot | Modules, found as loot. A small set is there from the start |
 | Upgrades | Each module has one level. Duplicates raise it through common, rare and epic, with 5 stars in each. **At rare and epic it learns something new.** Legendaries are one of a kind and get their own upgrades |
-| Where strength comes from | What you build and bring home. Crates only help a good gun along |
+| Where strength comes from | What you build and bring home. Anything that makes a gun faster or stronger is a module. Crates only strengthen the modules you wear |
 | Look | Neon vector, drawn in code |
 | Tech | TypeScript and PixiJS |
 | Main device | **A phone, held upright.** The game is optimised for mobile first; larger screens get the same game with more room |
@@ -163,13 +163,13 @@ touches, and a hot generator will cook its neighbours.
 
 ### Suit limits
 
-- **Weight**: a hard cap on what you can place, shared by gun and shield. Heavier
+- **Weight**: a hard cap on what you can place, shared by gun and suit. Heavier
   loadouts also move more slowly.
 - **Power**: idle draw is a hard cap on placement. Firing draws from a battery that
   recharges. When it is empty, modules run at half speed or slower, to match what the
   battery can supply. A flat half speed would have let huge packets grow for free.
 - **Build space**: the gun grid starts at 6 x 6 and can be upgraded to 8 x 6, 9 x 7 and
-  10 x 8. The shield has its own grid, from 5 x 5 up to 7 x 7. Early builds have to be
+  10 x 8. The suit has its own grid, from 5 x 5 up to 7 x 7. Early builds have to be
   compact, and big loops become possible later.
 
 All of them are upgradeable. Sharing weight and power forces a real choice between
@@ -198,11 +198,13 @@ The **gate** makes loops usable: circulate a packet until it reaches a chosen ch
 then release it. The **igniter** turns the main cost, heat, into a resource. These two
 should produce the most inventive builds.
 
-### Shield: 4 modules to start with, plus shared parts
+### Suit: a shield of 4 modules to start with, plus shared parts
+
+The second grid is the **suit**. Saves and codes still call it `shield`.
 
 An incoming hit becomes a packet with the hit's damage as its charge. Whatever is left
-when it reaches the suit is taken as health damage. In a shield, any output that leads
-nowhere is the way to the suit.
+when it reaches you is taken as health damage. On the suit, any output that leads
+nowhere is the way to you.
 
 | Module | What it does |
 |---|---|
@@ -215,7 +217,7 @@ Splitters, mergers, gates and cooling work in both grids. Splitting a big hit ac
 several absorbers is the same trick as splitting before a generator, so what players
 learn in one builder carries over to the other.
 
-A hit stuck in a jam reaches the suit in the end, so jamming is no defence. Gun and shield
+A hit stuck in a jam reaches you in the end, so jamming is no defence. Gun and shield
 draw on the same battery, so heavy blocking can slow the gun down.
 
 Hordes test this well: many small hits strain the queue, while large hits strain
@@ -271,6 +273,26 @@ plates and brutes for absorbers.
 | Deflector plate | 1x2 | Takes 4 off each hit, almost instantly | Barely helps against big hits |
 | Pulse emitter | 2x2 | Stores damage absorbed by modules it touches, and at 40 throws nearby enemies away | Heavy; no use against shooters, and does nothing until full |
 
+**Boosters, built.** Each works on **whatever it touches**, so where it goes is the puzzle. The first two
+work in both grids, the others only in guns.
+
+| Module | Size | Strength | Weakness |
+|---|---|---|---|
+| Overclocker | 1x1 | Neighbours work 25% faster. Several add up | They get hotter |
+| Amplifier | 1x1 | Neighbours are 15% stronger | Only one counts for each module, and they don't help each other |
+| Twin mount | 1x1 | Barrels next to it fire a second shot with 20% of the damage | Only one counts. The second shot goes off to the side |
+| Drill | 1x1 | Shots from barrels next to it go through one more enemy. Several add up | No use against one enemy, or with mines and novas |
+
+Details says what its neighbours add to a module, and a booster with nothing to help gives a warning.
+
+**For you, built.** These only go on the suit. They need no place in the line, only room, weight and power.
+
+| Module | Size | What it does |
+|---|---|---|
+| Servo legs | 1x2 | You move 15% faster, up to 60% with several |
+| Plating | 1x2 | Keeps 15% off whatever gets through, up to 60% with several |
+| Medkit | 2x2 | Gives back 12 health at each crate |
+
 ### Effects and mixes
 
 Every effect is a module, so it takes space, weight, power and a place in the line. Four modules each put
@@ -307,7 +329,7 @@ and the module is dead weight. The Results tab and the debugger say so.
 Decided for later:
 
 - Blocked hits charge the battery only through a **legendary** module, the siphon.
-- No healing for now. It may become a group of modules used instead of a shield.
+- The medkit is the only healing for now. More of it may come, as a group of modules used instead of a shield.
 
 Upgrades are planned in [section 7](#7-progress).
 
@@ -318,8 +340,8 @@ Upgrades are planned in [section 7](#7-progress).
 - **Bench test**: simulates 30 seconds of fire after every change and reports damage per
   second, peak heat, power use and the busiest module. It runs the real simulation, so
   its numbers match combat. Shorter tests missed guns that overheat later on.
-- **Shield builder**: a second tab in the builder, with its own grid, history, saves and codes.
-  Its test attacks the shield with many small hits, then with few big ones, while the gun
+- **Suit builder**: a second tab in the builder, with its own grid, history, saves and codes.
+  Its test attacks the suit with many small hits, then with few big ones, while the gun
   fires, and reports the share of damage blocked. The debugger only shows guns so far.
 - **Pipeline debugger**: replays the bench test's 30 seconds, with pause, slow motion, steps
   in both directions, a heat overlay, and any packet's history through each module. It
@@ -338,7 +360,7 @@ Upgrades are planned in [section 7](#7-progress).
   | Brute | Slow, with armour that takes a set amount off each hit | Damage split into weak hits. Burn ignores armour |
 
   An automatic player confirms this in the tests, by fighting each horde with several guns.
-- **Upgrades**: gun and shield grid sizes, weight and power caps, with early, mid and late-game presets.
+- **Upgrades**: gun and suit grid sizes, weight and power caps, with early, mid and late-game presets.
 
 ### Controls
 
@@ -434,6 +456,7 @@ tests with both mouse and emulated touch.
 | 27. Clarity | What a module does on tapping it, an emblem for each level, and whole tiles that go off | You know what a module does and where you are without reading a manual |
 | 28. Fewer words | Every text cut, shortened or turned into a picture | You can play from start to finish without reading a sentence |
 | 29. Breakthroughs | Upgrades that change what a module does, smaller boosts, parts in crates, and hunting | Most trips home bring an upgrade you can feel, and a stronger gun comes from the workshop, not from crates |
+| 30. Boosters and the suit | Fire rate, strength, move speed, armour and healing become modules, and crates strengthen only what you wear | Where a booster goes matters, every choice in a crate is a module of yours, and the whole game takes about as long as before |
 
 The automated search tries thousands of random and improved builds without graphics. It
 flags modules that are never worth using and builds that beat everything else.
@@ -465,7 +488,7 @@ deeper. Back at base, upgrade and rebuild.
 - **Exits in every stretch** bank the haul. Dying loses the haul, but never your gear.
 - **Loot is heavy.** Picked-up modules slow you down like the ones you wear, so greed makes the
   way out harder.
-- **Crates give boosts** that last until the run ends. **Their guards carry the loot**: the last one to
+- **Crates strengthen modules you wear** until the run ends. **Their guards carry the loot**: the last one to
   fall always drops a module, and in the hardest stretches sometimes a core. Others drop modules too,
   but less often.
 - **Choosing a level is choosing what to look for**, as each has only a few modules of its own.
@@ -487,13 +510,13 @@ Twelve levels in four clusters, one after another.
 
 | Cluster | Level | Design | Boss | Modules |
 |---|---|---|---|---|
-| Rim, swarms | Landing | Open ground | Sentry | Bullet feeder, scatter muzzle, splitter, long barrel |
-| | Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | Broodmother | Generator, igniter, mine layer, arc coil |
-| | Hive | Narrow and crowded, with carriers that burst into swarmers | Hive | Collector, absorber, deflector plate, reflector |
-| Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | Bellows | Radiator, coolant pump, heat pipe, heat sink |
-| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | Governor | Accelerator, merger, gate, plasma |
-| | Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | Kiln | Heat feeder, furnace accelerator, wildfire |
-| Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | Crane | Heavy feeder, compressor |
+| Rim, swarms | Landing | Open ground | Sentry | Bullet feeder, scatter muzzle, splitter, long barrel, overclocker |
+| | Nests | A nest in each stretch keeps spawning, and the lair is shut until all three are destroyed | Broodmother | Generator, igniter, mine layer, arc coil, drill |
+| | Hive | Narrow and crowded, with carriers that burst into swarmers | Hive | Collector, absorber, deflector plate, reflector, plating |
+| Furnaces, heat | Ash Fields | Vents erupt under everyone, and guns cool a third slower | Bellows | Radiator, coolant pump, heat pipe, heat sink, servo legs |
+| | Pipeworks | Narrow. Hold 3 valves while enemies close in, or the lair stays shut | Governor | Accelerator, merger, gate, plasma, medkit |
+| | Kiln | Molten channels cross the way and flare up by turns, and guns cool a third slower | Kiln | Heat feeder, furnace accelerator, wildfire, amplifier |
+| Ironworks, armour | Scrapyard | Wrecks block shots, yours and theirs | Crane | Heavy feeder, compressor, twin mount |
 | | Assembly Line | Moving belts carry you, enemies and loot to a press at one end | Foreman | Crossover, overflow valve, warhead |
 | | Ram | Carts charge through wherever you are, and through whoever is in the way | Ram | Rail barrel, napalm, storm |
 | Deep, cold and dark | Frozen Sea | Ice: you go faster but slide, and so do enemies. Snow around crates and exits gives grip. Guns cool half as fast again | Glacier | Chiller, nova ring, brittle, thermal shock |
@@ -513,7 +536,7 @@ opened can be played again. Each step, on top of the last:
 | Cores | One more from the boss every second step, and more often from guards |
 
 - **Health and damage grow faster than any gun can**, so everyone meets a Threat they cannot beat. In simulated runs, a
-  strong ready-made gun and shield with every module finished, but no legendaries, beat Landing at Threat 12 but not at
+  strong ready-made gun and suit with every module finished, but no legendaries, beat Landing at Threat 12 but not at
   14, and the Hive at 6 but not at 8. Players can build better ones.
 - **Standing still never pays.** In the same gear it is safe on Landing at Threat 1, but brings in less than 200 scrap in
   half an hour, where a trip of 4 minutes brings in several hundred. It ends after about 22 minutes at Threat 4, 13 at
@@ -550,41 +573,28 @@ A line or two shows before a level and after beating it, and never has to be wai
 
 ### Boosts
 
-Stand on a crate, and choose 1 of 3 boosts, or **a part to take home instead**: help now, or getting stronger for good.
-Each boost has 3 levels, and choosing it again raises it. Each stretch has 5 or 6 crates, the first near the start.
+Stand on a crate, and choose 1 of 3 **modules you wear** to strengthen until the run ends, or **a part to take home
+instead**: help now, or getting stronger for good. Every copy of that module gets 20% stronger, the same way its stars
+make it. Each has 3 levels. Each stretch has 5 or 6 crates, the first near the start.
 
 The part is a module from this stretch, twice as likely to be rare or epic as one you find lying around. If you are
 [hunting](#breakthroughs) for a module, every part is that one. It weighs on you like any other loot, and is lost if you fall.
 
-| Boost | For each level | Offered |
-|---|---|---|
-| Overclock | The whole gun runs 10% faster, cooling included | Always |
-| Heavy rounds | Shots deal 12% more damage, burn included | Always |
-| Twin shot | A second shot beside the first, with 12% of its damage | Always |
-| Drill | Shots go through one more enemy | If shots fly |
-| Plating | Hits hurt 10% less | Always |
-| Light feet | You move 8% faster | Always |
-| Patch up | Restores 35 health, once | If hurt |
-| Stoke | Fire burns 25% hotter | If the gun makes fire |
-| Deep freeze | Shots are 30% colder, so enemies stay slow for longer | If it makes cold |
-| Wide blasts | Explosions reach 12% further | If it makes explosions |
-| Chain | Lightning jumps to one more enemy | If it makes lightning |
-| Catalyst | Every mix is 20% stronger | If it has a mix |
-
-- **Crates help a gun along, and never stand in for a better one.** They used to multiply damage by up to 5, which drowned
-  out what you had built. All of them together now come to about 2.5.
-- **None of them cools the gun.** Coolant did, and was worth more than anything you could build. Heat is a puzzle for the grid.
-- **Crates never add an effect**, only strengthen those you built. The grid decides what your gun does.
-- **If your gun has effects, one of the 3 is for them** until those are all at their highest level. The crate says which
-  module it helps.
-- **No boost has a catch**, and none makes a gun overheat or jam more for each shot, as you can't
-  rebuild it out there.
-- **None is ever useless.**
-- **Deeper crates are better**: some boosts there go up two levels at once.
+- **Crates help a gun along, and never stand in for a better one.** Fire rate, damage, a second shot, piercing, move
+  speed, armour and healing used to come from crates, whatever you had built. Now each is a module, and a crate has
+  nothing to offer but what you built. With everything you wear at its highest level, guns do 2 to 4 times the damage.
+- **One of the 3 is always from the gun**, until all of it is at its highest level.
+- **Never useless.** Modules that only route packets, and those with nothing to strengthen, such as the overclocker and the
+  drill, are left out. Once little is left there are fewer than 3.
+- **No boost has a catch**, and none makes a gun overheat or jam more, as you can't rebuild it out there. That is also why
+  overclockers are left out.
+- **Deeper crates are better**: some there go up two levels at once.
+- **The first suit has servo legs and a medkit**, as crates no longer bring either. Without them Landing was lost two times
+  in three.
 - Effects are a share of the damage, never a chance for each hit, so fast and slow guns gain alike.
 - Wildfire grows with the health of enemies, so tougher enemies alone would never outgrow it. That is why danger also
   makes enemies hit harder, by half as much as it toughens them. Each cluster hits harder than the last too (`FEROCITY`),
-  or upgraded shields would outgrow it. With all the plain boosts a map can give, staying ends
+  or upgraded shields would outgrow it. With everything at its highest level, staying ends
   within about 15 minutes for the first gun.
 
 ### Bosses
@@ -617,12 +627,12 @@ choice, but only beating it opens the next level.
 - Fewer of the usual enemies come meanwhile. When it falls, everything around it falls too, **a way out
   opens**, and it leaves 1 or 2 cores, 1 to 3 rares or better, and plenty of scrap. The last boss of each cluster also leaves
   legendaries, as does any boss at Threat 3 or higher.
-- Practice runs in the test lab can start at any boss, with the boosts of a full run.
+- Practice runs in the test lab can start at any boss, with what the crates of a full run give.
 
 **The last boss of each cluster is a barrier.** The levels before it should take one or two tries, and this one a few
 trips back for better gear:
 
-- **It has far more health**, 7 to 10 times as much as the others of its cluster, on top of what its level adds.
+- **It has far more health**, 7 to 24 times as much as the others of its cluster, on top of what its level adds.
 - **It overloads after 90 seconds in its lair**, and then hits twice as hard again every 8 seconds. So the question is how
   much damage your gun does, not how long you can dodge. The clock is beside its name, and only winds back as it mends.
 - **It is as tough however long you took to reach it.** Otherwise luck on the way would decide, and not your gear.
@@ -634,10 +644,10 @@ trips back for better gear:
 Each has one home level, listed under [Levels](#levels). Everyone starts with some, and with unlimited conduits.
 
 **Finding a module once unlocks it.** You can then place it as often as it fits, on the gun and the
-shield. Weight, power, heat and room are what limit a build, not how many copies you own.
+suit. Weight, power, heat and room are what limit a build, not how many copies you own.
 
-You begin with the bullet feeder, generator, accelerator, scatter muzzle, radiator, collector and
-absorber. The first gun and shield, radiator included, just fit the first suit.
+You begin with the bullet feeder, generator, accelerator, scatter muzzle, radiator, collector,
+absorber, servo legs and medkit. The first gun and suit just fit the first limits.
 
 ### Stars and tiers
 
@@ -653,7 +663,7 @@ tiers, **common, rare and epic**, with **5 stars** in each.
   3.5% lighter and thriftier instead. The modules in a gun add to each other.
 - **An upgrade never makes anything hotter, heavier or hungrier.** Heat and power go by what a packet would be with new
   modules (`cost` in `src/sim/pipeline/packet.ts`), so all of the gain is yours.
-- The workshop says what each upgrade would do for the gun or shield you wear.
+- The workshop says what each upgrade would do for the gun or suit you wear.
 - Duplicates of a finished module turn into scrap.
 
 | Tier | Scrap for each step | Scrap for a duplicate of a finished module |
@@ -685,9 +695,9 @@ Breakthroughs make guns work that didn't before, and that is what farming is for
 | Heat pipe | Gets rid of heat, like a radiator | Whatever it touches never shuts down |
 | Mixes, such as plasma | Bring one of their two effects along | Twice as strong |
 
-All 80 are in `src/sim/content/breakthroughs.ts`.
+All 96 are in `src/sim/content/breakthroughs.ts`.
 
-- **None makes an existing gun worse.** `tests/breakthroughs.test.ts` tries each in every ready-made gun and shield.
+- **None makes an existing gun worse.** `tests/breakthroughs.test.ts` tries each in every ready-made gun and suit.
 - **Breakthrough guns** are ready-made, and each is built around one of them: two generators in a row that only the safety
   valve keeps running, or a tree of splitters with nothing else in it. They do 1.5 to 15 times the damage once the module
   they need gets there. They are listed under Builds from the start, as something to work towards.
@@ -761,7 +771,7 @@ What one upgrade does. Phase link shares cooling, lightness and low power betwee
 | Power limit | 20 to 90, by 10 | 100, 250, 500 | 1000, 1800, 3000, 4500 | 1, 2, 3, 4 |
 | Battery | 60 to 240, by 30, and 15 more recharge | 100, 300 | 700, 1500, 2500, 4000 | 1, 2, 2, 3 |
 | Gun grid | 6 x 6, 8 x 6, 9 x 7, 10 x 8 | 600 | 2500, 6000 | 3, 8 |
-| Shield grid | 5 x 5, 6 x 6, 7 x 7 | 400 | 3000 | 4 |
+| Suit grid | 5 x 5, 6 x 6, 7 x 7 | 400 | 3000 | 4 |
 
 The early steps, 3,290 scrap in all, mostly go during the Rim and the Furnaces. The rest, 45,300 scrap and 46 cores,
 last until well after the Heart, with stars and legendaries competing for the same.
@@ -779,23 +789,22 @@ After two tries at a level it goes back twice for more. On average, over 8 playt
 | Level | Tries | Trips back | Minutes in it, with the trips back | Minutes so far | Upgrades of what it wears, out of 14 |
 |---|---|---|---|---|---|
 | Landing | 1 | 0 | 3 | 3 | 0 |
-| Nests | 1.6 | 0.3 | 8 | 12 | 2 |
-| **Hive** | 2 | 0.8 | 12 | 24 | 4 |
-| Ash Fields | 1 | 0 | 5 | 28 | 5 |
-| Pipeworks | 1.1 | 0 | 7 | 35 | 6 |
-| **Kiln** | 2 | 0.8 | 17 | 52 | 7 |
-| Scrapyard | 1 | 0 | 4 | 56 | 7 |
-| Assembly Line | 1.2 | 0.2 | 7 | 63 | 7 |
-| **Ram** | 1.9 | 0.5 | 15 | 77 | 7 |
-| Frozen Sea | 1 | 0 | 4 | 81 | 8 |
-| Blackout | 1 | 0 | 3 | 84 | 8 |
-| **Heart** | 1.6 | 0.2 | 11 | 95 | 8 |
+| Nests | 1.4 | 0 | 7 | 10 | 1 |
+| **Hive** | 2 | 0.5 | 10 | 20 | 3 |
+| Ash Fields | 1 | 0 | 5 | 25 | 4 |
+| Pipeworks | 1.4 | 0.3 | 8 | 33 | 5 |
+| **Kiln** | 2.4 | 1.3 | 20 | 53 | 6 |
+| Scrapyard | 1 | 0 | 3 | 56 | 6 |
+| Assembly Line | 1.1 | 0 | 4 | 60 | 7 |
+| **Ram** | 1.6 | 0.5 | 10 | 70 | 7 |
+| Frozen Sea | 1 | 0 | 3 | 73 | 7 |
+| Blackout | 1 | 0 | 3 | 77 | 7 |
+| **Heart** | 1.6 | 0.3 | 10 | 86 | 7 |
 
-- **The whole game takes it 16 to 25 trips, 19 on average**, or about 1.6 hours of expeditions. Before breakthroughs it took
+- **The whole game takes it 19 trips on average**, or about 1.4 hours of expeditions. Before breakthroughs it took
   35 trips and 3.4 hours. People also build, look around and make mistakes, so they should take longer.
-- **Farming pays off.** From the Kiln on, 11 of the 12 trips back that got home brought a new breakthrough.
-- **A breakthrough is what gets you past a barrier.** With everything at 5-star rare, the ready-made Recycler loses to the Kiln.
-  One star later, at epic, it wins in 4 minutes.
+- **A breakthrough is what gets you past a barrier.** With everything at 5-star rare, the ready-made Recycler loses to the
+  Kiln two times in three. One star later, at epic, it always wins.
 - **A ready-made gun can get past every barrier too**, with a grid and modules farmed for long enough: the Heart takes
   nearly finished ones. A better design needs far less, which is the point of the game.
 - Simulations run without graphics at about 250 times real speed on each processor core. The steps are the real ones,

@@ -22,7 +22,7 @@ async function openSuit(page: Page): Promise<void> {
 
 test('scrap buys a better suit and a bigger grid', async ({ page }) => {
   await begin(page, { scrap: 750 });
-  await expect(weight(page, '44 of 45')).toBeVisible();
+  await expect(weight(page, '45 of 45')).toBeVisible();
   await openSuit(page);
   await expect(dialog(page).getByRole('slider')).toHaveCount(0);
   await hold(page, buy(page, 'Weight limit'), 900);
@@ -33,12 +33,12 @@ test('scrap buys a better suit and a bigger grid', async ({ page }) => {
   await expect(buy(page, 'Gun grid')).toBeDisabled();
   for (const price of ['2,500 scrap', '3 cores']) await expect(buy(page, 'Gun grid').getByLabel(price)).toBeVisible();
   await page.getByRole('button', { name: 'Close' }).tap();
-  await expect(weight(page, '44 of 55')).toBeVisible();
+  await expect(weight(page, '45 of 55')).toBeVisible();
   const columns = () => page.locator('.grid-floor').getAttribute('width');
   expect(Number(await columns()) / 40).toBe(8);
 
   await page.reload();
-  await expect(weight(page, '44 of 55')).toBeVisible();
+  await expect(weight(page, '45 of 55')).toBeVisible();
   expect(Number(await columns()) / 40).toBe(8);
   expect(await stored(page, 'loot')).toMatchObject({ scrap: 70, suit: { weight: 1, gun: 1, shield: 0 } });
 });
@@ -52,7 +52,7 @@ test('ready-made builds say what suit they need, and never bring one along', asy
   await page.getByRole('button', { name: 'Close' }).tap();
   await load(page, 'Simple repeater');
   // Once the message about loading it makes way.
-  await expect(weight(page, '40 of 45')).toBeVisible({ timeout: 8000 });
+  await expect(weight(page, '41 of 45')).toBeVisible({ timeout: 8000 });
 });
 
 test('a bigger grid makes room for builds that needed it', async ({ page }) => {
@@ -69,10 +69,10 @@ test('nobody sets out over the limit', async ({ page }) => {
   await load(page, 'Twin charge');
   await page.getByRole('button', { name: 'Explore' }).tap();
   const out = dialog(page).getByRole('button', { name: 'Set out' });
-  await expect(dialog(page).getByRole('alert')).toContainText('Over your weight limit');
+  await expect(dialog(page).getByRole('alert')).toContainText('Over your weight and power limit');
   await expect(out).toBeDisabled();
   await page.getByRole('button', { name: 'Close' }).tap();
-  await openGrid(page, 'Shield');
+  await openGrid(page, 'Suit');
   await load(page, 'Empty grid');
   await page.getByRole('button', { name: 'Explore' }).tap();
   await expect(out).toBeEnabled();

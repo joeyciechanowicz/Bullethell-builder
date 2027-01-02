@@ -1,6 +1,6 @@
 # Bullethell builder
 
-A top-down looter shooter for the browser where you engineer your own gun and shield
+A top-down looter shooter for the browser where you engineer your own gun and suit
 from looted modules. See the [game plan](docs/PLAN.md).
 
 **Play it** at <https://joeyciechanowicz.github.io/Bullethell-builder/>. Every merge to `main` is published there
@@ -12,10 +12,10 @@ whether to play with a temporary save or your main one. Only branches of this re
 **The game is optimised for mobile first**: a phone held upright, played with one thumb. See
 [what that means](docs/PLAN.md#mobile-first) before changing any screen.
 
-**Status:** steps 1 to 29 of the plan. You can build a gun and a shield by mouse, touch or keyboard,
+**Status:** steps 1 to 30 of the plan. You can build a gun and a suit by mouse, touch or keyboard,
 bench test them, shoot at dummies in the firing range, and replay the gun in the debugger to see why
 it jams or overheats. You can take both into a fight against a horde you choose, or on an expedition
-from the star map to bring home loot, with crates that hold a small boost for that run or a part to take home, and a boss at the end.
+from the star map to bring home loot, with crates that strengthen a module you wear for that run or hold a part to take home, and a boss at the end.
 Beating a level opens the next. You build with the modules you have found, as many of each as fit,
 and duplicates raise their level. On reaching rare and epic a module learns something new, which makes guns work that didn't before, and you can hunt for the one you want. Bosses leave legendary modules, one of a kind each, and cores
 upgrade those one choice at a time. The last boss of each cluster takes better gear than the levels before it. The test lab has everything unlocked. Scrap and cores also buy a
@@ -44,7 +44,7 @@ Needs Node 22 or later.
 - `src/story.ts`: every name and line of the story. Change it freely, as nothing else depends on it
 - `src/storage/`: saves. `saves.ts` knows what is saved, and `store.ts` is all it asks of the place that keeps it, for now the browser's local storage
 - `src/app/`: the game clock, and controls for keyboard, mouse and touch
-- `src/ui/`: the gun and shield builder, debugger, range, horde and expedition screens
+- `src/ui/`: the gun and suit builder, debugger, range, horde and expedition screens
 - `src/render/`: PixiJS views
 - `src/stress/`: the stress test page
 

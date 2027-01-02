@@ -10,5 +10,5 @@
 - Say it with a number, an icon or a picture first, and words last. No help paragraphs, advice,
   jokes or scene setting. The rules are in [docs/PLAN.md](docs/PLAN.md#words).
 - `src/sim` is pure logic: no browser features, fixed steps, seeded randomness.
-- The gun and shield share one pipeline in `src/sim/pipeline`. Don't fork it.
+- The gun and suit (`shield` in the code) share one pipeline in `src/sim/pipeline`. Don't fork it.
 - `npm run check` runs everything the automated checks do.
