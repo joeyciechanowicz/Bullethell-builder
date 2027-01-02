@@ -1,0 +1,15 @@
+name: Closed
+
+# Only tells pages.yml to build the site again, without this pull request's preview. That one
+# can't listen for it itself: GitHub blocks pull_request_target in public repositories.
+on:
+  pull_request:
+    types: [closed]
+
+permissions: {}
+
+jobs:
+  closed:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Closed"
