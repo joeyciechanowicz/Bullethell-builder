@@ -39,7 +39,7 @@ export interface Prize {
 }
 
 /** What everyone begins with: enough for the simplest gun and shield. */
-export const STARTING_SET: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber'];
+export const STARTING_SET: readonly ModuleId[] = ['feeder', 'generator', 'accelerator', 'scatter-muzzle', 'radiator', 'collector', 'absorber', 'servo-legs', 'medkit'];
 
 /** The best odds of a rare and an epic, however long you stay. */
 const BEST_CHANCES = { rare: 0.5, epic: 0.12 };

@@ -248,19 +248,26 @@ for (const [name, { edges = NO_EDGES, ...size }] of Object.entries<{ width: numb
     await expect(details).toContainText('Legendary');
     expect(await cutOff(page, '.inspector p', edges)).toEqual([]);
 
-    // The shield gets the very same space.
-    await openGrid(page, 'Shield');
+    // A barrel with everything its neighbours can add.
+    await load(page, 'Tuned repeater');
+    await module(page, 'Scatter muzzle').tap();
+    await page.getByRole('button', { name: 'Details' }).tap();
+    await expect(details).toContainText('2nd shot at 20%, pierces +1');
+    expect(await cutOff(page, '.inspector p', edges)).toEqual([]);
+
+    // The suit gets the very same space.
+    await openGrid(page, 'Suit');
     await load(page, 'Mirror shield');
     if (upright) await everyGroupFits(page, edges);
     await page.locator('.tabs button').last().tap();
     // The last one has the most to say.
-    for (const shield of ['Mirror shield', 'Siphon shield', 'Shockwave shield']) {
+    for (const shield of ['Mirror shield', 'Siphon shield', 'Runner suit', 'Shockwave shield']) {
       await load(page, shield);
       await expect(page.getByTestId('blocked')).toHaveText(/[1-9]\d%/);
       expect(await cutOff(page, '.bench-main, .bench dt, .bench dd, .bench-actions button', edges)).toEqual([]);
       expect(await cutOff(page, '.top button, .tabs button', edges)).toEqual([]);
     }
-    await expect(page.getByRole('region', { name: 'Shield test' })).toContainText(/Pulses[1-9]\d*\/min/);
+    await expect(page.getByRole('region', { name: 'Suit test' })).toContainText(/Pulses[1-9]\d*\/min/);
 
     await page.getByRole('button', { name: 'Fight a horde' }).tap();
     const dialog = page.getByRole('dialog', { name: 'Fight a horde' });
@@ -353,7 +360,7 @@ test('a full collection still fits an upright phone, numbers and all', async ({ 
   expect(Math.max(...heights)).toBeLessThan(135);
   await page.getByRole('button', { name: 'Close' }).tap();
 
-  await openGrid(page, 'Shield');
+  await openGrid(page, 'Suit');
   await everyGroupFits(page, edges);
   await page.getByRole('button', { name: 'Explore' }).tap();
   const map = page.getByRole('dialog', { name: 'Star map' });
@@ -403,7 +410,7 @@ test('what you wear only lists legendaries you have found', async ({ page }) => 
   await page.goto('/');
   await (await showInPalette(page, 'Sunheart')).tap();
   await expect(palette(page, 'Echo chamber')).toHaveCount(0);
-  await openGrid(page, 'Shield');
+  await openGrid(page, 'Suit');
   await expect(page.getByRole('group', { name: 'Kind of module' }).getByRole('button', { name: 'Legendary' })).toHaveCount(0);
 });
 

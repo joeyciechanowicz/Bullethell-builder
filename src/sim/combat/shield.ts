@@ -27,7 +27,7 @@ export class Shield {
   /** Share of all damage kept off the player, from 0 to 1. */
   get blocked(): number {
     if (this.incoming === 0) return 0;
-    return 1 - (this.missed + this.pipeline.totals.leaked) / this.incoming;
+    return 1 - ((1 - this.pipeline.perks.guard) * (this.missed + this.pipeline.totals.leaked)) / this.incoming;
   }
 
   hit(damage: number): void {
@@ -57,6 +57,6 @@ export class Shield {
         if (event.share > 0) slams.push(event);
       }
     }
-    return { hurt, shots, pulses, slams };
+    return { hurt: hurt * (1 - this.pipeline.perks.guard), shots, pulses, slams };
   }
 }

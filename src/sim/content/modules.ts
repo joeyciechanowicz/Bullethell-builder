@@ -324,6 +324,7 @@ const defs = [
     idlePower: 3,
     heatCapacity: 50,
     venting: 5,
+    swells: 'wide',
     stats: { wide: 0, free: 0 },
     process: (p, { stats }) => {
       const turned = direct(p) * WARHEAD_SHARE;
@@ -342,6 +343,7 @@ const defs = [
     idlePower: 3,
     heatCapacity: 40,
     venting: 3,
+    swells: 'chill',
     stats: { chill: CHILLER_CHILL, push: CHILLER_HEAT, shed: 0 },
     process: (p, { stats }) => ({ ticks: 6, outputs: [{ ...p, chill: p.chill + stats.chill }], pushHeat: stats.push, shedHeat: stats.shed }),
   },
@@ -619,6 +621,102 @@ const defs = [
     pulse: { capacity: 40, radius: 170, heat: 12, energy: 8 },
   },
   {
+    id: 'overclocker',
+    name: 'Overclocker',
+    description: 'Neighbours work 25% faster, and get hotter',
+    cells: shape('#'),
+    inputs: [],
+    outputs: [],
+    weight: 3,
+    idlePower: 1,
+    heatCapacity: 50,
+    venting: 4,
+    haste: 0.25,
+  },
+  {
+    id: 'amplifier',
+    name: 'Amplifier',
+    description: 'Neighbours are 15% stronger. Only one counts',
+    cells: shape('#'),
+    inputs: [],
+    outputs: [],
+    weight: 5,
+    idlePower: 4,
+    heatCapacity: 50,
+    venting: 4,
+    gains: 'effect',
+    amplifies: 0.15,
+  },
+  {
+    id: 'twin-mount',
+    name: 'Twin mount',
+    description: 'Barrels next to it fire a 2nd shot at 20% damage',
+    cells: shape('#'),
+    inputs: [],
+    outputs: [],
+    weight: 5,
+    idlePower: 3,
+    heatCapacity: 50,
+    venting: 4,
+    gains: 'effect',
+    twins: 0.2,
+  },
+  {
+    id: 'drill',
+    name: 'Drill',
+    description: 'Shots from barrels next to it pierce +1',
+    cells: shape('#'),
+    inputs: [],
+    outputs: [],
+    weight: 4,
+    idlePower: 2,
+    heatCapacity: 50,
+    venting: 4,
+    drills: 1,
+  },
+  {
+    id: 'servo-legs',
+    name: 'Servo legs',
+    description: '+15% move speed',
+    cells: shape('#', '#'),
+    inputs: [],
+    outputs: [],
+    weight: 3,
+    idlePower: 2,
+    heatCapacity: 50,
+    venting: 4,
+    gains: 'effect',
+    stride: 0.15,
+  },
+  {
+    id: 'plating',
+    name: 'Plating',
+    description: '−15% damage taken',
+    cells: shape('##'),
+    inputs: [],
+    outputs: [],
+    weight: 6,
+    idlePower: 0,
+    heatCapacity: 50,
+    venting: 4,
+    gains: 'effect',
+    guard: 0.15,
+  },
+  {
+    id: 'medkit',
+    name: 'Medkit',
+    description: '+12 health at each crate',
+    cells: shape('##', '##'),
+    inputs: [],
+    outputs: [],
+    weight: 2,
+    idlePower: 0,
+    heatCapacity: 50,
+    venting: 4,
+    gains: 'effect',
+    mends: 12,
+  },
+  {
     id: 'siphon',
     name: 'Siphon',
     description: 'Hits absorbed by neighbours charge the battery',
@@ -808,17 +906,19 @@ const GUN_ONLY: ReadonlySet<string> = new Set<ModuleId>([
   'sunheart',
   'singularity-barrel',
   'phase-link',
+  'twin-mount',
+  'drill',
   // Absorbers make more heat than the power they use, so in a shield hits would charge the battery.
   'heat-engine',
 ]);
-const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter', 'siphon']);
+const SHIELD_ONLY: ReadonlySet<string> = new Set<ModuleId>(['collector', 'deflector', 'absorber', 'reflector', 'pulse-emitter', 'siphon', 'servo-legs', 'plating', 'medkit']);
 
 /** One of a kind, and only ever found on bosses. */
 export const LEGENDARIES: readonly ModuleId[] = (Object.keys(MODULES) as ModuleId[]).filter((id) => MODULES[id].most);
 
 export const isLegendary = (module: ModuleId): boolean => LEGENDARIES.includes(module);
 
-/** Whether a module can go in this kind of grid. Routing and cooling work in both. */
+/** Whether a module can go in this kind of grid. Routing, cooling and whatever speeds up or boosts neighbours work in both. */
 export function worksIn(module: string, kind: GridKind): boolean {
   return !(kind === 'gun' ? SHIELD_ONLY : GUN_ONLY).has(module);
 }

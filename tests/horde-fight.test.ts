@@ -92,7 +92,7 @@ describe('damage', () => {
     expect(used).toBeGreaterThan(0);
     expect(used).toBeLessThanOrEqual(f.fired + 1e-6);
     // Only these can hurt several enemies with one shot.
-    const several = build.placements.some((p) => ['rail-barrel', 'nova-ring', 'mine-layer', 'warhead'].includes(p.module));
+    const several = build.placements.some((p) => ['rail-barrel', 'nova-ring', 'mine-layer', 'warhead', 'drill'].includes(p.module));
     if (!several) expect(f.projectiles.extra).toBe(0);
     if (f.outcome === 'won') expect(f.damageDealt).toBeCloseTo(50 * 12 + 8 * 45 + 2 * 360);
   });

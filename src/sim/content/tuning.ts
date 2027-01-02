@@ -74,6 +74,12 @@ export function moveSpeed(weight: number): number {
   return Math.max(SLOWEST_SPEED, UNLOADED_SPEED - Math.max(0, weight) * SPEED_LOST_PER_WEIGHT);
 }
 
+/** The most that a suit can add to how fast you walk, and the most of a hit that plating can stop. */
+export const MOST_STRIDE = 0.6;
+export const MOST_GUARD = 0.6;
+/** How far to the side the second shot of a twin mount goes, in radians. */
+export const TWIN_ANGLE = 0.14;
+
 /** Travel per second, and in total, for a shot at velocity 1 from a barrel with range 1. */
 export const PROJECTILE_SPEED = 520;
 export const PROJECTILE_RANGE = 520;

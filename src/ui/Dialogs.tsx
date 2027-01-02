@@ -9,6 +9,7 @@ import type { Build, GridKind, GridSize, Suit } from '../sim/pipeline/types.ts';
 import { decodeBuild, encodeBuild, kindOfCode } from '../storage/build-code.ts';
 import { gradeName, TIER_NAMES } from './grades.tsx';
 import { Icon } from './Icon.tsx';
+import { GRID_NAMES, KIND_NAMES } from './kinds.ts';
 import { SoundButton } from './SoundButton.tsx';
 import { type Builds, loadSaved, type Mode, storeSaved } from '../storage/saves.ts';
 
@@ -71,7 +72,7 @@ interface UpgradesDialogProps {
   suit: Suit;
   builds: Builds;
   onChange(suit: Suit): void;
-  /** Gets the gun or shield in its new grid. */
+  /** Gets the gun or suit in its new grid. */
   onResize(kind: GridKind, build: Build): void;
   onClose(): void;
 }
@@ -151,7 +152,7 @@ function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Om
       {KINDS.map((kind) => (
         <GridSizes key={kind} kind={kind} build={builds[kind]} onPick={(size) => resize(kind, size)} />
       ))}
-      <h3>Suit</h3>
+      <h3>Limits</h3>
       {slider('weightCap', 'Weight limit', 200)}
       {slider('idlePowerCap', 'Power limit', 120)}
       <p class="chips">
@@ -162,7 +163,7 @@ function SuitPage({ labGrade, onLabGrade, suit, builds, onChange, onResize }: Om
 }
 
 function GridSizes({ kind, build, onPick }: { kind: GridKind; build: Build; onPick(size: GridSize): void }) {
-  const title = kind === 'gun' ? 'Gun grid' : 'Shield grid';
+  const title = GRID_NAMES[kind];
   const sizes = GRID_SIZES[kind].map((size) => ({ size, fits: resizeGrid(build, size, MODULES) !== null }));
   return (
     <>
@@ -221,6 +222,7 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
   const [pasted, setPasted] = useState('');
   const [message, setMessage] = useState('');
   const code = encodeBuild(build, kind);
+  const what = KIND_NAMES[kind];
 
   const lackingFor = (text: string) => {
     const saved = decodeBuild(text, kind);
@@ -237,8 +239,8 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
     else if (loaded) onLoad(loaded, from);
     else setMessage(
         kindOfCode(text) === kind
-          ? `Not a ${kind} code`
-          : `That's a ${kindOfCode(text)} code. Load it from the ${kindOfCode(text)} tab.`,
+          ? `Not a ${what} code`
+          : `That's a ${KIND_NAMES[kindOfCode(text)]} code. Load it from the ${KIND_NAMES[kindOfCode(text)]} tab.`,
       );
   };
 
@@ -269,7 +271,7 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
         ))}
       </div>
       {mode === 'lab' && <p class="quiet">Everything unlocked. Nothing is kept.</p>}
-      <h3>Your {kind}s</h3>
+      <h3>Your {what}s</h3>
       <form
         class="row"
         onSubmit={(e) => {
@@ -281,8 +283,8 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
         }}
       >
         <input
-          aria-label={`Name for this ${kind}`}
-          placeholder={`Name this ${kind}`}
+          aria-label={`Name for this ${what}`}
+          placeholder={`Name this ${what}`}
           maxLength={40}
           value={name}
           onInput={(e) => setName(e.currentTarget.value)}
@@ -312,7 +314,7 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
 
       <h3>Share</h3>
       <div class="row">
-        <input aria-label={`Code for this ${kind}`} readOnly value={code} onFocus={(e) => e.currentTarget.select()} />
+        <input aria-label={`Code for this ${what}`} readOnly value={code} onFocus={(e) => e.currentTarget.select()} />
         <button
           type="button"
           onClick={() =>
@@ -329,19 +331,19 @@ export function BuildsDialog({ kind, build, mode, onMode, lacking, gradeOf, onLo
         class="row"
         onSubmit={(e) => {
           e.preventDefault();
-          load(pasted, `shared ${kind}`);
+          load(pasted, `shared ${what}`);
         }}
       >
         <input
-          aria-label={`Paste a ${kind} code`}
-          placeholder={`Paste a ${kind} code`}
+          aria-label={`Paste a ${what} code`}
+          placeholder={`Paste a ${what} code`}
           value={pasted}
           onInput={(e) => setPasted(e.currentTarget.value)}
         />
         <button type="submit">Load</button>
       </form>
 
-      <h3>Starter {kind}s</h3>
+      <h3>Starter {what}s</h3>
       <ul class="build-list">
         {readyMade([...ALL_STARTERS[kind].filter((s) => !s.needs), ...(mode === 'lab' ? SHOWCASES[kind] : [])])}
         <li>

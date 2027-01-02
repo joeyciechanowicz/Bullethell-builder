@@ -34,7 +34,7 @@ test('a new player has a working gun and shield, and only the modules they own',
   await expect(page.getByRole('button', { name: 'Effects' })).toHaveCount(0);
   // Conduits can't be upgraded.
   await expect(await stars(page, 'Conduit')).toHaveCount(0);
-  await openGrid(page, 'Shield');
+  await openGrid(page, 'Suit');
   await expect(module(page, 'Collector')).toHaveCount(1);
 });
 
@@ -79,9 +79,11 @@ test('a module can be placed as often as it fits, on the gun and the shield', as
   await page.reload();
   await put(page, 'Radiator', 4.5, 1);
   await expect(module(page, 'Radiator')).toHaveCount(3);
-  await openGrid(page, 'Shield');
-  await expect(module(page, 'Radiator')).toHaveCount(1);
+  await openGrid(page, 'Suit');
   await put(page, 'Radiator', 4.5, 1);
+  await expect(module(page, 'Radiator')).toHaveCount(1);
+  const beside = await cellAt(page, 3.5, 1);
+  await page.touchscreen.tap(beside.x, beside.y);
   await expect(module(page, 'Radiator')).toHaveCount(2);
 });
 

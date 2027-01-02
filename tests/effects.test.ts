@@ -212,8 +212,7 @@ describe('what effects do', () => {
   });
 
   test('wildfire never gives everyone enough to die of, however strong it is', () => {
-    const { all, effects } = scene([0, { wild: 5 }], [30]);
-    effects.strength = 3;
+    const { all, effects } = scene([0, { wild: 15 }], [30]);
     all[0].gone = true;
     effects.spread(all[0], 100);
     expect(all[1].burning).toBe(100 * EFFECT.wildfireMost);

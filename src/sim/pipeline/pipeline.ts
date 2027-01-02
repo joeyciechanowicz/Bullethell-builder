@@ -10,12 +10,15 @@ import {
   HOT_ABOVE,
   HOT_EFFICIENCY,
   JAM_TICKS,
+  MOST_GUARD,
+  MOST_STRIDE,
   RESTART_BELOW,
   TICKS_PER_SECOND,
+  TWIN_ANGLE,
 } from '../content/tuning.ts';
 import { Battery } from './battery.ts';
 import { carries, combined, plainPacket, scaled } from './packet.ts';
-import { compileGrid, type GridNode } from './grid.ts';
+import { compileGrid, type GridNode, type Help, helpFor, reinforced } from './grid.ts';
 import type { Build, ModuleCatalog, Packet, Shot, Suit, Work } from './types.ts';
 
 const DT = 1 / TICKS_PER_SECOND;
@@ -105,8 +108,7 @@ interface Runtime {
   grid: GridNode;
   /** Touches something that keeps it from shutting down. */
   sheltered: boolean;
-  /** How fast it works, with help from itself and its neighbours. */
-  pace: number;
+  help: Help;
   heat: number;
   /** Heat made this step, applied once every module has acted. */
   newHeat: number;
@@ -137,6 +139,16 @@ interface Runtime {
   passed: number;
   /** Echo: a copy waiting for the packet it was made from to leave. */
   copy: Packet | null;
+}
+
+/** What a suit does for whoever wears it, besides handling hits. */
+export interface Perks {
+  /** How much faster you walk, as a share. */
+  stride: number;
+  /** The share of whatever gets past the shield that is kept off you. */
+  guard: number;
+  /** Health you get back at each crate. */
+  mends: number;
 }
 
 interface Move {
@@ -172,6 +184,7 @@ export class Pipeline {
   cooling = 1;
   /** 1 normally; lower while the battery cannot keep up. */
   poweredSpeed = 1;
+  perks: Readonly<Perks>;
 
   private nodes: Runtime[];
   private readonly thermal: boolean;
@@ -190,7 +203,7 @@ export class Pipeline {
     this.nodes = compileGrid(build, catalog).map((grid, _, all) => ({
       grid,
       sheltered: grid.neighbours.some((nb) => all[nb.index].def.shelters),
-      pace: 1 + [grid, ...grid.neighbours.map((nb) => all[nb.index])].reduce((sum, { def }) => sum + (def.haste ?? 0), 0),
+      help: helpFor(grid, all.map(({ def }) => def)),
       heat: 0,
       newHeat: 0,
       overheated: false,
@@ -211,6 +224,26 @@ export class Pipeline {
       passed: 0,
       copy: null,
     }));
+    this.perks = this.addUp();
+  }
+
+  private addUp(): Perks {
+    const defs = this.nodes.map((n) => n.grid.def);
+    return {
+      stride: Math.min(MOST_STRIDE, defs.reduce((sum, { stride = 0 }) => sum + stride, 0)),
+      // Each takes its share of what the others let through.
+      guard: Math.min(MOST_GUARD, 1 - defs.reduce((left, { guard = 0 }) => left * Math.max(0, 1 - guard), 1)),
+      mends: defs.reduce((sum, { mends = 0 }) => sum + mends, 0),
+    };
+  }
+
+  /** Makes some kinds of modules stronger than they were built, each by a share. Replaces what was set before. */
+  strengthen(extra: (module: string) => number): void {
+    const defs = reinforced(this.nodes.map((n) => n.grid), extra);
+    // Copies made for looking ahead share the old ones.
+    this.nodes.forEach((n, i) => (n.grid = { ...n.grid, def: defs[i] }));
+    for (const n of this.nodes) n.help = helpFor(n.grid, defs);
+    this.perks = this.addUp();
   }
 
   /** An independent copy in the same state, for looking ahead. */
@@ -345,7 +378,7 @@ export class Pipeline {
   /** Energy this module wants in one step at full speed. */
   private energyDemand(n: Runtime): number {
     if (n.overheated) return 0;
-    if (n.work) return ((n.work.nominalDamage ?? 0) * ENERGY_PER_DAMAGE * n.pace) / n.work.ticks;
+    if (n.work) return ((n.work.nominalDamage ?? 0) * ENERGY_PER_DAMAGE * n.help.pace) / n.work.ticks;
     if (n.grid.def.coolant && this.thermal && this.coolable(n).length > 0) {
       return n.grid.def.coolant.energyPerSecond * DT;
     }
@@ -385,7 +418,7 @@ export class Pipeline {
       if (n.overheated) continue;
 
       if (def.feeder) {
-        n.cooldown = Math.max(0, n.cooldown - n.pace);
+        n.cooldown = Math.max(0, n.cooldown - n.help.pace);
         if (triggerHeld && n.cooldown === 0 && isEmpty(n)) {
           const { charge, cost = charge, intervalTicks, velocity } = def.feeder;
           const slug = plainPacket(charge, cost);
@@ -398,7 +431,7 @@ export class Pipeline {
       }
 
       if (def.collector) {
-        n.cooldown = Math.max(0, n.cooldown - n.pace);
+        n.cooldown = Math.max(0, n.cooldown - n.help.pace);
         if (n.cooldown === 0 && n.queue.length > 0 && isEmpty(n)) {
           const hit = n.queue.shift()!;
           const cushioned = Math.min(hit, def.collector.cushion ?? 0);
@@ -451,7 +484,7 @@ export class Pipeline {
 
       if (n.work) {
         const nominal = n.work.nominalDamage ?? 0;
-        const wanted = (nominal > 0 ? this.poweredSpeed : 1) * n.pace;
+        const wanted = (nominal > 0 ? this.poweredSpeed : 1) * n.help.pace;
         const progress = Math.min(wanted, n.work.ticks - n.progress);
         n.progress += progress;
         const damageShare = (nominal * progress) / n.work.ticks;
@@ -505,11 +538,19 @@ export class Pipeline {
     }
     if (work.absorbed) this.recordAbsorbed(n, work.absorbed);
     if (work.shot) {
-      this.totals.shots++;
-      this.totals.damageFired += work.shot.damage;
-      this.totals.burnFired += work.shot.burn;
-      this.events.push({ type: 'shot', placementId: n.grid.placement.id, shot: work.shot });
+      const { twins, drills } = n.help;
+      const shot = drills > 0 ? { ...work.shot, pierce: work.shot.pierce + drills } : work.shot;
+      this.fire(n, shot);
+      // To either side in turn.
+      if (twins > 0) this.fire(n, { ...weaker(shot, twins), turn: this.totals.shots % 4 === 1 ? TWIN_ANGLE : -TWIN_ANGLE });
     }
+  }
+
+  private fire(n: Runtime, shot: Shot): void {
+    this.totals.shots++;
+    this.totals.damageFired += shot.damage;
+    this.totals.burnFired += shot.burn;
+    this.events.push({ type: 'shot', placementId: n.grid.placement.id, shot });
   }
 
   private recordAbsorbed(n: Runtime, damage: number): void {
@@ -762,6 +803,12 @@ function carried(n: Runtime): CarriedPacket[] {
   leaving.forEach((packet, output) => packet && list.push({ packet, input, output, stage }));
   if (n.work && n.arrived && !leaving.some((p) => p)) list.push({ packet: n.arrived, input, output: null, stage });
   return list;
+}
+
+/** The same shot with a share of everything it deals. */
+function weaker(shot: Shot, share: number): Shot {
+  const { damage, charge, burn, blast, chill, arc } = shot;
+  return { ...shot, damage: damage * share, charge: charge * share, burn: burn * share, blast: blast * share, chill: chill * share, arc: arc * share };
 }
 
 function copyPacket(p: Packet | null): Packet | null {

@@ -1,4 +1,4 @@
-import { graded, hundredths, shaped } from './graded.ts';
+import { canStrengthen, graded, hundredths, shaped, strengthened } from './graded.ts';
 import type { Build, Cell, Dir, GridKind, ModuleCatalog, ModuleDef, Placement, Port, Rotation, Suit } from './types.ts';
 
 const STEP: readonly Cell[] = [
@@ -118,7 +118,10 @@ export interface Link {
 
 export interface GridNode {
   placement: Placement;
+  /** With the help of its neighbours. */
   def: ModuleDef;
+  /** Without it. */
+  alone: ModuleDef;
   shape: PlacedShape;
   /** One entry per output port; null when nothing is connected. */
   links: (Link | null)[];
@@ -142,6 +145,7 @@ export function compileGrid(build: Build, catalog: ModuleCatalog): GridNode[] {
       return {
         placement,
         def,
+        alone: def,
         shape,
         links: def.outputs.map(() => null),
         fedInputs: def.inputs.map(() => false),
@@ -194,8 +198,42 @@ export function compileGrid(build: Build, catalog: ModuleCatalog): GridNode[] {
     there.partner = here;
     [here.links, there.links] = [there.links, here.links];
   }
+  reinforced(nodes).forEach((def, i) => (nodes[i].def = def));
   return nodes;
 }
+
+/** What each module can do with the help of its neighbours, and with whatever else makes its kind stronger, as a share. */
+export function reinforced(nodes: readonly GridNode[], extra: (module: string) => number = () => 0): ModuleDef[] {
+  const alone = nodes.map(({ alone, placement }) => strengthened(alone, 1 + extra(placement.module)));
+  // Amplifiers don't help each other, or there would be no end to it.
+  return alone.map((def, i) => (def.amplifies ? def : strengthened(def, 1 + bestBeside(nodes[i], alone, 'amplifies'))));
+}
+
+const bestBeside = ({ neighbours }: GridNode, defs: readonly ModuleDef[], what: 'amplifies' | 'twins'): number =>
+  neighbours.reduce((best, { index }) => Math.max(best, defs[index][what] ?? 0), 0);
+
+/** What its neighbours do for a module, apart from making it stronger. */
+export interface Help {
+  /** How fast it works, compared with one on its own. */
+  pace: number;
+  /** How much stronger it is, as a share. */
+  stronger: number;
+  twins: number;
+  drills: number;
+}
+
+export function helpFor(node: GridNode, defs: readonly ModuleDef[]): Help {
+  const sum = (what: 'haste' | 'drills') => node.neighbours.reduce((all, { index }) => all + (defs[index][what] ?? 0), 0);
+  // Legendaries can speed themselves up as well.
+  const pace = 1 + (node.def.haste ?? 0) + sum('haste');
+  const stronger = !node.def.amplifies && canStrengthen(node.def) ? bestBeside(node, defs, 'amplifies') : 0;
+  return { pace, stronger, twins: bestBeside(node, defs, 'twins'), drills: sum('drills') };
+}
+
+/** Whether a module sends out shots. */
+export const isBarrel = ({ process, outputs }: ModuleDef): boolean => process !== undefined && outputs.length === 0;
+/** Whether there is anything in it to speed up. */
+const isBusy = ({ process, feeder, collector }: ModuleDef): boolean => (process ?? feeder ?? collector) !== undefined;
 
 /** Which ports have what they need. The other end of a pair can make up for one that is open here. */
 export function connections({ links, fedInputs, partner }: GridNode): { inputs: boolean[]; outputs: boolean[] } {
@@ -224,10 +262,10 @@ export function layoutWarnings(build: Build, catalog: ModuleCatalog, kind: GridK
   };
   if (kind === 'gun') {
     need((def) => def.feeder, 'No feeder');
-    need((def) => def.process && def.outputs.length === 0, 'No barrel');
+    need(isBarrel, 'No barrel');
   } else {
-    // You can go without a shield, so an empty one is fine.
-    if (nodes.length === 0) return [];
+    // You can go without a shield, so one is only checked once it has been started.
+    if (!nodes.some(({ def }) => isBusy(def))) return helpless(nodes);
     need((def) => def.collector, 'No collector');
     need((def) => def.stopsHits, 'No absorber or reflector');
   }
@@ -249,5 +287,18 @@ export function layoutWarnings(build: Build, catalog: ModuleCatalog, kind: GridK
     const charged = node.neighbours.some(({ index }) => nodes[index].def.stopsHits && nodes[index].def.outputs.length > 0);
     if (!charged) warnings.push({ placementId: node.placement.id, message: `${node.def.name}: no absorber next to it` });
   }
-  return warnings;
+  return [...warnings, ...helpless(nodes)];
+}
+
+/** Modules that are there to help their neighbours, and have none they could help. */
+function helpless(nodes: readonly GridNode[]): LayoutWarning[] {
+  return nodes.flatMap(({ def, neighbours, placement }) => {
+    const beside = (test: (def: ModuleDef) => boolean) => neighbours.some(({ index }) => test(nodes[index].def));
+    const idle =
+      def.haste && !isBusy(def) && !beside(isBusy) ? 'nothing to speed up'
+      : def.amplifies && !beside((other) => !other.amplifies && canStrengthen(other)) ? 'nothing to boost'
+      : (def.twins || def.drills) && !beside(isBarrel) ? 'no barrel'
+      : '';
+    return idle ? [{ placementId: placement.id, message: `${def.name}: ${idle} next to it` }] : [];
+  });
 }

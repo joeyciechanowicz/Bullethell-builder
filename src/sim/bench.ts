@@ -1,7 +1,7 @@
 import { TICKS_PER_SECOND } from './content/tuning.ts';
 import { Shield } from './combat/shield.ts';
 import { ENEMIES, STRIKE_SECONDS } from './content/enemies.ts';
-import { Pipeline } from './pipeline/pipeline.ts';
+import { type Perks, Pipeline } from './pipeline/pipeline.ts';
 import type { Build, ModuleCatalog, Suit } from './pipeline/types.ts';
 
 /** Long enough for an uncooled gun to overheat, so the result reflects a real fight. */
@@ -93,6 +93,7 @@ export interface ShieldBenchResult {
   energyMadePerSecond: number;
   overheats: number;
   hottest: { placementId: string; temperature: number } | null;
+  perks: Readonly<Perks>;
 }
 
 /** Attacks a shield with many small hits, then with few big ones, while the gun fires. */
@@ -114,6 +115,7 @@ export function shieldTest(shield: Build, gun: Build, catalog: ModuleCatalog, su
     energyPerSecond: average((r) => r.energy) / BENCH_SECONDS,
     energyMadePerSecond: average((r) => r.energyMade) / BENCH_SECONDS,
     overheats: both((r) => r.overheats),
+    perks: swarm.perks,
     hottest: hottest && { placementId: hottest[0], temperature: hottest[1] },
   };
 }
@@ -149,6 +151,7 @@ function attack(hit: (typeof ATTACKS)['swarm'], build: Build, gunBuild: Build, c
     pulses,
     energy: totals.energyUsed,
     energyMade: totals.energyMade,
+    perks: shield.pipeline.perks,
     overheats,
     peaks,
   };

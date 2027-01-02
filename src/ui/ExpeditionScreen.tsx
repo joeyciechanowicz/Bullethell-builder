@@ -7,18 +7,18 @@ import { type Arrival, arrivals, bank, gradeIn, isOpen, hasBeaten, type Loot, ne
 import type { Loadout } from '../sim/combat/arena.ts';
 import type { BoostChoice, Boosts } from '../sim/combat/boosts.ts';
 import { Expedition, type Haul, type Offer } from '../sim/combat/expedition.ts';
-import { BOOST_LEVELS, type BoostDef, BOOSTS } from '../sim/content/boosts.ts';
+import { BOOST_LEVELS, boostText } from '../sim/content/boosts.ts';
 import { PLAYER_HEALTH } from '../sim/content/enemies.ts';
 import { CLUSTERS, LEVEL_IDS, LOOT_MODULES } from '../sim/content/levels.ts';
 import { type Found, gradeOf, type Prize, TIERS } from '../sim/content/loot.ts';
 import { MODULES } from '../sim/content/modules.ts';
 import type { Suit } from '../sim/pipeline/types.ts';
 import { STORY } from '../story.ts';
-import { coveredBy, Gauge, GunGauges, type GunReading, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
-import { BoostIcon } from './BoostIcon.tsx';
+import { coveredBy, Gauge, GunGauges, type GunReading, hasShield, NO_READING, projectileLimit, readGun } from './arena-hud.tsx';
 import { ReadyDot } from './Dialogs.tsx';
 import { TIER_NAMES, TierName } from './grades.tsx';
 import { Amount, Cores, Icon, Modules, Scrap } from './Icon.tsx';
+import { moduleColor } from './module-art.tsx';
 import { breakable, ModulePicture } from './Palette.tsx';
 import { DangerMeter, LevelBadge, Locks } from './LevelEmblem.tsx';
 import { MoveHint } from './MoveHint.tsx';
@@ -185,7 +185,6 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
     }),
   );
   const [hud, setHud] = useState<Hud>({ zone: 0, health: PLAYER_HEALTH, room: 1, gun: NO_READING, scrap: 0, cores: 0, modules: 0, danger: 1, nests: run.nestsLeft.length, valves: run.valvesLeft.length, boss: null, overload: null });
-  const hasShield = (loadout.shield?.placements.length ?? 0) > 0;
   const [hasMoved, setHasMoved] = useState(false);
   const [note, setNote] = useState<(Prize & { road: string }) | null>(null);
   const [offer, setOffer] = useState<Offer | null>(null);
@@ -308,7 +307,7 @@ function Run({ loadout, suit, loot, practice, place, rehearse, onLoot, onBeaten,
         </div>
         <div class="gauges">
           <Gauge icon="health" label="Health" value={hud.health / PLAYER_HEALTH} bad={hud.health <= PLAYER_HEALTH * 0.35} />
-          {hasShield && <Gauge icon="shield" label="Shield" value={hud.room} bad={hud.room < 0.2} />}
+          {hasShield(loadout) && <Gauge icon="shield" label="Shield" value={hud.room} bad={hud.room < 0.2} />}
           <GunGauges reading={hud.gun} />
         </div>
         <p class="found-note" role="status">
@@ -394,7 +393,7 @@ function CrateChoice({ offer, road, boosts, onChoose }: CrateChoiceProps) {
       <h2>Pick one</h2>
       <div class="choices">
         {offer.choices.map((choice, i) => (
-          <Choice key={choice.boost} index={i} choice={choice} boosts={boosts} onPick={() => pick(i)} />
+          <Choice key={choice.module} index={i} choice={choice} boosts={boosts} onPick={() => pick(i)} />
         ))}
         <button type="button" class={`choice part of-${offer.part.tier}`} style={{ '--after': `${offer.choices.length * 0.07}s` }} aria-label={`Take the part: ${MODULES[offer.part.module].name}`} {...usePress(() => pick(null))}>
           <ModulePicture module={offer.part.module} fit={40} />
@@ -418,30 +417,22 @@ function CrateChoice({ offer, road, boosts, onChoose }: CrateChoiceProps) {
   );
 }
 
-function Choice({ index, choice: { boost, level }, boosts, onPick }: { index: number; choice: BoostChoice; boosts: Boosts; onPick(): void }) {
-  const { name, text, family, once }: BoostDef = BOOSTS[boost];
-  const had = boosts.level(boost);
-  const strengthens = boosts.strengthens(boost);
+function Choice({ index, choice: { module, level }, boosts, onPick }: { index: number; choice: BoostChoice; boosts: Boosts; onPick(): void }) {
+  const { name } = MODULES[module];
+  const had = boosts.level(module);
   return (
-    <button type="button" class={`choice family-${family}`} style={{ '--after': `${index * 0.07}s` }} aria-label={once ? name : `${name}, level ${level}`} {...usePress(onPick)}>
-      <BoostIcon boost={boost} />
+    <button type="button" class="choice" style={{ '--after': `${index * 0.07}s`, '--family': moduleColor(module) }} aria-label={`${name}, level ${level}`} {...usePress(onPick)}>
+      <ModulePicture module={module} fit={40} />
       <span>
         {name}
-        {!once && (
-          <b class="level">
-            {' '}
-            {'◆'.repeat(had)}
-            <i>{'◆'.repeat(level - had)}</i>
-            {'◇'.repeat(BOOST_LEVELS - level)}
-          </b>
-        )}
-        <small>{text(level)}</small>
+        <b class="level">
+          {' '}
+          {'◆'.repeat(had)}
+          <i>{'◆'.repeat(level - had)}</i>
+          {'◇'.repeat(BOOST_LEVELS - level)}
+        </b>
+        <small>{boostText(module, level)}</small>
       </span>
-      {strengthens.length > 0 && (
-        <span class="strengthens" role="img" aria-label={`For your ${strengthens.map((module) => MODULES[module].name).join(', ')}`}>
-          {strengthens.map((module) => <ModulePicture key={module} module={module} fit={24} />)}
-        </span>
-      )}
     </button>
   );
 }
@@ -450,9 +441,9 @@ function BoostList({ boosts }: { boosts: readonly BoostChoice[] }) {
   if (boosts.length === 0) return null;
   return (
     <ul class="found-list boost-list" aria-label="Your boosts">
-      {boosts.map(({ boost, level }) => (
-        <li key={boost}>
-          <BoostIcon boost={boost} /> {BOOSTS[boost].name} {level}
+      {boosts.map(({ module, level }) => (
+        <li key={module}>
+          <ModulePicture module={module} fit={16} /> {MODULES[module].name} {level}
         </li>
       ))}
     </ul>

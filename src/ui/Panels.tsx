@@ -2,8 +2,8 @@ import type { ComponentChildren } from 'preact';
 import type { BenchResult, ShieldBenchResult } from '../sim/bench.ts';
 import { DEFAULT_GATE_THRESHOLD, isLegendary, MODULES, type ModuleId } from '../sim/content/modules.ts';
 import { ELEMENT_NAMES } from '../sim/content/effects.ts';
-import { moduleDef, placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
-import type { Build, ModuleConfig, Placement, Suit } from '../sim/pipeline/types.ts';
+import { type Help, isBarrel, moduleDef, placeShape, type LayoutWarning } from '../sim/pipeline/grid.ts';
+import type { Build, ModuleConfig, ModuleDef, Placement, Suit } from '../sim/pipeline/types.ts';
 import { tierOf, TIERS } from '../sim/content/loot.ts';
 import { learned } from '../sim/pipeline/graded.ts';
 import { Amount } from './Icon.tsx';
@@ -136,16 +136,18 @@ interface ShieldPanelProps extends Omit<BenchPanelProps, 'bench' | 'onWatch'> {
 export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }: ShieldPanelProps) {
   if (build.placements.length === 0) {
     return (
-      <section class="bench" aria-label="Shield test">
-        <p class="bench-empty">No shield</p>
+      <section class="bench" aria-label="Suit test">
+        <p class="bench-empty">Empty suit</p>
       </section>
     );
   }
   if (!bench) return null;
   const hot = bench.hottest;
+  const { stride, guard, mends } = bench.perks;
+  const perks = [stride > 0 && `+${percent(stride)} speed`, guard > 0 && `−${percent(guard)} hurt`, mends > 0 && `+${Math.round(mends)} health a crate`].filter(Boolean).join(', ');
   return (
-    <section class="bench" aria-label="Shield test">
-      <h2>Shield test</h2>
+    <section class="bench" aria-label="Suit test">
+      <h2>Suit test</h2>
       <p class="bench-main">
         <strong data-testid="blocked">{percent(bench.stopped)}</strong> blocked
       </p>
@@ -155,6 +157,12 @@ export function ShieldPanel({ bench, build, suit, warnings, onSelect, onFight }:
         </button>
       </div>
       <dl>
+        {perks && (
+          <>
+            <dt class="unseen">You</dt>
+            <dd class="perks">{perks}</dd>
+          </>
+        )}
         <dt>Small hits</dt>
         <dd>{percent(bench.swarm)}</dd>
         <dt>Big hits</dt>
@@ -213,12 +221,14 @@ interface InspectorProps {
   placement: Placement;
   /** Or only picked from the list so far. */
   placed: boolean;
+  /** What its neighbours do for it. */
+  help?: Help;
   onConfigure(config: ModuleConfig): void;
   /** Left out for modules that can't be upgraded. */
   onUpgrade?(): void;
 }
 
-export function Inspector({ placement, placed, onConfigure, onUpgrade }: InspectorProps) {
+export function Inspector({ placement, placed, help, onConfigure, onUpgrade }: InspectorProps) {
   const { module, grade = 0, traits = [] } = placement;
   const def = moduleDef(MODULES, placement);
   // The rest show in the numbers below.
@@ -246,6 +256,7 @@ export function Inspector({ placement, placed, onConfigure, onUpgrade }: Inspect
         </p>
       )}
       <p>{def.description}</p>
+      {help && helpText(help, def) && <p class="gained">{helpText(help, def)}</p>}
       {learned(def, grade).map((breakthrough, i) => (
         <Learns key={breakthrough.name} tier={TIERS[i + 1]} breakthrough={breakthrough} reached />
       ))}
@@ -263,6 +274,19 @@ export function Inspector({ placement, placed, onConfigure, onUpgrade }: Inspect
       </p>
     </section>
   );
+}
+
+/** What its neighbours add to a module, or nothing. */
+function helpText({ pace, stronger, twins, drills }: Help, def: ModuleDef): string {
+  const barrel = isBarrel(def);
+  return [
+    pace > 1 && (def.process || def.feeder || def.collector) && `+${percent(pace - 1)} speed`,
+    stronger > 0 && `+${percent(stronger)} strength`,
+    barrel && twins > 0 && `2nd shot at ${percent(twins)}`,
+    barrel && drills > 0 && `pierces +${drills}`,
+  ]
+    .filter(Boolean)
+    .join(', ');
 }
 
 function GateSettings({ placement, onConfigure }: Pick<InspectorProps, 'placement' | 'onConfigure'>) {

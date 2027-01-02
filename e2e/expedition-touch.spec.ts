@@ -1,6 +1,7 @@
 import { expect, type Locator, test, type Page } from '@playwright/test';
 import { Expedition } from '../src/sim/combat/expedition.ts';
-import { BOOSTS } from '../src/sim/content/boosts.ts';
+import { isBoostable } from '../src/sim/content/boosts.ts';
+import { LEVELS } from '../src/sim/content/levels.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { encodeBuild } from '../src/storage/build-code.ts';
@@ -30,7 +31,7 @@ test('an expedition starts from the star map, moves with one thumb, and asks bef
   await page.getByRole('button', { name: 'Explore' }).tap();
   const map = page.getByRole('dialog', { name: 'Star map' });
   await expect(map).toContainText('Sentry');
-  await expect(map.getByRole('list', { name: 'Found here' }).getByRole('listitem')).toHaveText(['Bullet feeder 1★', 'Scatter muzzle 1★', 'Splitter New', 'Long barrel New']);
+  await expect(map.getByRole('list', { name: 'Found here' }).getByRole('listitem')).toHaveText(['Bullet feeder 1★', 'Scatter muzzle 1★', 'Splitter New', 'Long barrel New', 'Overclocker New']);
   // The next one is still shut.
   await map.getByRole('button', { name: 'Nests, locked' }).tap();
   await expect(map).toContainText('Beat Landing');
@@ -145,7 +146,7 @@ test('falling loses the haul', async ({ page }) => {
   await page.goto('/');
   // Unarmed, so it doesn't take long.
   await load(page, 'Empty grid');
-  await openGrid(page, 'Shield');
+  await openGrid(page, 'Suit');
   await load(page, 'Empty grid');
   await setOut(page);
   // Straight into the deeper zones, where standing still ends quickly.
@@ -205,6 +206,13 @@ async function walkTo(page: Page, spot: { x: number; y: number }, until: () => P
   }).toPass({ timeout: 100_000, intervals: [150] });
 }
 
+/** One from every crate on the map, with the longest names there are. */
+const mostBoosts = (Object.keys(MODULES) as ModuleId[])
+  .filter(isBoostable)
+  .map((id) => `${MODULES[id].name} 3`)
+  .sort((a, b) => b.length - a.length)
+  .slice(0, LEVELS.plain.stretches.reduce((sum, { crates }) => sum + crates, 0));
+
 for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }, sideways: { width: 667, height: 330 } })) {
   test(`a boost and a module make it through a run on a small phone held ${name}`, async ({ page }) => {
     test.setTimeout(240_000);
@@ -229,14 +237,13 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const had = Object.keys(goodGear().loot.modules).some((id) => MODULES[id as ModuleId].name === part);
     await expect(choices.last()).toContainText(had ? /\d% to (Rare|Epic)|(Rare|Epic) ready: / : 'New');
     test.info().annotations.push({ type: 'part', description: `${part}, ${had ? 'owned' : 'new'}` });
-    // As it looks late in a run, with every boost there is.
+    // As it looks late in a run, with a boost from every crate.
     await crate.evaluate((panel) => panel.append(Object.assign(document.createElement('ul'), { className: 'found-list boost-list' })));
-    await fillOut(crate.locator('.boost-list'), Object.values(BOOSTS).map((b) => `${b.name} 3`));
+    await fillOut(crate.locator('.boost-list'), mostBoosts);
     // The longest any choice gets.
-    await crate.locator('.choice:not(.part) small:first-of-type').evaluateAll((texts, text) => {
-      for (const small of texts) small.after(Object.assign(document.createElement('small'), { textContent: text }));
-      for (const small of texts) small.textContent = small.textContent!.padEnd(80, ' and more');
-    }, 'For your Superconductor, Thermal shock and Plasma');
+    await crate.locator('.choice:not(.part) > span').evaluateAll((texts) => {
+      for (const text of texts) text.innerHTML = 'Furnace accelerator<b class="level"> ◆◆◇</b><small>+45% blast radius</small>';
+    });
     await choices.last().locator('> span').evaluate((part) => {
       part.innerHTML = 'Furnace accelerator<b class="tier-rare"> Rare</b><small>To keep · <b class="road">Epic ready: Charged crossing</b></small>';
     });
@@ -270,7 +277,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const modules = result.getByRole('list', { name: 'Modules' });
     await expect(boosts).toContainText(boost);
     const found = (await modules.getByRole('listitem').first().locator('span').first().textContent())!;
-    await fillOut(boosts, Object.values(BOOSTS).map((b) => `${b.name} 3`));
+    await fillOut(boosts, mostBoosts);
     await fillOut(modules, Object.values(MODULES).map((m) => `${m.name} × 2 Rare Better`));
     // As many breakthroughs as it ever names.
     await boosts.evaluate((list) => {
@@ -289,7 +296,7 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const upgrades = page.getByRole('dialog', { name: 'Upgrades' });
     if (await upgrades.isVisible()) await upgrades.getByRole('button', { name: 'Close' }).tap();
     // Ready to build with.
-    await openGrid(page, shieldOnly(name) ? 'Shield' : 'Gun');
+    await openGrid(page, shieldOnly(name) ? 'Suit' : 'Gun');
     await expect((await showInPalette(page, name)).locator('.stars')).toContainText('1★');
   });
 }

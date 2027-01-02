@@ -1,5 +1,3 @@
-import { BOOST } from '../content/boosts.ts';
-import { EFFECT } from '../content/effects.ts';
 import { type BossKind, BOSSES, isBoss } from '../content/bosses.ts';
 import { ENEMY_KINDS, type EnemyKind, PLAYER_HEALTH } from '../content/enemies.ts';
 import {
@@ -9,9 +7,9 @@ import {
 import { atThreat, FEROCITY, harshness, type LevelDef, type LevelId, LEVELS } from '../content/levels.ts';
 import { carriedWeight, type Found, type Prize, rollFound, rollLegendary } from '../content/loot.ts';
 import type { ModuleId } from '../content/modules.ts';
-import { moveSpeed, PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
+import { PLAYER_RADIUS, TICKS_PER_SECOND } from '../content/tuning.ts';
 import { buildLoad } from '../pipeline/grid.ts';
-import type { ModuleCatalog, Shot, Suit } from '../pipeline/types.ts';
+import type { ModuleCatalog, Suit } from '../pipeline/types.ts';
 import { createRandom } from '../random.ts';
 import { type Commands, FIRM, type Footing, keepApart, keepInside, type Loadout } from './arena.ts';
 import { Battle, type BattleStep, type Enemy, quietStep } from './battle.ts';
@@ -138,6 +136,7 @@ export type Pickup = { x: number; y: number } & ({ kind: 'scrap'; amount: number
 
 /** What an opened crate holds. Nothing moves until you decide. */
 export interface Offer {
+  /** Fewer than usual once there is little left to make stronger. */
   choices: BoostChoice[];
   /** What you can take home instead of any of them: help now, or getting stronger for good. */
   part: Found;
@@ -484,14 +483,9 @@ export class Expedition extends Battle {
     if (!offer) return;
     const choice = index === null ? undefined : offer.choices[index];
     if (!choice) this.take(offer.part);
-    else if (choice.boost === 'patch-up') this.health = Math.min(PLAYER_HEALTH, this.health + BOOST.patchUp);
     else {
       boosts.take(choice);
-      this.gunSpeed = boosts.gunSpeed;
-      this.hurtShare = boosts.hurt;
-      this.effects.jumps = EFFECT.jumps + boosts.jumps;
-      this.effects.strength = boosts.catalyst;
-      this.projectiles.blastReach = boosts.blastReach;
+      for (const grid of [this.gun, this.shield.pipeline]) grid.strengthen((module) => boosts.strength(module as ModuleId));
       this.forecast.recheck();
       this.updateSpeed();
     }
@@ -504,7 +498,9 @@ export class Expedition extends Battle {
     for (let i = 0; i < Math.min(REHEARSAL.crates, this.crates.length); i++) {
       this.crates[i].open = this.crates[i].guarded = true;
       this.offer = this.fill(this.crates[i]);
-      this.choose(Math.floor(this.luck() * this.offer.choices.length));
+      const { length } = this.offer.choices;
+      if (length > 0) this.choose(Math.floor(this.luck() * length));
+      this.offer = null;
     }
     Object.assign(this.player, { x: this.size.width / 2, y: LAIR_HEIGHT + 200 });
     this.deepest = this.zone;
@@ -522,15 +518,7 @@ export class Expedition extends Battle {
   }
 
   private updateSpeed(): void {
-    this.speed = moveSpeed(this.worn + carriedWeight(this.haul.modules)) * this.boosts.walking;
-  }
-
-  protected override release(shot: Shot): void {
-    const boosted = this.boosts.shot(shot);
-    this.shoot(boosted);
-    const twin = this.boosts.twin(boosted);
-    // To either side in turn, by which way the shot count goes.
-    if (twin) this.shoot(twin, this.gun.totals.shots % 2 ? BOOST.twinAngle : -BOOST.twinAngle);
+    this.speed = this.speedWith(this.worn + carriedWeight(this.haul.modules));
   }
 
   protected override discharge(result: BattleStep): void {
@@ -705,6 +693,7 @@ export class Expedition extends Battle {
     for (const crate of this.crates) {
       if (crate.open || !stay(crate, CRATE_REACH, CRATE_SECONDS)) continue;
       crate.open = true;
+      this.health = Math.min(PLAYER_HEALTH, this.health + this.shield.pipeline.perks.mends);
       this.offer = this.fill(crate);
       return;
     }
@@ -721,7 +710,7 @@ export class Expedition extends Battle {
   private fill({ zone }: Crate): Offer {
     const { modules, tiers } = this.level.stretches[zone];
     return {
-      choices: this.boosts.offer(CRATE_CHOICES, zone, { health: this.health, mostHealth: PLAYER_HEALTH }, this.luck),
+      choices: this.boosts.offer(CRATE_CHOICES, zone, this.luck),
       part: rollFound({ modules: this.hunted ? [this.hunted] : modules, tiers }, this.luck, this.danger * PART_LUCK),
     };
   }

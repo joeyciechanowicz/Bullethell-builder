@@ -32,6 +32,10 @@ export const BREAKTHROUGHS: Readonly<Partial<Record<ModuleId, Pair>>> = {
     learn('Spark split', 'Each half: +8 charge, −8 damage taken', { stats: { spark: 8 } }),
     learn('Live split', 'Each half: +18 charge, −18 damage taken', { stats: { spark: 18 } }),
   ],
+  overclocker: [
+    learn('Heat spreader', 'Cools like a radiator', { venting: 40, conducts: 2 }),
+    learn('Redline', '+50% speed', { haste: 0.5 }),
+  ],
   'long-barrel': [
     learn('Rifled', 'Pierces +2', { stats: { pierce: 2 } }),
     learn('Marksman', '+50% damage', { stats: { share: 1.5 } }),
@@ -48,6 +52,10 @@ export const BREAKTHROUGHS: Readonly<Partial<Record<ModuleId, Pair>>> = {
     learn('Big charges', '+50% blast radius', { stats: { wide: 0.5 } }),
     learn('Minefield', '×2 damage', { stats: { share: 1.3 } }),
   ],
+  medkit: [
+    learn('Field kit', '+20 health at each crate', { mends: 20 }),
+    learn('Surgery', '+32 health at each crate', { mends: 32 }),
+  ],
   'arc-coil': [
     learn('Forked', '+3 lightning jumps', { stats: { forked: 3 } }),
     learn('Live wire', 'Lightning adds to direct damage', { stats: { free: 1 } }),
@@ -63,6 +71,10 @@ export const BREAKTHROUGHS: Readonly<Partial<Record<ModuleId, Pair>>> = {
   deflector: [
     learn('Thick plate', '−6 damage per hit, same heat', { stats: { charge: 6, work: 0.67 } }),
     learn('Bulwark', '−9 damage per hit, same heat', { stats: { charge: 9, work: 0.44 } }),
+  ],
+  'servo-legs': [
+    learn('Long stride', '+18% move speed', { stride: 0.18 }),
+    learn('Sprint', '+22% move speed', { stride: 0.22 }),
   ],
   reflector: [
     learn('Polished', '−67% heat', { stats: { heat: 0.25, work: 0.33 } }),
@@ -107,6 +119,10 @@ export const BREAKTHROUGHS: Readonly<Partial<Record<ModuleId, Pair>>> = {
     learn('Low flame', 'Top velocity from 50% heat', { stats: { cool: 0.1, hot: 0.5 } }),
     learn('Blast furnace', 'Up to +2 velocity', { stats: { most: 2 } }),
   ],
+  amplifier: [
+    learn('High gain', '+22% strength', { amplifies: 0.22 }),
+    learn('Feedback', '+35% strength', { amplifies: 0.35 }),
+  ],
   wildfire: selfMade('fire', [], { burn: 6 }),
 
   // The Ironworks
@@ -118,6 +134,14 @@ export const BREAKTHROUGHS: Readonly<Partial<Record<ModuleId, Pair>>> = {
     learn('Dense', 'Merged packets: +35% damage', { stats: { dense: 0.35 } }),
     learn('Critical mass', 'Merged packets: +80% damage', { stats: { dense: 0.8 } }),
   ],
+  plating: [
+    learn('Hardened', '−18% damage taken', { guard: 0.18 }),
+    learn('Composite', '−22% damage taken', { guard: 0.22 }),
+  ],
+  drill: [
+    learn('Diamond tip', 'Pierces +2', { drills: 2 }),
+    learn('Core drill', 'Pierces +4', { drills: 4 }),
+  ],
   crossover: [
     learn('Cool junction', 'Cools like a radiator', { venting: 40, conducts: 2 }),
     learn('Charged crossing', 'Crossing packets: +40% damage', { stats: { charged: 0.4 } }),
@@ -125,6 +149,10 @@ export const BREAKTHROUGHS: Readonly<Partial<Record<ModuleId, Pair>>> = {
   'overflow-valve': [
     learn('Second wind', 'Diverted packets: +50% damage', { bypass: 0.5 }),
     learn('Spillway', 'Diverted packets: +120% damage', { bypass: 1.2 }),
+  ],
+  'twin-mount': [
+    learn('Matched pair', '2nd shot at 35% damage', { twins: 0.35 }),
+    learn('Double barrel', '2nd shot at 55% damage', { twins: 0.55 }),
   ],
   warhead: [
     learn('Heavy charge', '+50% blast radius', { stats: { wide: 0.5 } }),

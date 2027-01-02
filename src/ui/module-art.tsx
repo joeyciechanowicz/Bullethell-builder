@@ -15,6 +15,7 @@ const COLORS = {
   fire: '#5cf2d6',
   cool: '#62b8ff',
   shield: '#a4ee68',
+  boost: '#f6f2ff',
 };
 
 interface Art {
@@ -65,6 +66,13 @@ const ART: Record<ModuleId, Art> = {
   deflector: { color: COLORS.shield, icon: 'M4 9h16M4 13h16M8 20l4-4 4 4', turns: true },
   'pulse-emitter': { color: COLORS.shield, icon: 'M12 10a2 2 0 1 0 .01 0M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2' },
   absorber: { color: COLORS.shield, icon: 'M12 3l7 3v5c0 5-3 8-7 10-4-2-7-5-7-10V6zM9 12h6' },
+  overclocker: { color: COLORS.boost, icon: 'M4 18a9 9 0 1 1 16 0M12 14l5-6M12 13a1.5 1.5 0 1 0 .01 0' },
+  amplifier: { color: COLORS.boost, icon: 'M12 20V5M6 11l6-6 6 6M4 20h16' },
+  'twin-mount': { color: COLORS.boost, icon: 'M8 20V6M5 9l3-3 3 3M16 20v-9M13.5 13.500l2.500-2.500 2.500 2.500' },
+  drill: { color: COLORS.boost, icon: 'M12 2l5 8H7zM8 10l1 4h6l1-4M9.500 14l.5 4h4l.5-4M12 18v4' },
+  'servo-legs': { color: COLORS.shield, icon: 'M8 3l6 5-5 5 5 5M6 21h11M14 18l3 3' },
+  plating: { color: COLORS.shield, icon: 'M4 5h16v14H4zM12 5v14M7.500 9v.01M7.500 15v.01M16.500 9v.01M16.500 15v.01' },
+  medkit: { color: COLORS.shield, icon: 'M4 8h16v12H4zM9 8V4h6v4M12 11v6M9 14h6' },
   siphon: { color: COLORS.shield, icon: 'M12 21v-6M8 9V4M16 9V4M5 9h14v2a7 4 0 0 1-14 0zM12 21h7' },
   'echo-chamber': { color: COLORS.charge, icon: 'M7 12a2 2 0 1 0 .01 0M11 8a7 7 0 0 1 0 12M15 5a11 11 0 0 1 0 18M5 8V2' },
   sunheart: { color: COLORS.charge, icon: 'M12 7.5a4.5 4.5 0 1 0 .01 0M12 1.5V4M12 20v2.5M1.5 12H4M20 12h2.5M4.6 4.6l1.8 1.8M17.6 17.6l1.8 1.8M19.4 4.6l-1.8 1.8M6.4 17.6l-1.8 1.8M12 10.5v3M10.5 12h3' },

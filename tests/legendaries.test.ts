@@ -344,6 +344,6 @@ test('each works in one kind of grid', () => {
   expect(LEGENDARIES.filter((id) => worksIn(id, 'gun'))).toHaveLength(LEGENDARIES.length - 1);
   // A siphon fits beside the first shield anyone has.
   const basic = STARTER_SHIELDS[0].build;
-  const spare = { id: 'siphon', module: 'siphon', x: 0, y: 2, rotation: 0 } as const;
+  const spare = { id: 'siphon', module: 'siphon', x: 4, y: 0, rotation: 0 } as const;
   expect(checkPlacement(basic, spare, MODULES, SUITS.early).ok).toBe(true);
 });

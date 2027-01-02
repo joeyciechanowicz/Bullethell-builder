@@ -77,7 +77,7 @@ function randomGun(random: () => number): Build {
 
 it(`${GUNS} random guns never freeze, break or create free damage`, () => {
   const suits = Object.values(SUITS);
-  const seen = { fired: 0, looped: 0, burst: 0, overheated: 0 };
+  const seen = { checked: 0, fired: 0, looped: 0, burst: 0, overheated: 0 };
 
   for (let seed = 0; seed < GUNS; seed++) {
     const build = randomGun(createRandom(seed));
@@ -108,11 +108,16 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
     }
 
     const t = sim.totals;
-    // A stronger sunheart does more with the same power, just as a better generator does.
-    const best = Math.max(1, ...compileGrid(build, MODULES).filter((n) => n.def.id === 'sunheart').map((n) => n.def.bonus ?? 1));
-    const ceiling = t.slugDamage + t.echoedDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY * best;
-    expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling + 1e-6);
-    expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual(t.heatMade * BURN_PER_HEAT + t.echoedBurn + 1e-6);
+    const has = (id: ModuleId) => build.placements.some((p) => p.module === id);
+    // Amplifiers do more with the same power, just as better modules do, and it adds up along the way.
+    if (!has('amplifier')) {
+      const best = Math.max(1, ...compileGrid(build, MODULES).filter((n) => n.def.id === 'sunheart').map((n) => n.def.bonus ?? 1));
+      const ceiling = t.slugDamage + t.echoedDamage + (t.energyUsed / ENERGY_PER_DAMAGE) * COOL_EFFICIENCY * best;
+      const twin = has('twin-mount') ? 1 + MODULES['twin-mount'].twins! : 1;
+      expect(t.damageFired, `${label}: free damage`).toBeLessThanOrEqual(ceiling * twin + 1e-6);
+      expect(t.burnFired, `${label}: free burn`).toBeLessThanOrEqual((t.heatMade * BURN_PER_HEAT + t.echoedBurn) * twin + 1e-6);
+      seen.checked++;
+    }
     expect(t.energyUsed, `${label}: free energy`).toBeLessThanOrEqual(
       suit.batteryCapacity + suit.recharge * SECONDS + t.energyMade + 1e-6,
     );
@@ -125,6 +130,7 @@ it(`${GUNS} random guns never freeze, break or create free damage`, () => {
   }
 
   // Guard against the generator quietly producing only trivial guns.
+  expect(seen.checked).toBeGreaterThan(200);
   expect(seen.fired).toBeGreaterThan(150);
   expect(seen.looped).toBeGreaterThan(30);
   expect(seen.burst).toBeGreaterThan(100);

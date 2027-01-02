@@ -143,8 +143,6 @@ export abstract class Battle extends Arena {
 
   protected readonly random: () => number;
   protected tick = 0;
-  /** How much of what gets past the shield counts. */
-  protected hurtShare = 1;
   /** How far you can see. */
   protected sight = Infinity;
   /** Multiplies the damage of everything enemies do. */
@@ -277,7 +275,7 @@ export abstract class Battle extends Arena {
     this.hatch();
     this.moveEnemyShots();
     const { hurt, shots, pulses, slams } = this.shield.step();
-    result.hurt = hurt * this.hurtShare;
+    result.hurt = hurt;
     result.pulses = pulses;
     for (const radius of pulses) this.shove(radius);
     for (const shot of shots) this.shoot(shot);
