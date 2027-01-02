@@ -1,6 +1,6 @@
 import { expect, type Locator, test, type Page } from '@playwright/test';
 import { Expedition } from '../src/sim/combat/expedition.ts';
-import { BOOSTS } from '../src/sim/content/boosts.ts';
+import { BOOST_LEVELS, BOOSTS } from '../src/sim/content/boosts.ts';
 import { type ModuleId, MODULES, worksIn } from '../src/sim/content/modules.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { encodeBuild } from '../src/storage/build-code.ts';
@@ -232,11 +232,17 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     // As it looks late in a run, with every boost there is.
     await crate.evaluate((panel) => panel.append(Object.assign(document.createElement('ul'), { className: 'found-list boost-list' })));
     await fillOut(crate.locator('.boost-list'), Object.values(BOOSTS).map((b) => `${b.name} 3`));
-    // The longest any choice gets.
-    await crate.locator('.choice:not(.part) small:first-of-type').evaluateAll((texts, text) => {
-      for (const small of texts) small.after(Object.assign(document.createElement('small'), { textContent: text }));
-      for (const small of texts) small.textContent = small.textContent!.padEnd(80, ' and more');
-    }, 'For your Superconductor, Thermal shock and Plasma');
+    // The longest any choice gets, as which ones it offers changes from run to run.
+    const longest = Object.values(BOOSTS).map((b) => b.text(BOOST_LEVELS)).reduce((a, b) => (b.length > a.length ? b : a));
+    await crate.locator('.choice:not(.part)').evaluateAll((cards, text) => {
+      for (const card of cards) {
+        card.querySelector(':scope > span')!.innerHTML = `Heavy rounds<b class="level"> ◆◇◇</b><small>${text}</small>`;
+        const pictures = Object.assign(document.createElement('span'), { className: 'strengthens' });
+        pictures.innerHTML = '<svg style="width: 24px; height: 24px"></svg>'.repeat(5);
+        card.querySelector('.strengthens')?.remove();
+        card.append(pictures);
+      }
+    }, longest.padEnd(30, ' more'));
     await choices.last().locator('> span').evaluate((part) => {
       part.innerHTML = 'Furnace accelerator<b class="tier-rare"> Rare</b><small>To keep · <b class="road">Epic ready: Charged crossing</b></small>';
     });
