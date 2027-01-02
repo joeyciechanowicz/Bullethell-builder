@@ -221,7 +221,11 @@ for (const [name, size] of Object.entries({ upright: { width: 375, height: 640 }
     const choices = crate.locator('.choice');
     // Three boosts, and a part to take home instead.
     await expect(choices).toHaveCount(4);
-    await expect(choices.last()).toContainText('% of the way to Rare');
+    // Which part depends on the fight so far, so on how fast the page runs.
+    const part = (await choices.last().getAttribute('aria-label'))!.replace('Take the part: ', '');
+    const had = Object.keys(goodGear().loot.modules).some((id) => MODULES[id as ModuleId].name === part);
+    await expect(choices.last()).toContainText(had ? /\d% of the way to (Rare|Epic)|Enough for (Rare|Epic): / : 'New to you');
+    test.info().annotations.push({ type: 'part', description: `${part}, ${had ? 'owned' : 'new'}` });
     // As it looks late in a run, with every boost there is.
     await crate.evaluate((panel) => panel.append(Object.assign(document.createElement('ul'), { className: 'found-list boost-list' })));
     await fillOut(crate.locator('.boost-list'), Object.values(BOOSTS).map((b) => `${b.name} 3`));
