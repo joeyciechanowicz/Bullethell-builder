@@ -3,6 +3,7 @@ import { startingLoot } from '../src/sim/collection.ts';
 import { STARTER_SHIELDS, STARTERS } from '../src/sim/content/starters.ts';
 import { SUITS } from '../src/sim/content/tuning.ts';
 import { LocalStore } from '../src/storage/local-store.ts';
+import { previewOf, temporaryStore } from '../src/storage/preview.ts';
 import { keepSavesIn, loadLoot, loadMode, loadPlace, loadSaved, loadWork, saveLoot, saveMode, savePlace, saveWork, storeSaved } from '../src/storage/saves.ts';
 import type { Store } from '../src/storage/store.ts';
 
@@ -58,7 +59,9 @@ describe('saves', () => {
 describe('local storage', () => {
   const browser = (setItem?: () => void) => {
     const kept = new Map<string, string>();
-    vi.stubGlobal('localStorage', { getItem: (key: string) => kept.get(key) ?? null, setItem: setItem ?? ((key: string, value: string) => kept.set(key, value)) });
+    // Like the real one, it lists its names as properties.
+    const methods = { getItem: (key: string) => kept.get(key) ?? null, setItem: setItem ?? ((key: string, value: string) => kept.set(key, value)), removeItem: (key: string) => kept.delete(key) };
+    vi.stubGlobal('localStorage', new Proxy(methods, { ownKeys: () => [...kept.keys()], getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) }));
     return kept;
   };
 
@@ -68,6 +71,17 @@ describe('local storage', () => {
     expect([...kept]).toEqual([['game.mode', '"lab"']]);
     expect(new LocalStore('game.').get('mode')).toBe('lab');
     expect(new LocalStore('game.').get('loot')).toBeNull();
+  });
+
+  test('clears its own values only', () => {
+    const kept = browser();
+    const [game, preview, other] = [new LocalStore('gun-builder.'), temporaryStore(3), temporaryStore(30)];
+    expect(preview.isEmpty()).toBe(true);
+    for (const store of [game, preview, other]) store.set('mode', 'lab');
+    expect(preview.isEmpty()).toBe(false);
+    preview.clear();
+    expect(preview.isEmpty()).toBe(true);
+    expect([...kept.keys()]).toEqual(['gun-builder.mode', 'gun-builder-pr-30.mode']);
   });
 
   test('says when it is full or blocked, and remembers until the page is closed', () => {
@@ -84,4 +98,11 @@ describe('local storage', () => {
     browser().set('game.mode', '{broken');
     expect(new LocalStore('game.').get('mode')).toBeNull();
   });
+});
+
+test('only a page in a preview folder is a preview', () => {
+  expect(previewOf('/Bullethell-builder/pr/30/')).toBe(30);
+  expect(previewOf('/Bullethell-builder/pr/30/index.html')).toBe(30);
+  expect(previewOf('/Bullethell-builder/')).toBeNull();
+  expect(previewOf('/')).toBeNull();
 });

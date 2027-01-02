@@ -103,6 +103,33 @@ button[aria-pressed='true'] {
   text-underline-offset: 3px;
 }
 
+/* Before a preview: which save to use. */
+main.preview-start {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-content: center;
+  grid-template-columns: min(300px, 100%);
+  gap: 12px;
+  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+
+.preview-start h1 {
+  margin: 0;
+  font-size: 22px;
+  text-align: center;
+}
+
+.preview-start button {
+  min-height: 56px;
+  padding: 8px 14px;
+}
+
+.preview-start small {
+  display: block;
+}
+
 /* Layout: list, grid and results side by side. */
 .builder {
   /* Rows share out what is left inside this padding. Never size anything in here from the

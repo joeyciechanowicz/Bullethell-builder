@@ -1,0 +1,102 @@
+name: Pages
+
+# Puts the game online, with a preview of every open pull request beside it. Each time it
+# builds the whole site again, so a closed pull request drops out by itself.
+#
+# Both triggers run this file as it is on main, with the rights to publish. So it never runs
+# code from a pull request: it only copies the files that CI built from one.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+  pull_request_target:
+    types: [closed]
+
+permissions: {}
+
+# A waiting run may be dropped for a newer one, which does everything it would have done.
+concurrency: pages
+
+jobs:
+  build:
+    # Previews are for trying things out, so they don't wait for green tests. The game itself does.
+    if: >-
+      github.event_name == 'pull_request_target'
+      || (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
+      || (github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: read
+    outputs:
+      previews: ${{ steps.previews.outputs.list }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - id: game
+        name: Find the last version of main that passed
+        run: |
+          sha=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=main&event=push&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // empty')
+          test -n "$sha"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.game.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - id: previews
+        name: Add the previews
+        run: |
+          bash tools/pages/previews.sh dist > previews.json
+          cat previews.json
+          echo "list=$(cat previews.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    outputs:
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4
+
+  # One comment on each pull request, kept up to date.
+  link:
+    needs: [build, publish]
+    if: needs.build.outputs.previews != '[]'
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PREVIEWS: ${{ needs.build.outputs.previews }}
+      SITE: ${{ needs.publish.outputs.url }}
+    steps:
+      - run: |
+          mark='<!-- preview -->'
+          jq -r '.[] | "\(.number) \(.sha)"' <<< "$PREVIEWS" | while read -r number sha; do
+            body="$mark
+          **[Play the preview](${SITE%/}/pr/$number/)** · $sha"
+            comments="repos/$GITHUB_REPOSITORY/issues/$number/comments"
+            old=$(gh api --paginate "$comments?per_page=100" --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | startswith(\"$mark\"))) | .id" | head -n 1)
+            if [ -n "$old" ]; then
+              gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$old" -f body="$body" --silent
+            else
+              gh api "$comments" -f body="$body" --silent
+            fi
+          done

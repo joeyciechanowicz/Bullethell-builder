@@ -91,3 +91,7 @@ export async function enjoy(page: Page): Promise<void> {
   await page.getByTestId('moment').tap();
   await page.getByTestId('moment').waitFor({ state: 'detached' });
 }
+
+/** Serves the same build in the folder a preview gets too. */
+export const servePreview = (page: Page): Promise<unknown> =>
+  page.route('**/pr/30/**', async (route) => route.fulfill({ response: await route.fetch({ url: route.request().url().replace('/pr/30/', '/') }) }));
